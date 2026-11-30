@@ -82,6 +82,18 @@ online clothing store ~ shop selling clothes on the internet 0.74
 
 Without `model`, Univo uses its 15 MB multilingual default. The model downloads once, is verified, then works offline ([models](https://github.com/leopoldch/univo/blob/main/docs/design/models.md)).
 
+## Probabilities, learned from your records
+
+A score ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With `min_probability`, `find` learns from the records themselves what each field is worth, without labels, and gives each pair a probability.
+
+```python
+report = Finder(schema=schema).find(people, min_probability=0.9)
+for match in report.matches:
+    print(match.left_id, match.right_id, round(match.probability, 3), match.field_weights)
+```
+
+It counts how often each field agrees inside one entity and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city. It needs several fields and a few hundred records ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#decide-by-probability), [how the weights are learned](https://github.com/leopoldch/univo/blob/main/docs/reference/scoring.md#learned-weights)).
+
 ## Why Univo
 
 - **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
@@ -134,6 +146,15 @@ Against SemHash 0.5.0, with the same model, on an Apple M2 on mains power:
 | Installed size | **4 MiB**, 1 package | 64 MiB, 30 packages |
 
 Univo's search is exact; SemHash's index is approximate. On names alone, neither tool is precise enough to merge automatically, so Univo returns scored candidates, not decisions. Method and every result: [benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md).
+
+Against Splink 5.0.0, run with the settings of its own examples, on public records with several fields. F1 on pairs, then on the entities the pairs form:
+
+| | Univo, by probability | Splink |
+| --- | --- | --- |
+| 50,000 historical persons with errors | **0.879**, entities **0.922** | 0.773, entities 0.840 |
+| 5,000 synthetic persons (Febrl 3) | 1.000, entities 1.000 | 0.995, entities 0.998 |
+
+Thresholds are chosen on one half of each dataset and measured on the other: the 25,000 records of that half of the historical persons take Univo 4.8 s and Splink 3.7 s. On clean records every tool finds nearly every pair; the gain is where a person has many noisy records, on one synthetic dataset. Method and limits: [record benchmark](https://github.com/leopoldch/univo/blob/main/benchmarks/records/README.md).
 
 The default model loads in about 10 ms and adds 20 MiB of memory, a fifth of 1.0.1's 111 MiB.
 

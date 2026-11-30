@@ -204,6 +204,14 @@ Two configurations that differ only by `prod` and `staging` look almost identica
 
 SemHash does not claim to handle partitions or discriminant fields; its users filter them in their own code. Method and every result: [benchmarks](benchmarks.md#structured-records).
 
+## Probabilities, without labels
+
+A score ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With `find(records, min_probability=0.9)`, Univo learns from the records themselves what each field is worth, and gives each pair a probability: sharing a rare surname weighs more than sharing a large city.
+
+<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Entities found among 50,000 person records with errors", "subtitle": "F1 on the entities formed by the pairs each tool keeps. Thresholds chosen on half of the records, measured on the other half. Higher is better.", "format": "num2", "valueName": "F1 on entities", "labelWidth": 170, "items": [{"label": "Univo, by probability", "value": 0.922, "color": 1, "note": "weights learned without labels"}, {"label": "Splink 5.0.0", "value": 0.840, "color": "ref", "note": "the settings of its own example"}, {"label": "Univo, by score", "value": 0.713, "color": 2, "note": "with group; 0.58 when pairs are chained"}]}</script></div>
+
+About ten records per person, with typos and missing values. On clean records every tool finds nearly every pair. [How to use it](guide.md#decide-by-probability) · [Method and every result](benchmarks.md#record-datasets)
+
 ## On real data
 
 Nine public lists of Chicago's early childhood sites, the dataset of the [Dedupe](https://github.com/dedupeio/dedupe-examples) example:
