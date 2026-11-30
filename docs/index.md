@@ -204,6 +204,14 @@ Two configurations that differ only by `prod` and `staging` look almost identica
 
 SemHash does not claim to handle partitions or discriminant fields; its users filter them in their own code. Method and every result: [benchmarks](benchmarks.md#structured-records).
 
+## Probabilities, without labels
+
+A score ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With `find(records, min_probability=0.9)`, Univo learns from the records themselves what each field is worth, and gives each pair a probability: sharing a rare surname weighs more than sharing a large city.
+
+<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Entities found among 50,000 person records with errors", "subtitle": "F1 on the entities formed by the pairs each tool keeps. Thresholds chosen on half of the records, measured on the other half. Higher is better.", "format": "num2", "valueName": "F1 on entities", "labelWidth": 170, "items": [{"label": "Univo, by probability", "value": 0.922, "color": 1, "note": "weights learned without labels"}, {"label": "Splink 5.0.0", "value": 0.840, "color": "ref", "note": "the settings of its own example"}, {"label": "Univo, by score", "value": 0.713, "color": 2, "note": "with group; 0.58 when pairs are chained"}]}</script></div>
+
+About ten records per person, with typos and missing values. On clean records every tool finds nearly every pair. [How to use it](guide.md#decide-by-probability) · [Method and every result](benchmarks.md#record-datasets)
+
 ## On real data
 
 Nine public lists of Chicago's early childhood sites, the dataset of the [Dedupe](https://github.com/dedupeio/dedupe-examples) example:
@@ -219,8 +227,8 @@ Nine public lists of Chicago's early childhood sites, the dataset of the [Dedupe
 
 ## Measured, not promised
 
-<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Deduplicate 100,000 names, semantic", "subtitle": "Wall time with the same model, Apple M2, every core. Lower is better.", "format": "s", "valueName": "Time", "labelWidth": 110, "items": [{"label": "Univo 1.0.2", "value": 4.5, "color": 1, "note": "exact search, 197 MiB"}, {"label": "SemHash 0.5.0", "value": 8.0, "color": "ref", "note": "approximate index, 489 MiB"}]}</script></div>
-<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Peak memory, same run", "subtitle": "Lower is better.", "format": "MiB", "valueName": "Peak memory", "labelWidth": 110, "items": [{"label": "Univo 1.0.2", "value": 197, "color": 1}, {"label": "SemHash 0.5.0", "value": 489, "color": "ref"}]}</script></div>
+<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Deduplicate 100,000 names, semantic", "subtitle": "Wall time with the same model, Apple M2, every core. Lower is better.", "format": "s", "valueName": "Time", "labelWidth": 110, "items": [{"label": "Univo 1.1.0", "value": 2.5, "color": 1, "note": "exact search, 210 MiB"}, {"label": "SemHash 0.5.0", "value": 7.6, "color": "ref", "note": "approximate index, 495 MiB"}]}</script></div>
+<div class="viz-root" data-chart="bars"><script type="application/json">{"title": "Peak memory, same run", "subtitle": "Lower is better.", "format": "MiB", "valueName": "Peak memory", "labelWidth": 110, "items": [{"label": "Univo 1.1.0", "value": 210, "color": 1}, {"label": "SemHash 0.5.0", "value": 495, "color": "ref"}]}</script></div>
 
 Synthetic company names, one partition. Univo's search is exhaustive; SemHash's index is approximate. Results depend on your data: measure on a sample of yours. Method and every result: [benchmarks](benchmarks.md).
 
