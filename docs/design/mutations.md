@@ -60,6 +60,13 @@ The rebuild is amortized but can cause a peak in latency and memory, since the o
 - **No promises.** Univo promises neither secure erasure nor a resident memory ceiling.
 - **Open budget.** The 512 MiB memory overhead budget at 100,000 records remains to be demonstrated.
 
+## Learned weights
+
+The weights `fit` learned ([learned weights](../reference/scoring.md#weights-kept-with-an-index)) are not part of a mutation:
+- **They stay.** `add`, `upsert`, `remove`, `check_or_add` and compaction keep them as learned. Only `fit` replaces them, and it does not advance the generation: no record changes.
+- **The counts of values follow the records.** They are made at the first decision by probability. An `add` updates them with the records added; an `upsert` or a `remove` drops them, and the next decision counts every active record again, at a cost linear in the index. Compaction keeps them. Their memory is in `index_bytes`.
+- **Their age is visible.** `stats()` gives `fitted_records` and `fitted_generation` next to `records` and `generation`, and a report by probability warns once the index holds more than twice or less than half the records of the fit.
+
 ## Snapshots
 
 `save` writes only active records and the vector rows they still reference, remapping rows and streaming the floats.

@@ -41,6 +41,10 @@ use univo_core::{
 use crate::SearchIndex;
 use crate::search::{Candidates, Draws, one_in};
 
+mod fitted;
+pub(crate) use fitted::Counted;
+pub use fitted::{Fitted, WeightedCheck, WeightedHit, WeightedSearch};
+
 /// Pairs taken at random to count chance agreement.
 const CHANCE_PAIRS: usize = 1_000_000;
 
@@ -75,6 +79,19 @@ pub struct WeightedOptions {
     /// nothing out. For tests and measurements: the report does not depend
     /// on it.
     pub every_lane: bool,
+}
+
+impl WeightedOptions {
+    /// # Errors
+    ///
+    /// Returns `parameter.threshold` unless `0 < min_probability ≤ 1`.
+    fn check(&self) -> Result<()> {
+        if self.min_probability > 0.0 && self.min_probability <= 1.0 {
+            return Ok(());
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        Err(Error::invalid_threshold(self.min_probability as f32))
+    }
 }
 
 /// A pair, why it matches and what each field weighs.
@@ -255,12 +272,26 @@ impl Scale {
     /// fields, the most common values first, as long as that sum stays
     /// below `needed`.
     fn lanes(&self, index: &SearchIndex, slot: usize, needed: f64, lanes: &mut Vec<f32>) {
+        let valued: Vec<Option<(u32, f64)>> = (0..self.weights.fields.len())
+            .map(|field| self.common(index, field, slot))
+            .collect();
+        let object = |field| is_object(index, field, slot);
+        self.lanes_of(&valued, &object, needed, lanes);
+    }
+
+    /// [`Self::lanes`] for a record known by how common each of its values
+    /// is, as [`Self::common`] gives it, and by which of its fields hold an
+    /// object: a stored record or one searched for.
+    fn lanes_of(
+        &self,
+        valued: &[Option<(u32, f64)>],
+        object: &dyn Fn(usize) -> bool,
+        needed: f64,
+        lanes: &mut Vec<f32>,
+    ) {
         let fields = self.weights.fields.len();
         lanes.clear();
         lanes.resize(fields, PARTIAL_SIMILARITY);
-        let valued: Vec<Option<(u32, f64)>> = (0..fields)
-            .map(|field| self.common(index, field, slot))
-            .collect();
         let mut left_out = vec![0.0f64; fields];
         let mut spent = self.different;
 
@@ -286,9 +317,8 @@ impl Scale {
         whole.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         for (_, field) in whole {
             // Without a value, the lanes of the field propose nothing.
-            let best = valued[field].map_or(0.0, |(_, share)| {
-                self.at_best(field, share, is_object(index, field, slot))
-            });
+            let best =
+                valued[field].map_or(0.0, |(_, share)| self.at_best(field, share, object(field)));
             if spent - left_out[field] + best < needed - 1e-9 {
                 spent += best - left_out[field];
                 lanes[field] = f32::INFINITY;
@@ -349,14 +379,51 @@ impl SearchIndex {
         max_exhaustive_pairs: usize,
         max_semantic_comparisons: usize,
     ) -> Result<WeightedReport> {
-        if !(options.min_probability > 0.0 && options.min_probability <= 1.0) {
-            #[allow(clippy::cast_possible_truncation)]
-            return Err(Error::invalid_threshold(options.min_probability as f32));
+        let budgets = (max_exhaustive_pairs, max_semantic_comparisons);
+        self.find_weighted_as(None, self, options, exhaustive, budgets)
+    }
+
+    /// [`Self::find_weighted`] by weights learned elsewhere when `learned`
+    /// gives some, with the values counted over the active records of
+    /// `counted`, an index of the same schema. For measurements of what
+    /// reusing weights costs: the index's own weights and records are those
+    /// of [`Self::find_weighted`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::find_weighted`], and `state.schema_mismatch` for weights
+    /// or counts of another schema.
+    #[doc(hidden)]
+    pub fn find_weighted_as(
+        &self,
+        learned: Option<(Weights, Fit)>,
+        counted: &Self,
+        options: WeightedOptions,
+        exhaustive: bool,
+        (max_exhaustive_pairs, max_semantic_comparisons): (usize, usize),
+    ) -> Result<WeightedReport> {
+        options.check()?;
+        let fields = self.schema().fields().len();
+        if counted.schema().preparation_fingerprint() != self.schema().preparation_fingerprint()
+            || learned
+                .as_ref()
+                .is_some_and(|(weights, _)| weights.fields.len() != fields)
+        {
+            return Err(Error::schema_mismatch());
         }
         self.check_scan(exhaustive, max_exhaustive_pairs, max_semantic_comparisons)?;
         let queries: Vec<usize> = self.store().active_slots().collect();
-        let (weights, fit) = self.fit_weights(&queries, exhaustive)?;
-        let scale = self.scale(weights);
+        let (weights, fit) = match learned {
+            Some(learned) => learned,
+            None => self.fit_weights(&queries, exhaustive)?,
+        };
+        let scale = counted.scale(weights);
+        // A value the other index never held is no value to its counts, and
+        // the lanes of a record without a value are left out: read them all.
+        let options = WeightedOptions {
+            every_lane: options.every_lane || !std::ptr::eq(self, counted),
+            ..options
+        };
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;

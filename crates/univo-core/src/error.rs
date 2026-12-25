@@ -231,6 +231,9 @@ error_codes! {
     InvalidThreshold => "parameter.threshold", InvalidParameter,
         "A similarity threshold is outside its valid range",
         "Pass a threshold greater than 0 and at most 1.";
+    NotFitted => "state.not_fitted", IndexCompatibility,
+        "A probability was asked of an index that holds no learned weights",
+        "Call fit once the index holds records, then ask again; a decision by min_score needs no weights.";
 }
 
 /// Base URL of the error catalog; each code has an anchor there.
@@ -801,6 +804,15 @@ impl Error {
             format!("threshold {threshold} is not in (0, 1]"),
         )
         .detail("threshold", Detail::Number(f64::from(threshold)))
+    }
+
+    /// A decision by probability on an index whose weights were never
+    /// learned: there is nothing to turn its similarities into a probability.
+    pub fn not_fitted() -> Self {
+        Self::new(
+            ErrorCode::NotFitted,
+            "the index holds no learned weights to give a probability with".to_owned(),
+        )
     }
 
     pub fn index_capacity(requested: usize, limit: usize) -> Self {

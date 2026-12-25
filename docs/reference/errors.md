@@ -684,4 +684,19 @@ hint: Pass a threshold greater than 0 and at most 1.
 code: parameter.threshold (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#parameterthreshold)
 ```
 
+### state.not_fitted
+
+A probability was asked of an index that holds no learned weights.
+
+- Kind: `IndexCompatibility` (Python: `univo.IndexCompatibilityError`)
+- Fix: Call fit once the index holds records, then ask again; a decision by min_score needs no weights.
+
+Example:
+
+```text
+the index holds no learned weights to give a probability with
+hint: Call fit once the index holds records, then ask again; a decision by min_score needs no weights.
+code: state.not_fitted (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#statenot_fitted)
+```
+
 <!-- catalog:end -->

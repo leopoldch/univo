@@ -58,7 +58,7 @@ Test half of each dataset, with the schema and the threshold chosen on the valid
 
 Above 0.9 the probability given is the share of true pairs; below, it understates it.
 
-The spike [field-weights](../spikes/field-weights/results.md) is the prototype this mode came from.
+The spike [field-weights](../spikes/field-weights/results.md) is the prototype this mode came from. The spike [weights-stability](../spikes/weights-stability/results.md) measures, on the validation halves, weights learned from part of the records and applied to all.
 
 ## Method
 

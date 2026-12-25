@@ -2,7 +2,7 @@
 
 How two prepared records are compared, field by field, into a score, a coverage and a list of contradictions. It combines lexical signals and semantic similarity. The rules are versioned by `SCORING_VERSION`, now 4: any change in a similarity, a signal or a score increments it. Version 3 adds acronym evidence, version 4 distinct words; snapshots saved with an earlier version are refused and must be rebuilt from the records.
 
-Scores rank pairs. **They are not probabilities**, and no threshold is defined here: thresholds are calibrated on a separate dataset ([benchmarks](../benchmarks.md#name-quality)). [Learned weights](#learned-weights) combine the same field similarities another way, into a probability learned from the records of one report.
+Scores rank pairs. **They are not probabilities**, and no threshold is defined here: thresholds are calibrated on a separate dataset ([benchmarks](../benchmarks.md#name-quality)). [Learned weights](#learned-weights) combine the same field similarities another way, into a probability learned from the records of one report or of an index.
 
 ## Comparing two records
 
@@ -91,7 +91,7 @@ When no field gives evidence the score is absent, never 1. Coverage tells how mu
 
 ## Learned weights
 
-The score is a mean: every field counts the same whatever its values, and a difference only lowers it a little. With `min_probability`, `find` instead weighs each field's similarity by what it says in these records, as probabilistic record linkage does ([Fellegi and Sunter, 1969](https://doi.org/10.1080/01621459.1969.10501049)). Nothing is labelled: the weights come from the records of the report.
+The score is a mean: every field counts the same whatever its values, and a difference only lowers it a little. With `min_probability`, `find`, `search` and `check_or_add` instead weigh each field's similarity by what it says in these records, as probabilistic record linkage does ([Fellegi and Sunter, 1969](https://doi.org/10.1080/01621459.1969.10501049)). Nothing is labelled: the weights come from the records of the report, or from those the index held at the last [`fit`](#weights-kept-with-an-index).
 
 - **Levels.** Two values are `equal` when they are the same value, `close` at a similarity of at least 0.88, `partial` at 0.7 or more, and `different` below. Two objects whose shared keys agree, or two texts a model cannot tell apart, are close, not equal: a pair then weighs the same whichever record comes first. A field without evidence adds nothing, as in the score.
 - **Chance, `u`.** How often a level occurs between two different entities: counted over a million pairs of one partition taken at random, every pair when there are fewer.
@@ -105,6 +105,26 @@ The score is a mean: every field counts the same whatever its values, and a diff
 **Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out: the partial likenesses of some fields, and its most common values, as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything.
 
 **Hard rules stay.** Partitions and vetoes apply before any weight: a vetoed pair is never returned.
+
+### Weights kept with an index
+
+`find` learns weights for one report and forgets them. `Finder.fit()` learns them the same way from the records the index holds, and keeps them: `search` and `check_or_add` then take `min_probability`, and `save` writes them. A decision then has two parts:
+
+- **Frozen: `m`, `u` and the prior.** They stay as learned until the next `fit`, whatever is added, replaced or removed. Nothing learns them again on its own.
+- **Live: how common a value is.** It is counted over the records the index holds at the time of the search, as `find` counts it over its records. Counts frozen with the weights would move the bits of a pair far more than frozen weights do ([measurements](../../benchmarks/spikes/weights-stability/results.md)).
+
+**The same pair, the same bits.** With the same weights and the same records, `search` gives a pair the bits, the weight and the probability `find` gives it, to the last bit of the numbers, from either of its two records. Tests compare them on every pair of a dataset, at several minimum probabilities, with embeddings and after changes to the index. Each search leaves out lanes by the rule above, applied to the record searched for, so none of its matches is lost either: a test checks it against weighing every record of the partition.
+
+This holds under four conditions:
+
+- **The record is stored under its ID, or not stored.** A record that is not in the index is weighed as if it were: it counts among the holders of its values, so adding it changes none of its pairs. A record with the ID of a stored one is weighed in its place, as after an `upsert`. Without an `id_field`, a record searched for has no ID: a copy of a stored record is one record more, finds the stored one, and counts its values once more than `find` over the stored records does.
+- **No work limit is reached.** With `max_entries`, the two directions of a pair read different entries: `search` can miss a pair `find` returns, and the reverse. `candidate_truncated` says so.
+- **Retrieval is exact.** With `retrieval="hnsw"`, either can miss a pair, and the report says `approximate`.
+- **The weights are the same.** `fit` learns what `find` learns from the same records in the same order. On more than 1,024 records, another order draws another sample. `find(exhaustive=True)` learns from every record of a partition, where `fit` reads at most 4,096 entries of each candidate lane. A fit learned before the index changed is, on purpose, not what `find` would learn now.
+
+**When to fit again.** `m` and `u` hold when the index grows. The prior does not when it grows with entities it never held: with twice as many, two records taken at random are one entity half as often, one bit less, and probabilities are then too high. On the validation half of the 50,000 persons of the record benchmark, pairs given 0.96 by weights learned from half of the entities are true 91.3 times in 100, against 95.3 after a fit on all. A report warns when the index holds more than twice, or less than half, the records of the fit; it still decides by the weights as learned. `stats()` gives both counts. Weights learned from a few hundred records are the least stable: fit again as the index fills.
+
+**What they depend on.** `WEIGHTS_VERSION`, now 1, covers how levels are read, how weights are learned and how they give bits. Any change in these increments it, and a snapshot whose weights come from another version, scoring version, schema or model is refused ([snapshots](../design/snapshots.md#learned-weights)).
 
 ## Explanations
 

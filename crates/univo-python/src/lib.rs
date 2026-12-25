@@ -22,6 +22,7 @@ fn extension(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("ERROR_KINDS", errors::kind_names())?;
     module.add("SCORING_VERSION", univo_core::SCORING_VERSION)?;
     module.add("SEARCH_VERSION", univo_engine::SEARCH_VERSION)?;
+    module.add("WEIGHTS_VERSION", univo_core::WEIGHTS_VERSION)?;
     module.add("NORMALIZER_VERSION", univo_core::NORMALIZER_VERSION)?;
     module.add_class::<models::Model>()?;
     module.add_function(wrap_pyfunction!(models::load_model, module)?)?;

@@ -21,7 +21,7 @@ Finder(*, fields=None, id_field=None, schema=None, model=None, model_path=None,
        ann_max_candidates=1024)
 ```
 
-Finds duplicates in a batch (`find`, `group`) and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
+Finds duplicates in a batch (`find`, `group`) and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`), with weights learned from them (`fit`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Finds duplicates in a batch (`find`, `group`) and keeps an index of records to s
 | `hub_url` | `None` | A Hugging Face compatible mirror. Defaults to `HF_ENDPOINT`, then `https://huggingface.co`. |
 | `offline` | `False` | Never connect: use only the cache or a local model. |
 | `cache_dir` | `None` | Model cache. Defaults to `UNIVO_CACHE_DIR`, then the platform cache directory. |
-| `threads` | `None` | Threads for `find`, `group` and encoding. `None` uses every core. |
+| `threads` | `None` | Threads for `find`, `group`, `fit` and encoding. `None` uses every core. |
 | `max_records` | `100_000` | Records an index may hold, from 1 to 2³² − 1. Above it: `ResourceLimitError`. |
 | `max_exhaustive_pairs` | `1_000_000` | Pairs a `find` or `group` with `exhaustive=True` may compare. |
 | `max_semantic_comparisons` | `1_000_000` | Vector comparisons a `find` or `group` with semantic fields may make, with either `retrieval`, unless `exhaustive=True`. It is checked before the work, as a conservative bound: about n² for n records in one partition with `"exact"`, so the default covers about 1,000 records per partition. Above it: `ResourceLimitError`; raise it for larger batches. |
@@ -107,18 +107,35 @@ Removes the records whose IDs are in `ids`, in one step. Returns the IDs that we
 ### search
 
 ```python
-finder.search(record, *, limit=10, min_score=0.8, max_entries=None, exhaustive=False) -> Report
+finder.search(record, *, limit=10, min_score=0.8, max_entries=None, exhaustive=False,
+              min_probability=None) -> Report
 ```
 
-Indexed records similar to `record`, best first. The index is unchanged. A record with an ID already in the index is not matched with itself. Options are as in `find`.
+Indexed records similar to `record`, best first. The index is unchanged. A record with an ID already in the index is not matched with itself. Options are as in `find`, except that `min_probability` uses the weights `fit` learned from the index: it learns nothing.
+
+With the same weights, a pair has the probability and the bits `find` gives it ([conditions](scoring.md#weights-kept-with-an-index)). Before a `fit`, `min_probability` raises `IndexCompatibilityError`, code `state.not_fitted`: it never falls back to the score.
+
+### fit
+
+```python
+finder.fit() -> Weights
+```
+
+Learns [weights](#weights) from the records of the index, without labels, and keeps them for `search` and `check_or_add` with `min_probability`. It takes no records: `find` and `group` compare the records they are given, and every other method works on the index.
+
+- **They stay as learned** until the next `fit`: no change to the index learns them again. How common each value is follows the index at every search ([weights kept with an index](scoring.md#weights-kept-with-an-index)).
+- **Fit again** when the index has grown or shrunk a lot. Reports warn when it holds more than twice, or less than half, the records of the fit; `stats()` gives `fitted_records` and `records`.
+- **It needs what `find` needs** to learn: several fields and a few hundred records at least. An index with fewer than 200 candidate pairs, even empty, is fitted, and its reports warn that probabilities are unreliable.
+- **Saved** by `save`, restored by `load`.
 
 ### check_or_add
 
 ```python
-finder.check_or_add(record, *, min_score=0.8, limit=10, max_entries=None, exhaustive=False) -> Decision
+finder.check_or_add(record, *, min_score=0.8, limit=10, max_entries=None, exhaustive=False,
+                    min_probability=None) -> Decision
 ```
 
-Searches for `record` and adds it only if nothing reaches `min_score`, in one step for this Finder: two threads never both add the same duplicate. It does not coordinate other processes or a database ([concurrency](../design/concurrency.md)). Options are as in `search`.
+Searches for `record` and adds it only if nothing reaches `min_score`, in one step for this Finder: two threads never both add the same duplicate. It does not coordinate other processes or a database ([concurrency](../design/concurrency.md)). Options are as in `search`: with `min_probability`, after a `fit`, the record is added only if nothing reaches that probability, and the weights stay as they are.
 
 ### save
 
@@ -126,7 +143,7 @@ Searches for `record` and adds it only if nothing reaches `min_score`, in one st
 finder.save(path, *, max_snapshot_bytes=512 << 20) -> None
 ```
 
-Writes every indexed record, its vectors and the Finder's configuration to a new generation under `path`, then publishes it atomically: a reader sees the previous generation or the new one, never a mix. Changes made afterwards are lost unless you save again.
+Writes every indexed record, its vectors, the weights `fit` learned and the Finder's configuration to a new generation under `path`, then publishes it atomically: a reader sees the previous generation or the new one, never a mix. Changes made afterwards are lost unless you save again.
 
 - **Errors before publication** leave the previous generation current. Above `max_snapshot_bytes`, `ResourceLimitError` is raised without publishing the new generation.
 - **Errors after publication**, such as a failed directory sync, can leave the new generation current. After an error, load the snapshot to know which generation it holds.
@@ -139,7 +156,7 @@ Finder.load(path, *, offline=False, cache_dir=None, hub_url=None, threads=None,
             max_snapshot_bytes=512 << 20, max_records=100_000) -> Finder
 ```
 
-A Finder restored from a snapshot, with its schema and settings. Records are not encoded again. A semantic snapshot loads the exact model it was built with, verified, from the cache when `offline`. The index holds at most the smaller of the saved limit and `max_records`: raise it to load more than 100,000 records. `max_snapshot_bytes` bounds the files read. Raises `IndexCompatibilityError` for a snapshot of another format, normalizer, scoring or search version, or model.
+A Finder restored from a snapshot, with its schema and settings. Records are not encoded again. A semantic snapshot loads the exact model it was built with, verified, from the cache when `offline`. The index holds at most the smaller of the saved limit and `max_records`: raise it to load more than 100,000 records. `max_snapshot_bytes` bounds the files read. Raises `IndexCompatibilityError` for a snapshot of another format, normalizer, scoring or search version, or model, or whose weights were learned under another weights version. A snapshot saved without weights loads as never fitted.
 
 ### config
 
@@ -155,7 +172,7 @@ The resolved settings: schema, model reference, limits, versions and `config_fin
 finder.stats() -> dict[str, int]
 ```
 
-Index counts (`records`, `retained_slots`, `tombstones`, `generation`), estimated memory (`index_bytes`, `ann_bytes`, `ann_nodes`) and embedding cache counters (`embedding_cache_hits`, `embedding_cache_misses`, `embedding_cache_evictions`, `embedding_cache_bytes`, `embedding_cache_entries`).
+Index counts (`records`, `retained_slots`, `tombstones`, `generation`), what `fit` saw (`fitted`, 1 once the index has weights; `fitted_records`, the records it held then; `fitted_generation`, its generation then; 0 without weights), estimated memory (`index_bytes`, `ann_bytes`, `ann_nodes`) and embedding cache counters (`embedding_cache_hits`, `embedding_cache_misses`, `embedding_cache_evictions`, `embedding_cache_bytes`, `embedding_cache_entries`).
 
 ## Schema
 
@@ -246,11 +263,11 @@ What `find`, `search` and `check_or_add` return.
 | `candidate_truncated` | `bool` | A work limit was reached: matches may be missing. |
 | `output_truncated` | `bool` | More matches than `limit`. |
 | `warnings` | `tuple[str, ...]` | The above, explained. |
-| `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. |
+| `weights` | `Weights` or `None` | With `min_probability`: the weights used, learned from the records by `find`, or by the last `fit`. |
 
 ### Weights
 
-What each field's similarity weighs, learned from the records of one report ([learned weights](scoring.md#learned-weights)).
+What each field's similarity weighs, learned from the records of one report, or of the index by `fit` ([learned weights](scoring.md#learned-weights)).
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
@@ -286,6 +303,8 @@ What `check_or_add` returns.
 | `id` | `RecordId \| None` | The added record's ID, when `inserted`. |
 | `report` | `Report` | The matches the decision is based on. |
 
+With `min_probability`, read `min_probability` for `min_score`. `matched` is still equality on every field, whatever the probability of that pair: `report` lists it only if it reaches `min_probability`.
+
 ## Errors
 
 Every error is a `UnivoError` with these attributes:
@@ -309,7 +328,7 @@ Every error is a `UnivoError` with these attributes:
 | `SchemaMismatchError` | Records prepared with different schemas meet. |
 | `ModelUnavailableError` | The model cannot be found, downloaded or loaded. |
 | `ModelIntegrityError` | Model files fail verification. |
-| `IndexCompatibilityError` | A snapshot or cache comes from another model, format or version. |
+| `IndexCompatibilityError` | A snapshot or cache comes from another model, format or version, or a probability is asked of an index without weights. |
 | `InvalidParameterError` | An option is out of range. Also a `ValueError`. |
 
 Messages never contain field values.
@@ -361,7 +380,7 @@ From 1.0, Univo follows [Semantic Versioning](https://semver.org/). This page sa
 Each change is announced in the [release notes](https://github.com/leopoldch/univo/releases).
 
 - **Scores.** Raising `SCORING_VERSION` changes the scores of some pairs, as version 4 did for names with distinct words. Rankings stay explained; thresholds calibrated on an earlier version should be checked again.
-- **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates: probabilities and matches may change, as scores do.
+- **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates: probabilities and matches may change, as scores do. Raising `WEIGHTS_VERSION`, in `config()` as `weights_version`, says so: snapshots holding weights of another version are refused. So may the growth past which a report asks for a new `fit`.
 - **The default model.** It is pinned by revision and checksums. A new default model is a minor release. Existing snapshots keep the model they were built with: `Finder.load` uses the pinned model recorded in the snapshot, not the current default.
 - **Messages, hints and warning texts.**
 
@@ -373,6 +392,6 @@ Each change is announced in the [release notes](https://github.com/leopoldch/uni
 ### Upgrading
 
 1. **Read the release notes** for the versions in between.
-2. **Rebuild snapshots that a release refuses.** A snapshot records its format, normalizer, scoring and search versions, its schema, and the identity of its model: repository, revision and file checksums. `Finder.load` refuses it with `IndexCompatibilityError` when one of the four versions differs from the running release, in either direction, or when the model files it loads do not match the recorded identity. There is no silent migration. These versions change independently of the package version: a snapshot can survive an upgrade, and an older release loads a newer snapshot when they all match, unless the snapshot uses a `Finder` option the older release lacks (`InvalidParameterError`, code `parameter.invalid_option`). Snapshots keep only normalized selected fields, so rebuild from the original records: create the `Finder` with the same schema, `add` the records, then `save`.
+2. **Rebuild snapshots that a release refuses.** A snapshot records its format, normalizer, scoring and search versions, its schema, and the identity of its model: repository, revision and file checksums. `Finder.load` refuses it with `IndexCompatibilityError` when one of the four versions differs from the running release, in either direction, or when the model files it loads do not match the recorded identity. A snapshot that holds learned weights also records their version, and is refused when it differs; one without weights is not concerned. There is no silent migration. These versions change independently of the package version: a snapshot can survive an upgrade, and an older release loads a newer snapshot when they all match, unless the snapshot uses a `Finder` option the older release lacks (`InvalidParameterError`, code `parameter.invalid_option`) or holds weights and the older release has no `fit` (`IndexCompatibilityError`). Snapshots keep only normalized selected fields, so rebuild from the original records: create the `Finder` with the same schema, `add` the records, `fit` if you decide by probability, then `save`.
 3. **Keep the snapshot's model available.** Loading a semantic snapshot needs its recorded model, in the cache when offline, even after the default model changed.
 4. **Check calibrated thresholds** when `SCORING_VERSION` changed, on the same labelled data as before.

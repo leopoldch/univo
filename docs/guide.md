@@ -131,6 +131,7 @@ for record in [
 | `remove(ids)` | Removes records by ID. |
 | `search(record)` | Finds indexed records similar to `record`, without changing anything. |
 | `check_or_add(record)` | Searches, and adds the record only if nothing reaches `min_score`. |
+| `fit()` | Learns weights from the indexed records, to [decide by probability](#decide-by-probability). |
 
 `check_or_add` answers `inserted` (added), `matched` (equal on every field; not added) or `review` (similar records exist; not added, your application decides). `decision.report` holds the matches. **Univo never merges or deletes records itself.**
 
@@ -153,7 +154,7 @@ print(restored.stats()["records"])
 3
 ```
 
-- **What is saved.** IDs, partition keys, compared fields in normalized form, and vectors. Loading does not encode again. Changes made after `save` are lost unless you save again.
+- **What is saved.** IDs, partition keys, compared fields in normalized form, vectors, and the weights learned by `fit`. Loading does not encode or learn again. Changes made after `save` are lost unless you save again.
 - **Compatibility.** A snapshot from a release with another format or scoring version is refused with `IndexCompatibilityError`: rebuild it from your records. A semantic snapshot reloads the exact model it was built with.
 - **Safety.** Files are checksummed, not encrypted: keep them as you keep the data. One process saves at a time, and readers always see a complete snapshot. If `save` raises an error, load the snapshot to know whether the new generation was published.
 - **Disk space.** Each save adds a generation and keeps older ones for open readers. When no process uses the snapshot, delete the old `g-*` directories, keeping `CURRENT` and the one it names.
@@ -212,6 +213,32 @@ Three records are far too few to learn from: use this on a real table.
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
 - **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
 - **What stays.** Partitions and vetoes apply as before.
+
+`find` learns again at each call. With an index, learn once with `fit`, then decide one record at a time:
+
+```python
+from univo import Finder, Schema, Text
+
+schema = Schema(id_field="id", fields={"name": Text(), "born": Text(), "city": Text()})
+finder = Finder(schema=schema)
+finder.add(
+    [
+        {"id": 1, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"},
+        {"id": 2, "name": "Ada Lovelase", "born": "1815-12-10", "city": None},
+        {"id": 3, "name": "Alan Turing", "born": "1912-06-23", "city": "London"},
+    ]
+)
+finder.fit()
+
+record = {"id": 4, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"}
+report = finder.search(record, min_probability=0.95)
+decision = finder.check_or_add(record, min_probability=0.99)
+finder.save("./people-index")  # with the weights
+```
+
+- **From what.** `fit` takes no records: it learns from those the index holds. Call it once the index is filled. Before a `fit`, `min_probability` raises `IndexCompatibilityError`.
+- **Same answer as `find`.** With the same weights, a pair has the same probability and the same bits ([conditions](reference/scoring.md#weights-kept-with-an-index)).
+- **When the index changes.** Weights stay as learned until you call `fit` again, while how common each value is follows the index. Reports warn when the index holds more than twice, or less than half, the records of the fit; `stats()` gives `fitted_records` and `records`.
 
 ## Read a report
 

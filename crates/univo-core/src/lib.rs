@@ -51,7 +51,8 @@ pub use semantic::{
 };
 pub use value::{DuplicateKey, Finite, Lookup, Map, Value};
 pub use weights::{
-    CLOSE_SIMILARITY, FieldWeights, Fit, LEVELS, Level, PARTIAL_SIMILARITY, Weights,
+    CLOSE_SIMILARITY, FieldWeights, Fit, LEVELS, Level, PARTIAL_SIMILARITY, WEIGHTS_VERSION,
+    Weights,
 };
 
 /// Version of the Univo core, shared by every binding.

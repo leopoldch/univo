@@ -174,6 +174,11 @@ class Decision:
     normalization, and ``"review"`` when records reach ``min_score`` without
     being equal. ``id`` is the inserted record's ID, ``None`` otherwise.
     ``report`` holds the matches the decision was based on.
+
+    With ``min_probability``, read ``min_probability`` for ``min_score``
+    above. ``"matched"`` is still equality on every selected field, whatever
+    the probability of that pair: ``report`` then lists it only if it reaches
+    ``min_probability``.
     """
 
     status: Literal["inserted", "matched", "review"]
@@ -337,6 +342,7 @@ class Finder:
         limit: int = 10,
         max_entries: int | None = None,
         exhaustive: bool = False,
+        min_probability: float | None = None,
     ) -> Decision:
         """Search for ``record`` and add it only if nothing reaches ``min_score``.
 
@@ -344,11 +350,24 @@ class Finder:
         concurrent calls in this process never both insert a duplicate. It
         does not coordinate other processes or an external database, and a
         bounded search without matches is not a proof that none exist.
+
+        With ``min_probability``, the search is decided by the weights
+        ``fit`` learned, and ``min_score`` is not used: see ``search``. The
+        record added does not change the weights.
         """
         min_score = self._validate_options(min_score, limit, max_entries)
-        outcome = self._persistent_index().check_or_add(
-            record, min_score, limit, self._entries(max_entries), exhaustive
-        )
+        if min_probability is None:
+            outcome = self._persistent_index().check_or_add(
+                record, min_score, limit, self._entries(max_entries), exhaustive
+            )
+        else:
+            outcome = self._persistent_index().check_or_add_weighted(
+                record,
+                self._validate_probability(min_probability),
+                limit,
+                self._entries(max_entries),
+                exhaustive,
+            )
         return Decision(
             status=outcome["decision"],
             id=outcome["id"],
@@ -462,13 +481,46 @@ class Finder:
         min_score: float = 0.8,
         max_entries: int | None = None,
         exhaustive: bool = False,
+        min_probability: float | None = None,
     ) -> Report:
-        """Read-only search; exclude an existing query ID. Never merges data."""
+        """Read-only search; exclude an existing query ID. Never merges data.
+
+        With ``min_probability``, matches are decided by the weights ``fit``
+        learned from the stored records, strongest evidence first: each has a
+        ``probability``, and ``min_score`` is not used. Without a ``fit``,
+        ``IndexCompatibilityError`` is raised.
+        """
         min_score = self._validate_options(min_score, limit, max_entries)
-        result = self._persistent_index().search(
-            record, min_score, limit, self._entries(max_entries), exhaustive
-        )
+        if min_probability is None:
+            result = self._persistent_index().search(
+                record, min_score, limit, self._entries(max_entries), exhaustive
+            )
+        else:
+            result = self._persistent_index().search_weighted(
+                record,
+                self._validate_probability(min_probability),
+                limit,
+                self._entries(max_entries),
+                exhaustive,
+            )
         return self._report(result, exhaustive)
+
+    def fit(self) -> Weights:
+        """Learn weights from the stored records, without labels, and keep them.
+
+        ``search`` and ``check_or_add`` then decide by ``min_probability``,
+        and ``save`` writes the weights with the records. They stay as
+        learned until the next ``fit``: no change to the records learns them
+        again. How common a value is among the stored records is not part of
+        them, and always follows the records.
+        """
+        return Weights(**self._persistent_index().fit()["weights"])
+
+    @staticmethod
+    def _validate_probability(min_probability: float) -> float:
+        if type(min_probability) not in (int, float) or not 0 < min_probability <= 1:
+            raise _univo.invalid_option("min_probability", "a number in (0, 1]")
+        return float(min_probability)
 
     @staticmethod
     def _validate_options(min_score: float, limit: int, max_entries: int | None) -> float:
@@ -496,6 +548,11 @@ class Finder:
         if weights is not None and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
             warnings.append(
                 "Too few candidate pairs to learn weights from; probabilities are unreliable."
+            )
+        if result.get("outgrown", False):
+            warnings.append(
+                f"Weights learned from {result.get('fitted_records', 0)} records, and the "
+                "index now holds more than twice or less than half as many; call fit again."
             )
         return Report(
             weights=None if weights is None else Weights(**weights),
@@ -655,6 +712,7 @@ class Finder:
                 "scoring_version": _univo.SCORING_VERSION,
                 "search_version": _univo.SEARCH_VERSION,
                 "normalizer_version": _univo.NORMALIZER_VERSION,
+                "weights_version": _univo.WEIGHTS_VERSION,
                 "fields": {"<record>": asdict(Text())}
                 if self._schema is None
                 else {path: asdict(options) for path, options in self._schema.fields.items()},
@@ -690,6 +748,9 @@ class Finder:
                 "index_bytes": 0,
                 "ann_bytes": 0,
                 "ann_nodes": 0,
+                "fitted": 0,
+                "fitted_records": 0,
+                "fitted_generation": 0,
             }
             if index is None
             else index.stats()

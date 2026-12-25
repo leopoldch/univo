@@ -7,11 +7,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use univo_core::{Error, NORMALIZER_VERSION, Result, SCORING_VERSION};
+use univo_core::{
+    Error, FieldWeights, Fit, LEVELS, NORMALIZER_VERSION, Result, SCORING_VERSION, WEIGHTS_VERSION,
+    Weights,
+};
 use univo_embed::{Digest, ModelDescriptor, ModelSource};
 
 use crate::vectors::{FieldVectors, RecordVectors};
-use crate::{SEARCH_VERSION, SearchIndex};
+use crate::{Fitted, SEARCH_VERSION, SearchIndex};
 
 mod blob;
 mod files;
@@ -48,6 +51,159 @@ struct Manifest {
     configuration: Value,
     record_file: Blob,
     vector_file: Blob,
+    /// Absent from an index that was never fitted, as from every snapshot
+    /// written before weights were kept: the layout is then the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weights: Option<SavedWeights>,
+}
+
+/// The weights of the index ([`SearchIndex::fit`]), with what they were
+/// learned from and under: they are applied as saved or not at all.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedWeights {
+    /// [`WEIGHTS_VERSION`] that learned them.
+    version: u32,
+    scoring: u32,
+    schema_fingerprint: u64,
+    model: Option<Value>,
+    /// Generation and active records of the index when they were learned.
+    generation: u64,
+    records: usize,
+    rows: usize,
+    rounds: usize,
+    share: Exact,
+    prior: Exact,
+    /// In schema order.
+    fields: Vec<SavedField>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedField {
+    m: [Exact; LEVELS],
+    u: [Exact; LEVELS],
+    bits: [Exact; LEVELS],
+}
+
+/// A number of the weights, as the shortest decimal that reads back as the
+/// same number. A JSON number would be read back as one near it: a pair
+/// would not weigh after a restore what it weighed before the save.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+struct Exact(String);
+
+impl Exact {
+    fn of(number: f64) -> Self {
+        Self(number.to_string())
+    }
+
+    fn all(numbers: [f64; LEVELS]) -> [Self; LEVELS] {
+        numbers.map(Self::of)
+    }
+
+    fn read(&self) -> Result<f64> {
+        let unreadable = || invalid("weights are not numbers");
+        // Only what `of` writes: a number of digits, not `inf` or `1e5`.
+        let digits = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+        if self.0.len() > 400 || !self.0.chars().all(digits) {
+            return Err(unreadable());
+        }
+        self.0.parse().map_err(|_| unreadable())
+    }
+
+    fn read_all(numbers: &[Self; LEVELS]) -> Result<[f64; LEVELS]> {
+        let mut read = [0.0; LEVELS];
+        for (read, number) in read.iter_mut().zip(numbers) {
+            *read = number.read()?;
+        }
+        Ok(read)
+    }
+}
+
+/// Whether every number is one a fit can give: a probability, or bits that
+/// are a number.
+fn learnable(fitted: &Fitted) -> bool {
+    let chances = |levels: &[f64; LEVELS]| levels.iter().all(|p| (0.0..=1.0).contains(p));
+    fitted.weights.prior.is_finite()
+        && (0.0..=1.0).contains(&fitted.fit.share)
+        && fitted.weights.fields.iter().all(|field| {
+            chances(&field.m) && chances(&field.u) && field.bits.iter().all(|b| b.is_finite())
+        })
+}
+
+impl SavedWeights {
+    /// # Errors
+    ///
+    /// Refuses weights no fit gives: they would not be read back.
+    fn of(index: &SearchIndex, fitted: &Fitted) -> Result<Self> {
+        if !learnable(fitted) {
+            return Err(invalid("weights out of range"));
+        }
+        Ok(Self {
+            version: WEIGHTS_VERSION,
+            scoring: SCORING_VERSION,
+            schema_fingerprint: index.schema().preparation_fingerprint(),
+            model: index.vectors.as_ref().map(|v| model_identity(v.model())),
+            generation: fitted.generation,
+            records: fitted.records,
+            rows: fitted.fit.rows,
+            rounds: fitted.fit.rounds,
+            share: Exact::of(fitted.fit.share),
+            prior: Exact::of(fitted.weights.prior),
+            fields: fitted
+                .weights
+                .fields
+                .iter()
+                .map(|field| SavedField {
+                    m: Exact::all(field.m),
+                    u: Exact::all(field.u),
+                    bits: Exact::all(field.bits),
+                })
+                .collect(),
+        })
+    }
+
+    /// The weights, for an index of the schema and model they were learned
+    /// under, by this version of the scoring and of the weights.
+    fn fitted(&self, index: &SearchIndex) -> Result<Fitted> {
+        let model = index.vectors.as_ref().map(|v| model_identity(v.model()));
+        if self.version != WEIGHTS_VERSION
+            || self.scoring != SCORING_VERSION
+            || self.schema_fingerprint != index.schema().preparation_fingerprint()
+            || self.fields.len() != index.schema().fields().len()
+            || self.model != model
+        {
+            return Err(invalid(
+                "weights learned under another version, schema or model; rebuild the index and fit again",
+            ));
+        }
+        let fields = self.fields.iter().map(|field| {
+            Ok(FieldWeights {
+                m: Exact::read_all(&field.m)?,
+                u: Exact::read_all(&field.u)?,
+                bits: Exact::read_all(&field.bits)?,
+            })
+        });
+        let fitted = Fitted {
+            weights: Weights {
+                fields: fields.collect::<Result<_>>()?,
+                prior: self.prior.read()?,
+            },
+            fit: Fit {
+                rows: self.rows,
+                share: self.share.read()?,
+                rounds: self.rounds,
+            },
+            records: self.records,
+            generation: self.generation,
+        };
+        if learnable(&fitted) {
+            Ok(fitted)
+        } else {
+            Err(invalid("weights out of range"))
+        }
+    }
 }
 
 /// A stable generation, opened once. Later saves never change its files.
@@ -125,6 +281,10 @@ fn check_metadata(index: &SearchIndex) -> Result<()> {
             bytes = bytes.saturating_add(file.name.len()).saturating_add(128);
         }
     }
+    if index.weights().is_some() {
+        // Twelve numbers a field, as JSON.
+        bytes = bytes.saturating_add(schema.fields().len().saturating_mul(512));
+    }
     if bytes as u64 > METADATA_LIMIT {
         return Err(invalid(
             "metadata is too large; use shorter field paths or model identities",
@@ -181,6 +341,9 @@ impl SearchIndex {
             self.vectors.is_some(),
         )?;
         check_metadata(self)?;
+        if let Some(fitted) = self.weights() {
+            SavedWeights::of(self, fitted)?;
+        }
         if max_bytes < 16 {
             return Err(Error::snapshot_limit());
         }
@@ -311,6 +474,10 @@ fn write_generation(
         ann: index.ann_options.map(crate::AnnOptions::identity),
         record_file,
         vector_file,
+        weights: index
+            .weights()
+            .map(|fitted| SavedWeights::of(index, fitted))
+            .transpose()?,
     };
     let data_bytes = manifest
         .record_file
@@ -391,6 +558,17 @@ impl Snapshot {
                 "format, normalizer, scoring or search version; rebuild the index",
             ));
         }
+        // Weights are read by the version that learned them or not at all:
+        // refused here, before any model is resolved for the records.
+        if manifest
+            .weights
+            .as_ref()
+            .is_some_and(|weights| weights.version != WEIGHTS_VERSION)
+        {
+            return Err(invalid(
+                "weights learned by another weights version; rebuild the index and fit again",
+            ));
+        }
         if manifest
             .record_file
             .bytes
@@ -458,6 +636,8 @@ impl Snapshot {
         if model.as_ref().map(model_identity) != self.manifest.model {
             return Err(invalid("model identity changed; rebuild the index"));
         }
+        let fitted = self.manifest.weights.as_ref();
+        let fitted = fitted.map(|saved| saved.fitted(&index)).transpose()?;
         let vectors = read_vectors(self.vectors, &self.manifest, index.schema(), model)?;
         let mut input = CheckedReader::new(self.records, &self.manifest.record_file)?;
         if &input.read_fixed::<8>()? != RECORD_MAGIC || input.count()? != self.manifest.records {
@@ -481,6 +661,7 @@ impl Snapshot {
         }
         input.finish(&self.manifest.record_file)?;
         index.add_preembedded(records, vectors)?;
+        index.set_weights(fitted)?;
         Ok(index)
     }
 }
