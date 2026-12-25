@@ -11,7 +11,7 @@ A `Finder` can be shared by the threads of one process.
 
 On the reference machine, a lexical `Finder` of 100,000 names serves about 257 searches per second on one thread, 510 on two and 968 on four. Before parallel searches, a Python lock kept it at 256 whatever the number of threads.
 
-`threads` is the size of the Finder's worker pool, which runs semantic encoding and the all-pairs reports `find` and `group`; their results do not depend on it. By default it is every core the process may use. The pool is created once per Finder and shared by its indexes, so concurrent `find` calls on one Finder share its workers. Its threads start only at the first semantic encoding or the first report large enough to run in parallel. A single search (`search`, `check_or_add`) runs on the calling thread, and so do reports over fewer than 512 records.
+`threads` is the size of the Finder's worker pool, which runs semantic encoding and the all-pairs reports `find`, `group` and `resolve`; their results do not depend on it. By default it is every core the process may use. The pool is created once per Finder and shared by its indexes, so concurrent `find` calls on one Finder share its workers. Its threads start only at the first semantic encoding or the first report large enough to run in parallel. A single search (`search`, `check_or_add`) runs on the calling thread, and so do reports over fewer than 512 records.
 
 Processes that each run a Finder, such as `multiprocessing` workers, should pass `threads=1` (or their share of the cores) to avoid running more threads than cores.
 

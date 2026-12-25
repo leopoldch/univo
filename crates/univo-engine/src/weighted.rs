@@ -31,6 +31,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering as Atomic};
 
 use rayon::prelude::*;
 use univo_core::{
@@ -107,10 +108,10 @@ pub struct WeightedReport {
 /// A kept pair. The greatest is the worst kept: the lightest, then the
 /// latest slots.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Ranked {
-    weight: f64,
-    left: usize,
-    right: usize,
+pub(crate) struct Ranked {
+    pub(crate) weight: f64,
+    pub(crate) left: usize,
+    pub(crate) right: usize,
     score: f32,
 }
 
@@ -330,6 +331,57 @@ fn is_object(index: &SearchIndex, field: usize, slot: usize) -> bool {
     )
 }
 
+/// The pairs of a report, weighed and not yet explained: what
+/// [`SearchIndex::find_weighted`] returns and what entities are built from.
+pub(crate) struct Decided {
+    /// The heaviest pairs reaching the minimum probability, at most the
+    /// limit: heaviest first, then by slots.
+    pub(crate) pairs: Vec<Ranked>,
+    /// Pairs reaching the minimum probability.
+    pub(crate) total: usize,
+    /// Pairs the candidate search scored.
+    pub(crate) candidates: usize,
+    pub(crate) truncated: bool,
+    pub(crate) approximate: bool,
+    scale: Scale,
+    fit: Fit,
+}
+
+impl Decided {
+    pub(crate) fn probability(&self, weight: f64) -> f64 {
+        self.scale.weights.probability(weight)
+    }
+
+    /// Why each of `pairs` matches and what each of its fields weighs, in
+    /// parallel inside a pool.
+    pub(crate) fn explain(
+        &self,
+        index: &SearchIndex,
+        pairs: &[Ranked],
+    ) -> Result<Vec<WeightedMatch>> {
+        let explain = |ranked: &Ranked| {
+            Ok(WeightedMatch {
+                left: ranked.left,
+                right: ranked.right,
+                bits: self.scale.bits(index, ranked.left, ranked.right)?,
+                weight: ranked.weight,
+                probability: self.probability(ranked.weight),
+                comparison: index.explain_pair(ranked.left, ranked.right, ranked.score)?,
+            })
+        };
+        if rayon::current_thread_index().is_some() {
+            pairs.par_iter().map(explain).collect()
+        } else {
+            pairs.iter().map(explain).collect()
+        }
+    }
+
+    /// What was learned and what it was learned from.
+    pub(crate) fn learned(self) -> (Weights, Fit) {
+        (self.scale.weights, self.fit)
+    }
+}
+
 impl SearchIndex {
     /// Every pair of stored records that is one entity with a probability
     /// of at least `options.min_probability`, by weights learned from the
@@ -349,6 +401,37 @@ impl SearchIndex {
         max_exhaustive_pairs: usize,
         max_semantic_comparisons: usize,
     ) -> Result<WeightedReport> {
+        let budgets = (max_exhaustive_pairs, max_semantic_comparisons);
+        let decided = self.decide(options, exhaustive, budgets, None)?;
+        let matches = decided.explain(self, &decided.pairs)?;
+        let (weights, fit) = (decided.scale.weights, decided.fit);
+        Ok(WeightedReport {
+            matches,
+            total_matches: decided.total,
+            candidates: decided.candidates,
+            candidate_truncated: decided.truncated,
+            approximate: decided.approximate,
+            weights,
+            fit,
+        })
+    }
+
+    /// The two passes of [`Self::find_weighted`], without the explanations:
+    /// the heaviest `options.limit` pairs reaching the minimum probability.
+    /// With `most`, the pass stops as soon as more pairs than that reach it,
+    /// so that keeping every pair is bounded.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::find_weighted`], and `limit.entity_pairs` above `most`:
+    /// the same error whatever the threads.
+    pub(crate) fn decide(
+        &self,
+        options: WeightedOptions,
+        exhaustive: bool,
+        (max_exhaustive_pairs, max_semantic_comparisons): (usize, usize),
+        most: Option<usize>,
+    ) -> Result<Decided> {
         if !(options.min_probability > 0.0 && options.min_probability <= 1.0) {
             #[allow(clippy::cast_possible_truncation)]
             return Err(Error::invalid_threshold(options.min_probability as f32));
@@ -362,6 +445,7 @@ impl SearchIndex {
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;
 
         let sketches = self.dense_sketches(queries.len(), exhaustive);
+        let reached = AtomicUsize::new(0);
         let wanted = Candidates {
             lane: PARTIAL_SIMILARITY,
             max_entries: options.max_entries,
@@ -397,6 +481,16 @@ impl SearchIndex {
                                         right,
                                         score,
                                     });
+                                    // Each pair is found once, from its
+                                    // lower slot: the count is exact.
+                                    if let Some(most) = most
+                                        && reached.fetch_add(1, Atomic::Relaxed) >= most
+                                    {
+                                        return Err(Error::entity_pair_limit(
+                                            most.saturating_add(1),
+                                            most,
+                                        ));
+                                    }
                                 }
                                 Ok(())
                             },
@@ -414,29 +508,13 @@ impl SearchIndex {
         )?
         .0;
 
-        let explain = |ranked: &Ranked| {
-            Ok(WeightedMatch {
-                left: ranked.left,
-                right: ranked.right,
-                bits: scale.bits(self, ranked.left, ranked.right)?,
-                weight: ranked.weight,
-                probability: scale.weights.probability(ranked.weight),
-                comparison: self.explain_pair(ranked.left, ranked.right, ranked.score)?,
-            })
-        };
-        let ranked = kept.heap.into_sorted_vec();
-        let matches = if rayon::current_thread_index().is_some() {
-            ranked.par_iter().map(explain).collect::<Result<_>>()?
-        } else {
-            ranked.iter().map(explain).collect::<Result<_>>()?
-        };
-        Ok(WeightedReport {
-            matches,
-            total_matches: kept.total,
+        Ok(Decided {
+            pairs: kept.heap.into_sorted_vec(),
+            total: kept.total,
             candidates: kept.scored,
-            candidate_truncated: kept.truncated,
+            truncated: kept.truncated,
             approximate: kept.approximate,
-            weights: scale.weights,
+            scale,
             fit,
         })
     }

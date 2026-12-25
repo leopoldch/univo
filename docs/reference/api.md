@@ -5,6 +5,7 @@ Everything `import univo` exposes. Names not listed here, and names starting wit
 ```python
 from univo import Finder, Schema, Text, Exact                 # build and search
 from univo import Match, Report, Group, Groups, Decision      # results
+from univo import Entity, Entities, Weights                  # results by probability
 from univo import UnivoError                                  # and one subclass per kind of error
 import univo.models                                           # models: download, inspect
 ```
@@ -21,7 +22,7 @@ Finder(*, fields=None, id_field=None, schema=None, model=None, model_path=None,
        ann_max_candidates=1024)
 ```
 
-Finds duplicates in a batch (`find`, `group`) and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
+Finds duplicates in a batch (`find`, `group`, `resolve`) and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -79,6 +80,25 @@ Groups of records to review together. A record joins a group only if it reaches 
 | `max_pairs` | `1_000_000` | Qualifying pairs held in memory. Above it: `ResourceLimitError`. |
 
 `records`, `min_score`, `max_entries` and `exhaustive` are as in `find`.
+
+### resolve
+
+```python
+finder.resolve(records, *, min_probability=0.5, min_completeness=0.3, max_entity_size=100,
+               max_pairs=1_000_000, limit=1000, max_entries=None, exhaustive=False) -> Entities
+```
+
+Entities proposed from pairs decided by learned weights, as by `find(min_probability=...)`. Two groups of records become one entity only when enough of the pairs across them qualify, so one wrong pair does not join two entities of several records; the qualifying pairs not followed are reported ([entities](../design/entities.md)). Nothing is merged, and the Finder's own index is unchanged.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `min_probability` | `0.5` | A number in `(0, 1]`: pairs at least this probable qualify. |
+| `min_completeness` | `0.3` | A number in `(0, 1]`: the share of the pairs across two groups that must qualify to join them, and the lowest share inside an entity. `1` asks for every pair. |
+| `max_entity_size` | `100` | Largest entity. |
+| `max_pairs` | `1_000_000` | Qualifying pairs held in memory. Above it: `ResourceLimitError`. |
+| `limit` | `1000` | Pairs returned in `split`. `split_pairs` counts all of them. |
+
+`records`, `max_entries` and `exhaustive` are as in `find`. It needs what `find(min_probability=...)` needs: several fields and a few hundred records at least.
 
 ### add
 
@@ -276,6 +296,27 @@ What `group` returns.
 | `members` | `tuple[RecordId, ...]` | In input order. |
 | `min_score` | `float` | The lowest score among its pairs. |
 
+### Entities
+
+What `resolve` returns.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `entities` | `tuple[Entity, ...]` | Proposed entities of two records or more, by first record. A record in none is alone. |
+| `split` | `tuple[Match, ...]` | Qualifying pairs whose records ended in different entities or in none, most certain first, up to `limit`. |
+| `split_pairs` | `int` | All such pairs, including those beyond `limit`. |
+| `qualifying_pairs` | `int` | Pairs reaching `min_probability`. |
+| `weights` | `Weights` | What was learned from the records. |
+| `processed`, `candidates`, `config_fingerprint`, `search_profile`, `candidate_truncated`, `warnings` | | As in `Report`. |
+
+### Entity
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `members` | `tuple[RecordId, ...]` | In input order. |
+| `completeness` | `float` | Share of its pairs that qualify: 1.0 when every pair does. |
+| `min_probability` | `float` | The probability of its weakest qualifying pair. Not the probability that the entity is right. |
+
 ### Decision
 
 What `check_or_add` returns.
@@ -347,7 +388,7 @@ From 1.0, Univo follows [Semantic Versioning](https://semver.org/). This page sa
 - **Python API.**
   - **Names.** Every name in `univo.__all__` and in `univo.models`.
   - **Parameters.** Their parameters and defaults.
-  - **Results.** The attributes of `Report`, `Match`, `Groups`, `Group` and `Decision`.
+  - **Results.** The attributes of `Report`, `Match`, `Groups`, `Group`, `Entities`, `Entity` and `Decision`.
   - **Errors.** The exception classes and their hierarchy.
   - **Additions.** A minor release may add keyword parameters with defaults, attributes and exception subclasses.
   - **Removals and renamings.** These wait for 2.0, after a deprecation warning in a 1.x release.
@@ -361,7 +402,7 @@ From 1.0, Univo follows [Semantic Versioning](https://semver.org/). This page sa
 Each change is announced in the [release notes](https://github.com/leopoldch/univo/releases).
 
 - **Scores.** Raising `SCORING_VERSION` changes the scores of some pairs, as version 4 did for names with distinct words. Rankings stay explained; thresholds calibrated on an earlier version should be checked again.
-- **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates: probabilities and matches may change, as scores do.
+- **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates, and how `resolve` builds entities from the pairs: probabilities, matches and entities may change, as scores do.
 - **The default model.** It is pinned by revision and checksums. A new default model is a minor release. Existing snapshots keep the model they were built with: `Finder.load` uses the pinned model recorded in the snapshot, not the current default.
 - **Messages, hints and warning texts.**
 

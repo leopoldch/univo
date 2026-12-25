@@ -104,6 +104,18 @@ class RawGroups(TypedDict):
     candidate_truncated: bool
     approximate: bool
 
+class RawEntities(TypedDict):
+    entities: list[tuple[list[str | int], float, float]]
+    split: list[RawMatch]
+    processed: int
+    qualifying_pairs: int
+    split_pairs: int
+    candidates: int
+    candidate_truncated: bool
+    approximate: bool
+    weights: RawWeights
+    learned_from: int
+
 class Index:
     def __init__(
         self,
@@ -150,6 +162,17 @@ class Index:
         max_pairs: int,
         budgets: tuple[int, int],
     ) -> RawGroups: ...
+    def entities(
+        self,
+        min_probability: float,
+        min_completeness: float,
+        limit: int,
+        max_entries: int,
+        exhaustive: bool,
+        max_entity_size: int,
+        max_pairs: int,
+        budgets: tuple[int, int],
+    ) -> RawEntities: ...
     def save(self, path: str, configuration: str, max_bytes: int) -> None: ...
     def stats(self) -> dict[str, int]: ...
 

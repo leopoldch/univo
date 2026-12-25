@@ -180,6 +180,36 @@ pub fn score_with_vectors(
     Ok(Some(aggregate(schema, fields)))
 }
 
+/// Whether a discriminant field forbids the match of two records, as
+/// [`Comparison::vetoed`] says, reading only the fields that can: embeddings
+/// and texts are not compared. `false` for records of different partitions,
+/// which are never compared.
+///
+/// # Errors
+///
+/// As [`compare`].
+pub fn vetoed(schema: &Schema, left: &PreparedRecord, right: &PreparedRecord) -> Result<bool> {
+    let expected = schema.preparation_fingerprint();
+    if left.schema != expected || right.schema != expected {
+        return Err(Error::schema_mismatch());
+    }
+    if left.partition != right.partition {
+        return Ok(false);
+    }
+    let fields = schema
+        .fields()
+        .iter()
+        .zip(left.fields.iter().zip(&right.fields));
+    Ok(fields
+        .filter(|(field, _)| rejects(field))
+        .any(|(field, (a, b))| compare_field(field, a, b, None).veto))
+}
+
+/// Whether two present, different values of `field` forbid a match.
+fn rejects(field: &Field) -> bool {
+    matches!(&field.kind, FieldKind::Exact(exact) if exact.conflict == Conflict::Reject)
+}
+
 /// The similarity of each field of two records, in schema order, without
 /// allocating: what [`compare_with_vectors`] gives as
 /// [`FieldComparison::similarity`]. `None` for records of different

@@ -120,6 +120,9 @@ error_codes! {
     GroupPairLimit => "limit.group_pairs", ResourceLimit,
         "Grouping found more qualifying pairs than allowed",
         "Raise max_pairs if the memory is available, raise min_score, or partition the records into smaller groups of comparison.";
+    EntityPairLimit => "limit.entity_pairs", ResourceLimit,
+        "Resolving found more pairs to follow than allowed",
+        "Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.";
     PairLimit => "limit.pair_count", ResourceLimit,
         "An exhaustive report exceeds its pair budget",
         "Use candidate search, partition the records, or explicitly raise max_exhaustive_pairs.";
@@ -348,6 +351,19 @@ impl Error {
         Self::new(
             ErrorCode::GroupPairLimit,
             format!("grouping found at least {found} qualifying pairs, above the limit of {limit}"),
+        )
+        .count("found", found)
+        .count("limit", limit)
+    }
+
+    /// Resolving stops once more than `limit` pairs reach the minimum
+    /// probability; `found` is the count when it stopped, a lower bound.
+    pub fn entity_pair_limit(found: usize, limit: usize) -> Self {
+        Self::new(
+            ErrorCode::EntityPairLimit,
+            format!(
+                "resolving found at least {found} pairs reaching the minimum probability, above the limit of {limit}"
+            ),
         )
         .count("found", found)
         .count("limit", limit)

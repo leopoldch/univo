@@ -129,6 +129,21 @@ hint: Raise max_pairs if the memory is available, raise min_score, or partition 
 code: limit.group_pairs (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#limitgroup_pairs)
 ```
 
+### limit.entity_pairs
+
+Resolving found more pairs to follow than allowed.
+
+- Kind: `ResourceLimit` (Python: `univo.ResourceLimitError`)
+- Fix: Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.
+
+Example:
+
+```text
+resolving found at least 1000001 pairs reaching the minimum probability, above the limit of 1000000
+hint: Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.
+code: limit.entity_pairs (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#limitentity_pairs)
+```
+
 ### limit.pair_count
 
 An exhaustive report exceeds its pair budget.

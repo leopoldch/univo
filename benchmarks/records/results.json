@@ -2367,6 +2367,248 @@
     }
   },
   {
+    "tool": "univo resolve",
+    "version": "1.0.2",
+    "dataset": "febrl3",
+    "records": {
+      "validation": 2623,
+      "test": 2377
+    },
+    "true_pairs": {
+      "validation": 3381,
+      "test": 3157
+    },
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3381,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3157,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": null,
+      "test_pairs_written": 3157,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3381,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3157,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": null,
+      "test_pairs_written": 3157,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "entities": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3381,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3157,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test_seconds": null,
+      "test_pairs_written": 3157,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "by_variant": {
+      "every column as text": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "largest_group": 6
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "largest_group": 6
+          }
+        },
+        "test_pairs_written": 3157,
+        "test_recall_of_pairs_written": 1.0
+      },
+      "text, state exact": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3381,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "largest_group": 6
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3157,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "largest_group": 6
+          }
+        },
+        "test_pairs_written": 3157,
+        "test_recall_of_pairs_written": 1.0
+      },
+      "person and postcode": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3347,
+            "precision": 1.0,
+            "recall": 0.9899438036083998,
+            "f1": 0.9949464922711058
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3122,
+            "precision": 0.9996796925048046,
+            "recall": 0.988596769084574,
+            "f1": 0.9941073419334288
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3347,
+            "precision": 1.0,
+            "recall": 0.9899438036083998,
+            "f1": 0.9949464922711058
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3122,
+            "precision": 0.9996796925048046,
+            "recall": 0.988596769084574,
+            "f1": 0.9941073419334288
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 3347,
+            "precision": 1.0,
+            "recall": 0.9899438036083998,
+            "f1": 0.9949464922711058,
+            "largest_group": 6
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 3122,
+            "precision": 0.9996796925048046,
+            "recall": 0.988596769084574,
+            "f1": 0.9941073419334288,
+            "largest_group": 6
+          }
+        },
+        "test_pairs_written": 3122,
+        "test_recall_of_pairs_written": 0.988596769084574
+      }
+    }
+  },
+  {
     "tool": "univo",
     "version": "1.0.2",
     "dataset": "febrl3",
@@ -4564,6 +4806,248 @@
         },
         "test_pairs_written": 164425,
         "test_recall_of_pairs_written": 0.7571292300098058
+      }
+    }
+  },
+  {
+    "tool": "univo resolve",
+    "version": "1.0.2",
+    "dataset": "historical_50k",
+    "records": {
+      "validation": 25700,
+      "test": 24878
+    },
+    "true_pairs": {
+      "validation": 154050,
+      "test": 149911
+    },
+    "f1": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 142048,
+        "precision": 0.9722628970488849,
+        "recall": 0.8965141187925998,
+        "f1": 0.9328533120791089
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 137336,
+        "precision": 0.9815780276111143,
+        "recall": 0.8992402158614111,
+        "f1": 0.9386068435875745
+      },
+      "test_seconds": null,
+      "test_pairs_written": 137336,
+      "test_recall_of_pairs_written": 0.8992402158614111
+    },
+    "precise": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 142048,
+        "precision": 0.9722628970488849,
+        "recall": 0.8965141187925998,
+        "f1": 0.9328533120791089
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 137336,
+        "precision": 0.9815780276111143,
+        "recall": 0.8992402158614111,
+        "f1": 0.9386068435875745
+      },
+      "test_seconds": null,
+      "test_pairs_written": 137336,
+      "test_recall_of_pairs_written": 0.8992402158614111
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 142048,
+        "precision": 0.9722628970488849,
+        "recall": 0.8965141187925998,
+        "f1": 0.9328533120791089,
+        "largest_group": 38
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 137336,
+        "precision": 0.9815780276111143,
+        "recall": 0.8992402158614111,
+        "f1": 0.9386068435875745,
+        "largest_group": 28
+      },
+      "test_seconds": null,
+      "test_pairs_written": 137336,
+      "test_recall_of_pairs_written": 0.8992402158614111
+    },
+    "by_variant": {
+      "names, birth, postcode": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 139994,
+            "precision": 0.9662485535094362,
+            "recall": 0.8780850373255437,
+            "f1": 0.920059582919563
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 134098,
+            "precision": 0.9815880922907128,
+            "recall": 0.878047641600683,
+            "f1": 0.9269354140185698
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 139994,
+            "precision": 0.9662485535094362,
+            "recall": 0.8780850373255437,
+            "f1": 0.920059582919563
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 134098,
+            "precision": 0.9815880922907128,
+            "recall": 0.878047641600683,
+            "f1": 0.9269354140185698
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 139994,
+            "precision": 0.9662485535094362,
+            "recall": 0.8780850373255437,
+            "f1": 0.920059582919563,
+            "largest_group": 38
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 134098,
+            "precision": 0.9815880922907128,
+            "recall": 0.878047641600683,
+            "f1": 0.9269354140185698,
+            "largest_group": 30
+          }
+        },
+        "test_pairs_written": 134098,
+        "test_recall_of_pairs_written": 0.878047641600683
+      },
+      "names, birth, postcode, occupation": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 142048,
+            "precision": 0.9722628970488849,
+            "recall": 0.8965141187925998,
+            "f1": 0.9328533120791089
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 137336,
+            "precision": 0.9815780276111143,
+            "recall": 0.8992402158614111,
+            "f1": 0.9386068435875745
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 142048,
+            "precision": 0.9722628970488849,
+            "recall": 0.8965141187925998,
+            "f1": 0.9328533120791089
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 137336,
+            "precision": 0.9815780276111143,
+            "recall": 0.8992402158614111,
+            "f1": 0.9386068435875745
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 142048,
+            "precision": 0.9722628970488849,
+            "recall": 0.8965141187925998,
+            "f1": 0.9328533120791089,
+            "largest_group": 38
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 137336,
+            "precision": 0.9815780276111143,
+            "recall": 0.8992402158614111,
+            "f1": 0.9386068435875745,
+            "largest_group": 28
+          }
+        },
+        "test_pairs_written": 137336,
+        "test_recall_of_pairs_written": 0.8992402158614111
+      },
+      "full name, birth, postcode": {
+        "test_seconds": null,
+        "f1": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 116154,
+            "precision": 0.959941112660778,
+            "recall": 0.7237974683544304,
+            "f1": 0.825309765954612
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 111352,
+            "precision": 0.9659278683813493,
+            "recall": 0.7174790375622869,
+            "f1": 0.8233695548164109
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 116154,
+            "precision": 0.959941112660778,
+            "recall": 0.7237974683544304,
+            "f1": 0.825309765954612
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 111352,
+            "precision": 0.9659278683813493,
+            "recall": 0.7174790375622869,
+            "f1": 0.8233695548164109
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 1.0,
+            "pairs": 116154,
+            "precision": 0.959941112660778,
+            "recall": 0.7237974683544304,
+            "f1": 0.825309765954612,
+            "largest_group": 31
+          },
+          "test": {
+            "threshold": 1.0,
+            "pairs": 111352,
+            "precision": 0.9659278683813493,
+            "recall": 0.7174790375622869,
+            "f1": 0.8233695548164109,
+            "largest_group": 31
+          }
+        },
+        "test_pairs_written": 111352,
+        "test_recall_of_pairs_written": 0.7174790375622869
       }
     }
   },

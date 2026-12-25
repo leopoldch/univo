@@ -11,7 +11,9 @@ Which schema and ranking is used is chosen on the validation half by
 Writes every pair scoring at least `--floor`, and the time from the records
 in memory to the pairs in memory. With `--group`, writes instead the pairs
 inside the groups of `group` at five thresholds: Univo's own grouping, which
-joins records only when every pair of the group reaches the threshold.
+joins records only when every pair of the group reaches the threshold. With
+`--resolve`, writes the pairs inside the entities that `resolve` proposes
+with its default options.
 
 With `--probability`, pairs are decided by weights learned from the records
 (`find(min_probability=...)`) and ranked by their weight in bits, down to a
@@ -127,25 +129,46 @@ def in_groups(fields: Fields, records: list[Record], min_score: float) -> list[l
     ]
 
 
+def in_entities(fields: Fields, records: list[Record], threads: int | None) -> list[list[object]]:
+    """Pairs of records that `resolve` puts in one entity, each with a score of 1."""
+    finder = Finder(
+        schema=Schema(id_field="id", fields=fields), threads=threads, max_records=len(records)
+    )
+    rows = [{key: record[key] for key in ("id", *fields)} for record in records]
+    return [
+        [str(left), str(right), 1.0]
+        for entity in finder.resolve(rows).entities
+        for left, right in itertools.combinations(entity.members, 2)
+    ]
+
+
 def weighed(
-    dataset: Dataset, fields: Fields, records: list[Record], model: str | None
-) -> list[list[object]]:
-    """Pairs `[left, right, bits]` decided by learned weights."""
+    dataset: Dataset,
+    fields: Fields,
+    records: list[Record],
+    model: str | None,
+    threads: int | None,
+) -> tuple[list[list[object]], float]:
+    """Pairs `[left, right, bits]` decided by learned weights, and the prior
+    in bits: a pair's probability is `1 / (1 + 2 ** -(bits + prior))`."""
     finder = Finder(
         schema=Schema(id_field="id", fields=fields),
         model_path=model,
         offline=True,
+        threads=threads,
         max_records=len(records),
         max_semantic_comparisons=2**62,
     )
     rows = [{key: record[key] for key in ("id", *fields)} for record in records]
     source = {str(record["id"]): record["source"] for record in records}
     report = finder.find(rows, min_probability=MIN_PROBABILITY, limit=2**31 - 1)
-    return [
+    assert report.weights is not None
+    pairs: list[list[object]] = [
         [str(m.left_id), str(m.right_id), m.weight]
         for m in report.matches
         if not dataset.linking or source[str(m.left_id)] != source[str(m.right_id)]
     ]
+    return pairs, report.weights.prior
 
 
 def main() -> None:
@@ -154,11 +177,17 @@ def main() -> None:
     parser.add_argument(
         "--probability", action="store_true", help="decide by learned weights, not by score"
     )
+    parser.add_argument("--resolve", action="store_true", help="measure `resolve`, not `find`")
     parser.add_argument("--dataset", choices=sorted(SCHEMAS), required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--floor", type=float, default=0.5, help="lowest score kept")
     parser.add_argument("--model-path", help="the default model's directory, for semantic fields")
+    parser.add_argument(
+        "--threads",
+        type=int,
+        help="worker threads with --probability or --resolve; every core by default",
+    )
     arguments = parser.parse_args()
 
     dataset = load(arguments.dataset, arguments.cache)
@@ -177,14 +206,32 @@ def main() -> None:
             name = f"{variant}, at {threshold}"
             runs.append({"variant": name, "half": half, "seconds": seconds, "pairs": inside})
             print(f"{dataset.name} {half}, {name}: {len(inside)} pairs in {seconds:.1f} s")
-    for variant, fields in SCHEMAS[dataset.name].items() if arguments.probability else ():
+    resolving = arguments.resolve and not dataset.linking
+    for variant, fields in SCHEMAS[dataset.name].items() if resolving else ():
         for half in HALVES:
             started = time.perf_counter()
-            inside = weighed(dataset, fields, dataset.half(half), arguments.model_path)
+            inside = in_entities(fields, dataset.half(half), arguments.threads)
             seconds = time.perf_counter() - started
             runs.append({"variant": variant, "half": half, "seconds": seconds, "pairs": inside})
             print(f"{dataset.name} {half}, {variant}: {len(inside)} pairs in {seconds:.1f} s")
-    plain = not (arguments.group or arguments.probability)
+    for variant, fields in SCHEMAS[dataset.name].items() if arguments.probability else ():
+        for half in HALVES:
+            started = time.perf_counter()
+            inside, prior = weighed(
+                dataset, fields, dataset.half(half), arguments.model_path, arguments.threads
+            )
+            seconds = time.perf_counter() - started
+            runs.append(
+                {
+                    "variant": variant,
+                    "half": half,
+                    "seconds": seconds,
+                    "prior": prior,
+                    "pairs": inside,
+                }
+            )
+            print(f"{dataset.name} {half}, {variant}: {len(inside)} pairs in {seconds:.1f} s")
+    plain = not (arguments.group or arguments.resolve or arguments.probability)
     for variant, fields in SCHEMAS[dataset.name].items() if plain else ():
         for half in HALVES:
             started = time.perf_counter()
@@ -201,10 +248,13 @@ def main() -> None:
             for name, ranked in rankings.items():
                 runs.append({"variant": name, "half": half, "seconds": seconds, "pairs": ranked})
             print(f"{dataset.name} {half}, {variant}: {len(pairs)} pairs in {seconds:.1f} s")
+    modes = {
+        "univo group": arguments.group,
+        "univo resolve": arguments.resolve,
+        "univo by probability": arguments.probability,
+    }
     result = {
-        "tool": "univo group"
-        if arguments.group
-        else ("univo by probability" if arguments.probability else "univo"),
+        "tool": next((tool for tool, asked in modes.items() if asked), "univo"),
         "version": univo.__version__,
         "dataset": dataset.name,
         "floor": arguments.floor,

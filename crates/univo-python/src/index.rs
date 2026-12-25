@@ -8,7 +8,8 @@ use pyo3::types::{PyDict, PyList};
 use univo_core::{Comparison, Error, PreparedRecord, RecordId, Schema, exact_match};
 use univo_core::{Level, Weights};
 use univo_engine::{
-    Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedOptions,
+    Decision, EntityOptions, GroupOptions, QueryEncoder, SearchIndex, SearchOptions,
+    WeightedOptions,
 };
 
 use crate::cache::PyEmbeddingCache;
@@ -667,6 +668,101 @@ impl NativeIndex {
         out.set_item("candidates", report.candidates)?;
         out.set_item("candidate_truncated", report.truncated)?;
         out.set_item("approximate", report.approximate)?;
+        Ok(out)
+    }
+
+    /// Proposed entities of the indexed records, by weights learned from the
+    /// index, and the heaviest links they do not follow.
+    #[allow(clippy::too_many_arguments)] // PyO3 mirrors the Python options.
+    fn entities<'py>(
+        &self,
+        py: Python<'py>,
+        min_probability: f64,
+        min_completeness: f64,
+        limit: usize,
+        max_entries: usize,
+        exhaustive: bool,
+        max_entity_size: usize,
+        max_pairs: usize,
+        budgets: (usize, usize),
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let options = EntityOptions {
+            min_probability,
+            min_completeness,
+            max_entity_size,
+            max_pairs,
+            limit,
+            max_entries,
+            exhaustive,
+            max_exhaustive_pairs: budgets.0,
+            max_semantic_comparisons: budgets.1,
+        };
+        let (report, members, split, paths, processed) = py
+            .detach(|| {
+                let state = self.read()?;
+                let report = run(self.report_pool(state.index.len())?.as_deref(), || {
+                    state.index.entities(options)
+                })?;
+                let records = state.index.store().records();
+                let members: Vec<Vec<OutputId>> = report
+                    .entities
+                    .iter()
+                    .map(|entity| {
+                        let slots = entity.members.iter();
+                        slots
+                            .map(|&slot| OutputId::of(&records[slot], slot))
+                            .collect()
+                    })
+                    .collect();
+                let split = report
+                    .split
+                    .iter()
+                    .map(|found| {
+                        match_data(
+                            &state.index,
+                            &records[found.left],
+                            found.left,
+                            found.right,
+                            &found.comparison,
+                        )
+                    })
+                    .collect::<univo_core::Result<Vec<_>>>()?;
+                let fields = state.index.schema().fields().iter();
+                let paths: Vec<String> = fields.map(|field| field.path.to_string()).collect();
+                Ok((report, members, split, paths, state.index.len()))
+            })
+            .map_err(|e: Error| to_py_err(py, &e))?;
+        let entities = PyList::empty(py);
+        for (entity, members) in report.entities.iter().zip(&members) {
+            let members = members
+                .iter()
+                .map(|id| id.to_py(py))
+                .collect::<PyResult<Vec<_>>>()?;
+            entities.append((members, entity.completeness, entity.min_probability))?;
+        }
+        let pairs = PyList::empty(py);
+        for (found, data) in report.split.iter().zip(&split) {
+            let pair = match_dict(py, data)?;
+            pair.set_item("probability", found.probability)?;
+            pair.set_item("weight", found.weight)?;
+            let fields = PyDict::new(py);
+            for (path, bits) in paths.iter().zip(&found.bits) {
+                fields.set_item(path, *bits)?;
+            }
+            pair.set_item("field_weights", fields)?;
+            pairs.append(pair)?;
+        }
+        let out = PyDict::new(py);
+        out.set_item("entities", entities)?;
+        out.set_item("split", pairs)?;
+        out.set_item("processed", processed)?;
+        out.set_item("qualifying_pairs", report.qualifying_pairs)?;
+        out.set_item("split_pairs", report.split_pairs)?;
+        out.set_item("candidates", report.candidates)?;
+        out.set_item("candidate_truncated", report.candidate_truncated)?;
+        out.set_item("approximate", report.approximate)?;
+        out.set_item("weights", weights_dict(py, &paths, &report.weights)?)?;
+        out.set_item("learned_from", report.fit.rows)?;
         Ok(out)
     }
 

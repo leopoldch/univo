@@ -1,6 +1,6 @@
 # Groups
 
-The basic result of Univo is a pair: two records and the evidence that they match. Groups are an optional view on top of pairs, and they are **never presented as entities**: similarity is not transitive, so A close to B and B close to C does not make A close to C.
+The basic result of Univo is a pair: two records and the evidence that they match. Groups are an optional view on top of pairs, and they are **never presented as entities**: similarity is not transitive, so A close to B and B close to C does not make A close to C. To propose entities from pairs decided by probability, see [entities](entities.md).
 
 ```python
 from univo import Finder, Schema, Text

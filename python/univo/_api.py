@@ -166,6 +166,43 @@ class Groups:
 
 
 @dataclass(frozen=True)
+class Entity:
+    """Records proposed as one entity, and the evidence that holds them.
+
+    ``completeness`` is the share of its pairs that reach the minimum
+    probability: 1.0 when every pair does. ``min_probability`` is the
+    probability of the weakest pair among those.
+    """
+
+    members: tuple[RecordId, ...]
+    completeness: float
+    min_probability: float
+
+
+@dataclass(frozen=True)
+class Entities:
+    """Entities proposed for a temporary dataset, from ``Finder.resolve``.
+
+    ``entities`` holds those of two records or more: a record in none is
+    alone. ``split_pairs`` counts the pairs that reach the minimum
+    probability and whose records ended in different entities or in none,
+    and ``split`` holds the most certain of them. Nothing is merged.
+    """
+
+    entities: tuple[Entity, ...]
+    split: tuple[Match, ...]
+    processed: int
+    qualifying_pairs: int
+    split_pairs: int
+    candidates: int
+    config_fingerprint: str
+    search_profile: Literal["exhaustive", "bounded", "approximate"]
+    candidate_truncated: bool
+    warnings: tuple[str, ...]
+    weights: Weights
+
+
+@dataclass(frozen=True)
 class Decision:
     """Outcome of ``Finder.check_or_add``.
 
@@ -452,6 +489,86 @@ class Finder:
             else ("approximate" if raw["approximate"] else "bounded"),
             candidate_truncated=raw["candidate_truncated"],
             warnings=tuple(warnings),
+        )
+
+    def resolve(
+        self,
+        records: Iterable[object],
+        *,
+        min_probability: float = 0.5,
+        min_completeness: float = 0.3,
+        max_entity_size: int = 100,
+        max_pairs: int = 1_000_000,
+        limit: int = 1000,
+        max_entries: int | None = None,
+        exhaustive: bool = False,
+    ) -> Entities:
+        """Propose entities for a temporary dataset, without storing it.
+
+        Pairs are decided as by ``find(min_probability=...)``. Two groups of
+        records become one entity only when at least ``min_completeness`` of
+        the pairs across them reach ``min_probability``, without a veto, so
+        one wrong pair does not join two entities of several records. The
+        pairs not followed are counted, and the ``limit`` most certain are
+        returned. Records are never merged.
+        """
+        self._validate_options(0.5, limit, max_entries)
+        for name, share in (
+            ("min_probability", min_probability),
+            ("min_completeness", min_completeness),
+        ):
+            if type(share) not in (int, float) or not 0 < share <= 1:
+                raise _univo.invalid_option(name, "a number in (0, 1]")
+        for name, value in (("max_entity_size", max_entity_size), ("max_pairs", max_pairs)):
+            if type(value) is not int or not 0 <= value <= 2**63 - 1:
+                raise _univo.invalid_option(name, "an integer in [0, 2**63 - 1]")
+        with self._lock:
+            index = self._new_index(exhaustive=exhaustive)
+        budget = self._max_semantic_comparisons if self._ann and not exhaustive else None
+        index.add(records, budget)
+        raw = index.entities(
+            float(min_probability),
+            float(min_completeness),
+            limit,
+            self._entries(max_entries),
+            exhaustive,
+            max_entity_size,
+            max_pairs,
+            (self._max_exhaustive_pairs, self._max_semantic_comparisons),
+        )
+        warnings = []
+        if raw["approximate"]:
+            warnings.append("HNSW approximate retrieval; pairs may be missing.")
+        if raw["candidate_truncated"]:
+            warnings.append("Candidate work limit reached; pairs may be missing.")
+        if raw["split_pairs"]:
+            warnings.append(
+                f"{raw['split_pairs']} qualifying pairs link records left in different "
+                f"entities; split holds the {len(raw['split'])} most certain."
+            )
+        if raw["learned_from"] < _LEARNABLE_PAIRS:
+            warnings.append(
+                "Too few candidate pairs to learn weights from; probabilities are unreliable."
+            )
+        return Entities(
+            entities=tuple(
+                Entity(tuple(members), completeness, weakest)
+                for members, completeness, weakest in raw["entities"]
+            ),
+            split=tuple(Match(**match) for match in raw["split"]),
+            processed=raw["processed"],
+            qualifying_pairs=raw["qualifying_pairs"],
+            split_pairs=raw["split_pairs"],
+            candidates=raw["candidates"],
+            config_fingerprint=self._native_schema.configuration_fingerprint(
+                self._model_ref, self._model, self._ann
+            ),
+            search_profile="exhaustive"
+            if exhaustive
+            else ("approximate" if raw["approximate"] else "bounded"),
+            candidate_truncated=raw["candidate_truncated"],
+            warnings=tuple(warnings),
+            weights=Weights(**raw["weights"]),
         )
 
     def search(

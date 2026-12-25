@@ -94,7 +94,7 @@ Raw results: [Univo lexical](../benchmarks/comparison/results/critical-univo-lex
 
 ## Record datasets
 
-Five public datasets of records with several fields and known duplicates, with [Splink](https://github.com/moj-analytical-services/splink) 5.0.0 run with the settings of its own examples where it publishes some. Schemas and thresholds are chosen on one half of each dataset and measured once on the other. F1 on pairs, then on the entities the pairs form once closed transitively:
+Five public datasets of records with several fields and known duplicates, with [Splink](https://github.com/moj-analytical-services/splink) 5.0.0 run with the settings of its own examples where it publishes some. Schemas and thresholds are chosen on one half of each dataset and measured once on the other. F1 on pairs, then on the entities the pairs form once closed transitively, a step this benchmark adds and Univo does not offer; `resolve`, which proposes entities, is measured below the table:
 
 | Dataset | Univo, by score | Univo, by probability | Splink |
 | --- | --- | --- | --- |
@@ -108,6 +108,7 @@ By score gives the pairs of 1.0.2; by probability is `find(min_probability=...)`
 
 - **Clean records.** Every tool finds nearly every pair.
 - **Many noisy records per person.** By score, wrong pairs score high enough to join entities; `group`, which does not chain pairs, reaches 0.713 at 94% precision. By probability, Univo passes Splink on pairs and on entities, in 4.8 s against 16.6 s by score and 3.7 s for Splink, timed once.
+- **Entities from Univo itself.** `resolve`, with its default options, proposes entities with an F1 of 1.000 on Febrl 3 and **0.939** on the historical persons, at 98.2% precision. A closure depends on having no wrong pair: with 100 wrong pairs added to those persons, it falls from 0.923 to 0.873, and the strategy of `resolve` from 0.939 to 0.938 ([spike](../benchmarks/spikes/entity-resolution/results.md)).
 - **Probabilities.** Above 0.9, the probability given is the share of true pairs on that dataset: 0.961 given, 0.960 true.
 - **Easy linking and free text.** A well chosen schema by score still does better on publications, and on product descriptions weights have nothing to weigh.
 
