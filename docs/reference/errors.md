@@ -129,6 +129,21 @@ hint: Raise max_pairs if the memory is available, raise min_score, or partition 
 code: limit.group_pairs (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#limitgroup_pairs)
 ```
 
+### limit.entity_pairs
+
+Resolving found more pairs to follow than allowed.
+
+- Kind: `ResourceLimit` (Python: `univo.ResourceLimitError`)
+- Fix: Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.
+
+Example:
+
+```text
+resolving found at least 1000001 pairs reaching the minimum probability, above the limit of 1000000
+hint: Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.
+code: limit.entity_pairs (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#limitentity_pairs)
+```
+
 ### limit.pair_count
 
 An exhaustive report exceeds its pair budget.
@@ -682,6 +697,21 @@ Example:
 threshold 1.1 is not in (0, 1]
 hint: Pass a threshold greater than 0 and at most 1.
 code: parameter.threshold (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#parameterthreshold)
+```
+
+### state.not_fitted
+
+A probability was asked of an index that holds no learned weights.
+
+- Kind: `IndexCompatibility` (Python: `univo.IndexCompatibilityError`)
+- Fix: Call fit once the index holds records, then ask again; a decision by min_score needs no weights.
+
+Example:
+
+```text
+the index holds no learned weights to give a probability with
+hint: Call fit once the index holds records, then ask again; a decision by min_score needs no weights.
+code: state.not_fitted (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#statenot_fitted)
 ```
 
 <!-- catalog:end -->

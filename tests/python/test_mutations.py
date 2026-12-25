@@ -15,6 +15,7 @@ from univo import (
     IndexCompatibilityError,
     InvalidParameterError,
     InvalidRecordError,
+    Report,
     ResourceLimitError,
     Schema,
     Text,
@@ -198,3 +199,53 @@ def test_readers_observe_one_complete_generation_during_upserts() -> None:
         writer.result()
         reader.result()
     assert index.stats()["generation"] == 101
+
+
+def test_changes_keep_the_weights_and_recount_the_values() -> None:
+    syllables = ["ka", "lo", "mi", "ne", "ra", "to", "vi", "su"]
+
+    def name(person: int) -> str:
+        return "".join(syllables[(person * 7 + at * 3 + person // 8) % 8] for at in range(6))
+
+    records: list[dict[str, object]] = []
+    for person in range(60):
+        city = "brest" if person == 0 else ["lyon", "paris", "lille"][person % 3]
+        for written in (name(person), name(person), name(person)[:3] + "x" + name(person)[4:]):
+            records.append({"id": len(records), "name": written, "city": city})
+    index = Finder(
+        schema=Schema(fields={"name": Text(), "city": Text()}, id_field="id"), offline=True
+    )
+    index.add(records)
+    weights = index.fit()
+    fitted = {key: index.stats()[key] for key in ("fitted_records", "fitted_generation")}
+    assert fitted == {"fitted_records": 180, "fitted_generation": 1}
+    query = {"id": "query", "name": name(0), "city": "brest"}
+    before = index.search(query, min_probability=0.5, limit=100)
+    assert {match.right_id for match in before.matches} == {0, 1, 2}
+
+    def city_bits(report: Report) -> list[float]:
+        bits = [match.field_weights["city"] for match in report.matches if match.field_weights]
+        return [value for value in bits if value is not None]
+
+    # A value that becomes common weighs less, with the same weights.
+    strangers = [
+        {"id": f"more-{person}", "name": name(person)[::-1] + "zz", "city": "brest"}
+        for person in range(100, 140)
+    ]
+    index.add(strangers)
+    common = index.search(query, min_probability=0.01, limit=100)
+    assert common.weights == weights
+    assert len(city_bits(common)) >= 3
+    assert max(city_bits(common)) < min(city_bits(before)) - 2
+    # Removed, they leave the count: the pairs weigh what they weighed.
+    assert index.remove([f"more-{person}" for person in range(100, 140)]) == []
+    assert index.search(query, min_probability=0.5, limit=100).matches == before.matches
+    # Replacing every record twice compacts the index: same weights, same pairs.
+    index.upsert(records)
+    index.upsert(records)
+    assert index.stats()["tombstones"] < 2 * len(records)
+    after = index.search(query, min_probability=0.5, limit=100)
+    assert after.matches == before.matches
+    assert after.weights == weights
+    assert {key: index.stats()[key] for key in fitted} == fitted
+    assert index.stats()["generation"] == 5

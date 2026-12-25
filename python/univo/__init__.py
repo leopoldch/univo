@@ -19,6 +19,8 @@ from univo.errors import (
 __all__ = [
     "Decision",
     "DuplicateIdError",
+    "Entities",
+    "Entity",
     "Exact",
     "Finder",
     "Group",
@@ -44,6 +46,8 @@ __all__ = [
 def __getattr__(name: str) -> object:
     if name in {
         "Decision",
+        "Entities",
+        "Entity",
         "Finder",
         "Group",
         "Groups",
@@ -65,6 +69,8 @@ def __getattr__(name: str) -> object:
 if TYPE_CHECKING:
     from univo._api import (
         Decision,
+        Entities,
+        Entity,
         Exact,
         Finder,
         Group,

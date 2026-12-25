@@ -6,12 +6,13 @@ A `Finder` can be shared by the threads of one process.
 
 - **Searches run in parallel:** `search`, `find`, `save` and `stats` hold a shared lock and do not wait for each other.
 - **Changes run one at a time:** `add`, `upsert`, `remove` and `check_or_add` hold the exclusive lock. They wait for running searches, and searches wait for them, so every call sees one complete generation.
+- **`fit` reads like a search:** it holds the shared lock while it learns, so searches go on and changes wait, then the exclusive lock for the instant it keeps the weights. A change made between the two counts as made after the fit: `fitted_generation` is the generation read. Every report uses one complete set of weights. When two `fit` calls overlap, the last to finish is kept.
 - **Encoding happens outside the lock:** the semantic fields of searches, `add` and `check_or_add` are encoded before the lock is taken, so a slow model run does not block readers. `upsert` still encodes under the lock.
 - **No lock is ever held while waiting for the Python interpreter:** long Rust work releases the interpreter, so other Python threads keep running.
 
 On the reference machine, a lexical `Finder` of 100,000 names serves about 257 searches per second on one thread, 510 on two and 968 on four. Before parallel searches, a Python lock kept it at 256 whatever the number of threads.
 
-`threads` is the size of the Finder's worker pool, which runs semantic encoding and the all-pairs reports `find` and `group`; their results do not depend on it. By default it is every core the process may use. The pool is created once per Finder and shared by its indexes, so concurrent `find` calls on one Finder share its workers. Its threads start only at the first semantic encoding or the first report large enough to run in parallel. A single search (`search`, `check_or_add`) runs on the calling thread, and so do reports over fewer than 512 records.
+`threads` is the size of the Finder's worker pool, which runs semantic encoding and the all-pairs reports `find`, `group` and `resolve`, and `fit`; their results do not depend on it. By default it is every core the process may use. The pool is created once per Finder and shared by its indexes, so concurrent `find` calls on one Finder share its workers. Its threads start only at the first semantic encoding or the first report large enough to run in parallel. A single search (`search`, `check_or_add`) runs on the calling thread, and so do reports over fewer than 512 records.
 
 Processes that each run a Finder, such as `multiprocessing` workers, should pass `threads=1` (or their share of the cores) to avoid running more threads than cores.
 
@@ -30,7 +31,7 @@ decision = finder.check_or_add({"id": "org-3", "name": "Acme Corporatoin"})
 assert decision.status == "review"  # similar enough to need a decision; not inserted
 ```
 
-`check_or_add(record, *, min_score=0.8, limit=10, max_entries=None, exhaustive=False)` searches for the record and inserts it only if no stored record reaches `min_score`. The search and the insertion are one step under the exclusive lock, so two threads submitting the same duplicate never both insert it.
+`check_or_add(record, *, min_score=0.8, limit=10, max_entries=None, exhaustive=False, min_probability=None)` searches for the record and inserts it only if no stored record reaches `min_score`. The search and the insertion are one step under the exclusive lock, so two threads submitting the same duplicate never both insert it.
 
 | `status` | Meaning | Inserted |
 | --- | --- | --- |
@@ -42,6 +43,7 @@ assert decision.status == "review"  # similar enough to need a decision; not ins
 - **Generation:** it advances only when the record is inserted.
 - **Errors:** a duplicate ID, an invalid parameter or a model failure raises an error, and nothing is inserted.
 - **Scores:** `min_score` is an uncalibrated ranking threshold, not an identity decision; `matched` is verified equality of the selected fields, not proof of the same real-world entity.
+- **Probabilities:** with `min_probability`, after a `fit`, records reach that probability instead of `min_score`. The search, the counts of values it uses and the insertion are one step under the same lock. The record inserted changes the counts, not the weights. `matched` is still equality on every selected field, whatever the probability of that pair, so `report` may be empty.
 
 **A bounded search is not a proof.** With candidate retrieval (the default), and above all with `retrieval="hnsw"`, a duplicate can be missed when a lane reaches its work limit or the approximate search misses it. The record is then inserted, and the report says so: `search_profile` is `bounded` or `approximate`, and `candidate_truncated` and `warnings` report saturation. Use `exhaustive=True` to score every record of the partition.
 

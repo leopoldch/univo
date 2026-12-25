@@ -176,29 +176,37 @@ impl SearchIndex {
         // decision and the insertion see the same layout.
         self.compact_if_needed(1)?;
         let result = self.search_encoded(&record, vectors.as_ref(), options, exhaustive)?;
+        let (decision, slot) = self.decide(record, vectors, result.total_matches > 0)?;
+        Ok(CheckOrAdd {
+            decision,
+            slot,
+            result,
+        })
+    }
+
+    /// What follows the search of `record`, which found matches or not:
+    /// nothing is inserted when a stored record equals it on every selected
+    /// field or when the search `matched`; otherwise the record is, at the
+    /// slot returned.
+    pub(crate) fn decide(
+        &mut self,
+        record: PreparedRecord,
+        vectors: Option<RecordVectors>,
+        matched: bool,
+    ) -> Result<(Decision, Option<usize>)> {
         let equal = self
             .exact
             .matching_slots(&record)?
             .into_iter()
             .any(|slot| self.store().is_active(slot));
-        if equal || result.total_matches > 0 {
-            let decision = if equal {
-                Decision::Matched
-            } else {
-                Decision::Review
-            };
-            return Ok(CheckOrAdd {
-                decision,
-                slot: None,
-                result,
-            });
+        if equal {
+            return Ok((Decision::Matched, None));
+        }
+        if matched {
+            return Ok((Decision::Review, None));
         }
         let slots = self.add_preembedded(vec![record], vectors)?;
-        Ok(CheckOrAdd {
-            decision: Decision::Inserted,
-            slot: Some(slots.start),
-            result,
-        })
+        Ok((Decision::Inserted, Some(slots.start)))
     }
 
     /// [`SearchIndex::add`] with embeddings from
@@ -224,7 +232,11 @@ impl SearchIndex {
     /// Embeddings are present exactly when the index stores some, come
     /// from its model and schema, and cover exactly `records` records: a
     /// vector is never used for a record or a field it was not computed for.
-    fn check_encoded(&self, vectors: Option<&RecordVectors>, records: usize) -> Result<()> {
+    pub(super) fn check_encoded(
+        &self,
+        vectors: Option<&RecordVectors>,
+        records: usize,
+    ) -> Result<()> {
         match (&self.vectors, vectors) {
             (Some(stored), Some(encoded)) => {
                 if !encoded.covers(self.schema().preparation_fingerprint(), records) {

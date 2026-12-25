@@ -1,7 +1,10 @@
 """Installed-wheel snapshot contracts, using synthetic records and models."""
 
+import hashlib
 import json
 import pathlib
+from collections.abc import Callable
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -221,3 +224,126 @@ def test_acronyms_still_match_after_a_reload(tmp_path: pathlib.Path) -> None:
     loaded = Finder.load(tmp_path / "index", offline=True)
     report = loaded.search({"id": "short", "name": "NIOSH"})
     assert [(m.right_id, m.reasons) for m in report.matches] == [("long", ["name: acronym"])]
+
+
+def people() -> list[dict[str, object]]:
+    """Sixty names, each written twice and once with another letter."""
+    syllables = ["ka", "lo", "mi", "ne", "ra", "to", "vi", "su"]
+    records: list[dict[str, object]] = []
+    for person in range(60):
+        name = "".join(syllables[(person * 7 + at * 3 + person // 8) % 8] for at in range(6))
+        city = ["lyon", "paris", "lille"][person % 3]
+        for written in (name, name, name[:3] + "x" + name[4:]):
+            records.append({"id": len(records), "name": written, "city": city})
+    return records
+
+
+def rewrite_manifest(path: pathlib.Path, change: Callable[[dict[str, Any]], object]) -> None:
+    """Changes the current manifest and signs it again, as a writer would."""
+    generation = path / (path / "CURRENT").read_text().splitlines()[0]
+    manifest = generation / "manifest.json"
+    content = json.loads(manifest.read_text())
+    change(content)
+    encoded = json.dumps(content).encode()
+    manifest.write_bytes(encoded)
+    checksum = hashlib.sha256(encoded).hexdigest()
+    (generation / "COMPLETE").write_text(checksum)
+    (path / "CURRENT").write_text(f"{generation.name}\n{checksum}\n")
+
+
+def test_learned_weights_are_saved_and_loaded_with_the_index(tmp_path: pathlib.Path) -> None:
+    schema = Schema(id_field="id", fields={"name": Text(), "city": Exact()})
+    records = people()
+    finder = Finder(schema=schema, offline=True)
+    finder.add(records)
+    weights = finder.fit()
+    finder.add([{"id": "later", "name": "another", "city": "nice"}])
+    before = [finder.search(record, min_probability=0.5, limit=100) for record in records]
+    assert sum(len(report.matches) for report in before) > 100
+    finder.save(tmp_path / "index")
+    loaded = Finder.load(tmp_path / "index", offline=True)
+    assert [loaded.search(record, min_probability=0.5, limit=100) for record in records] == before
+    assert before[0].weights == weights
+    for key in ("fitted", "fitted_records", "fitted_generation", "records", "generation"):
+        assert loaded.stats()[key] == finder.stats()[key], key
+    assert loaded.stats()["fitted_records"] == len(records)
+    assert loaded.stats()["fitted_generation"] == 1
+    # The weights loaded decide insertions too, and stay those learned.
+    decision = loaded.check_or_add({**records[0], "id": "new"}, min_probability=0.5)
+    assert decision.status == "matched"
+    assert decision.report.matches
+    assert decision.report.weights == weights
+    loaded.save(tmp_path / "again")
+    assert (
+        Finder.load(tmp_path / "again", offline=True).search(
+            records[0], min_probability=0.5, limit=100
+        )
+        == before[0]
+    )
+
+
+def test_a_snapshot_without_weights_loads_as_never_fitted(tmp_path: pathlib.Path) -> None:
+    schema = Schema(id_field="id", fields={"name": Text(), "city": Exact()})
+    finder = Finder(schema=schema, offline=True)
+    finder.add(people())
+    path = tmp_path / "index"
+    finder.save(path)
+    # What a release before weights were kept wrote: no such key.
+    generation = path / (path / "CURRENT").read_text().splitlines()[0]
+    assert "weights" not in json.loads((generation / "manifest.json").read_text())
+    loaded = Finder.load(path, offline=True)
+    assert loaded.stats()["fitted"] == 0
+    with pytest.raises(IndexCompatibilityError) as error:
+        loaded.search(people()[0], min_probability=0.5)
+    assert error.value.code == "state.not_fitted"
+    assert loaded.search(people()[0], min_score=0.9).matches
+    loaded.fit()
+    assert loaded.search(people()[0], min_probability=0.5).matches
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda weights: weights.update(version=weights["version"] + 1),
+        lambda weights: weights.update(scoring=weights["scoring"] + 1),
+        lambda weights: weights.update(schema_fingerprint=weights["schema_fingerprint"] ^ 1),
+        lambda weights: weights.update(model={"backend": "another"}),
+        lambda weights: weights["fields"].pop(),
+        lambda weights: weights.update(prior="NaN"),
+        lambda weights: weights.update(prior=-11.5),
+        lambda weights: weights.update(unknown=1),
+    ],
+)
+def test_weights_learned_under_another_version_schema_or_model_are_refused(
+    tmp_path: pathlib.Path, change: Callable[[dict[str, Any]], object]
+) -> None:
+    schema = Schema(id_field="id", fields={"name": Text(), "city": Exact()})
+    finder = Finder(schema=schema, offline=True)
+    finder.add(people())
+    finder.fit()
+    path = tmp_path / "index"
+    finder.save(path)
+    assert Finder.load(path, offline=True).stats()["fitted"] == 1
+    rewrite_manifest(path, lambda manifest: change(manifest["weights"]))
+    with pytest.raises(IndexCompatibilityError) as error:
+        Finder.load(path, offline=True)
+    assert error.value.code == "state.snapshot_invalid"
+
+
+def test_weights_of_a_semantic_index_come_back_with_its_model(tmp_path: pathlib.Path) -> None:
+    schema = Schema(id_field="id", fields={"name": Text(mode="semantic"), "city": Exact()})
+    records = people()
+    finder = Finder(schema=schema, model_path=TINY)
+    finder.add(records)
+    weights = finder.fit()
+    before = finder.search(records[0], min_probability=0.2, limit=100)
+    path = tmp_path / "index"
+    finder.save(path)
+    generation = path / (path / "CURRENT").read_text().splitlines()[0]
+    manifest = json.loads((generation / "manifest.json").read_text())
+    assert manifest["weights"]["model"] == manifest["model"]
+    assert manifest["weights"]["records"] == len(records)
+    loaded = Finder.load(path, offline=True)
+    after = loaded.search(records[0], min_probability=0.2, limit=100)
+    assert after == before
+    assert after.weights == weights

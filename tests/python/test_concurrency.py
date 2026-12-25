@@ -201,3 +201,53 @@ def test_lexical_add_and_search_start_no_worker() -> None:
     index.search({"name": "Amazon"})
     index.check_or_add({"name": "Amazn"})
     assert index._pool is None or not index._pool.started
+
+
+def test_a_fit_reads_the_index_while_searches_and_insertions_go_on() -> None:
+    index = Finder(schema=Schema(fields={"name": Text(), "street": Text()}, id_field="id"))
+    rng = random.Random(3)
+
+    def word() -> str:
+        return "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(12))
+
+    people = [{"name": word(), "street": word()} for _ in range(300)]
+    index.add({"id": position, **person} for position, person in enumerate(people * 2))
+    first = index.fit()
+    stop = threading.Event()
+    failures: list[BaseException] = []
+
+    def search() -> None:
+        try:
+            while not stop.is_set():
+                report = index.search({"id": "query", **people[5]}, min_probability=0.5)
+                # Each report is decided by one complete set of weights.
+                assert report.weights is not None
+                assert {match.right_id for match in report.matches} == {5, 305}
+        except BaseException as error:
+            failures.append(error)
+
+    def insert() -> None:
+        try:
+            for position in range(200):
+                record = {"id": f"new-{position}", "name": word(), "street": word()}
+                assert index.check_or_add(record, min_probability=0.9).status == "inserted"
+        except BaseException as error:
+            failures.append(error)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        readers = [pool.submit(search) for _ in range(2)]
+        writer = pool.submit(insert)
+        fits = [index.fit() for _ in range(5)]
+        writer.result()
+        stop.set()
+        for reader in readers:
+            reader.result()
+    assert not failures
+    assert all(list(weights.fields) == ["name", "street"] for weights in [first, *fits])
+    stats = index.stats()
+    assert (stats["fitted"], stats["records"]) == (1, 800)
+    # The weights kept are those of the last fit, learned at its generation.
+    assert 600 <= stats["fitted_records"] <= 800
+    assert stats["fitted_generation"] == stats["fitted_records"] - 599
+    last = index.fit()
+    assert index.search({"id": "query", **people[5]}, min_probability=0.5).weights == last

@@ -98,7 +98,7 @@ print(groups.exact, [group.members for group in groups.groups])
 - **`exact`**: records equal on every compared field after normalization.
 - **`split_pairs`** counts matching pairs left in different groups; `find` shows them.
 
-Neither `find` nor `group` stores the records.
+For a table with several records per entity and missing values, [`resolve`](#from-pairs-to-entities) proposes entities by probability. None of the three stores the records.
 
 ## Keep an index
 
@@ -131,10 +131,11 @@ for record in [
 | `remove(ids)` | Removes records by ID. |
 | `search(record)` | Finds indexed records similar to `record`, without changing anything. |
 | `check_or_add(record)` | Searches, and adds the record only if nothing reaches `min_score`. |
+| `fit()` | Learns weights from the indexed records, to [decide by probability](#decide-by-probability). |
 
 `check_or_add` answers `inserted` (added), `matched` (equal on every field; not added) or `review` (similar records exist; not added, your application decides). `decision.report` holds the matches. **Univo never merges or deletes records itself.**
 
-**Threads.** One `Finder` can be shared by the threads of a process: searches run in parallel, changes one at a time, and two threads never both add the same duplicate. This does not extend to several processes or to a database: enforce uniqueness where the data lives, with a unique constraint or a transaction. `threads` sets the workers for encoding, `find` and `group`; with several processes, give each its share of the cores.
+**Threads.** One `Finder` can be shared by the threads of a process: searches run in parallel, changes one at a time, and two threads never both add the same duplicate. This does not extend to several processes or to a database: enforce uniqueness where the data lives, with a unique constraint or a transaction. `threads` sets the workers for encoding, `find`, `group` and `resolve`; with several processes, give each its share of the cores.
 
 ## Save and load
 
@@ -153,7 +154,7 @@ print(restored.stats()["records"])
 3
 ```
 
-- **What is saved.** IDs, partition keys, compared fields in normalized form, and vectors. Loading does not encode again. Changes made after `save` are lost unless you save again.
+- **What is saved.** IDs, partition keys, compared fields in normalized form, vectors, and the weights learned by `fit`. Loading does not encode or learn again. Changes made after `save` are lost unless you save again.
 - **Compatibility.** A snapshot from a release with another format or scoring version is refused with `IndexCompatibilityError`: rebuild it from your records. A semantic snapshot reloads the exact model it was built with.
 - **Safety.** Files are checksummed, not encrypted: keep them as you keep the data. One process saves at a time, and readers always see a complete snapshot. If `save` raises an error, load the snapshot to know whether the new generation was published.
 - **Disk space.** Each save adds a generation and keeps older ones for open readers. When no process uses the snapshot, delete the old `g-*` directories, keeping `CURRENT` and the one it names.
@@ -210,8 +211,60 @@ Three records are far too few to learn from: use this on a real table.
 
 - **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city ([learned weights](reference/scoring.md#learned-weights)).
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
-- **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
+- **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons its pairs have an F1 of 0.88, against 0.79 by score ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
 - **What stays.** Partitions and vetoes apply as before.
+
+### From pairs to entities
+
+`find` returns pairs. When a table has several records per entity, `resolve` proposes the entities they form:
+
+```python
+from univo import Finder, Schema, Text
+
+people = [
+    {"id": 1, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"},
+    {"id": 2, "name": "Ada Lovelase", "born": "1815-12-10", "city": None},
+    {"id": 3, "name": "Alan Turing", "born": "1912-06-23", "city": "London"},
+]
+schema = Schema(id_field="id", fields={"name": Text(), "born": Text(), "city": Text()})
+result = Finder(schema=schema).resolve(people)
+for entity in result.entities:
+    print(entity.members, entity.completeness, entity.min_probability)
+print(result.split_pairs, "pairs not followed")
+```
+
+- **One wrong pair does not join two entities of several records.** Two groups of records join only when enough of the pairs across them qualify: `min_completeness`, 0.3 by default. Joining records through any chain of pairs instead, one wrong pair between two entities of ten makes one of twenty.
+- **What was left out is reported.** `split_pairs` counts the pairs not followed and `split` holds the most certain ones: review them with the entities whose `completeness` is low.
+- **How well it does.** On the same 50,000 persons, its entities have an F1 of 0.94, against 0.71 for `group`. One synthetic dataset: measure it on yours.
+- **An entity is a proposal**, not a proof, and nothing is merged ([entities](design/entities.md)).
+
+### Learn once, with an index
+
+`find` learns again at each call. With an index, learn once with `fit`, then decide one record at a time:
+
+```python
+from univo import Finder, Schema, Text
+
+schema = Schema(id_field="id", fields={"name": Text(), "born": Text(), "city": Text()})
+finder = Finder(schema=schema)
+finder.add(
+    [
+        {"id": 1, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"},
+        {"id": 2, "name": "Ada Lovelase", "born": "1815-12-10", "city": None},
+        {"id": 3, "name": "Alan Turing", "born": "1912-06-23", "city": "London"},
+    ]
+)
+finder.fit()
+
+record = {"id": 4, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"}
+report = finder.search(record, min_probability=0.95)
+decision = finder.check_or_add(record, min_probability=0.99)
+finder.save("./people-index")  # with the weights
+```
+
+- **From what.** `fit` takes no records: it learns from those the index holds. Call it once the index is filled. Before a `fit`, `min_probability` raises `IndexCompatibilityError`.
+- **Same answer as `find`.** With the same weights, a pair has the same probability and the same bits ([conditions](reference/scoring.md#weights-kept-with-an-index)).
+- **When the index changes.** Weights stay as learned until you call `fit` again, while how common each value is follows the index. Reports warn when the index holds more than twice, or less than half, the records of the fit; `stats()` gives `fitted_records` and `records`.
 
 ## Read a report
 

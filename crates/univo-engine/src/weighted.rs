@@ -31,6 +31,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering as Atomic};
 
 use rayon::prelude::*;
 use univo_core::{
@@ -40,6 +41,10 @@ use univo_core::{
 
 use crate::SearchIndex;
 use crate::search::{Candidates, Draws, one_in};
+
+mod fitted;
+pub(crate) use fitted::Counted;
+pub use fitted::{Fitted, WeightedCheck, WeightedHit, WeightedSearch};
 
 /// Pairs taken at random to count chance agreement.
 const CHANCE_PAIRS: usize = 1_000_000;
@@ -77,6 +82,19 @@ pub struct WeightedOptions {
     pub every_lane: bool,
 }
 
+impl WeightedOptions {
+    /// # Errors
+    ///
+    /// Returns `parameter.threshold` unless `0 < min_probability ≤ 1`.
+    fn check(&self) -> Result<()> {
+        if self.min_probability > 0.0 && self.min_probability <= 1.0 {
+            return Ok(());
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        Err(Error::invalid_threshold(self.min_probability as f32))
+    }
+}
+
 /// A pair, why it matches and what each field weighs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeightedMatch {
@@ -107,10 +125,10 @@ pub struct WeightedReport {
 /// A kept pair. The greatest is the worst kept: the lightest, then the
 /// latest slots.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Ranked {
-    weight: f64,
-    left: usize,
-    right: usize,
+pub(crate) struct Ranked {
+    pub(crate) weight: f64,
+    pub(crate) left: usize,
+    pub(crate) right: usize,
     score: f32,
 }
 
@@ -255,12 +273,26 @@ impl Scale {
     /// fields, the most common values first, as long as that sum stays
     /// below `needed`.
     fn lanes(&self, index: &SearchIndex, slot: usize, needed: f64, lanes: &mut Vec<f32>) {
+        let valued: Vec<Option<(u32, f64)>> = (0..self.weights.fields.len())
+            .map(|field| self.common(index, field, slot))
+            .collect();
+        let object = |field| is_object(index, field, slot);
+        self.lanes_of(&valued, &object, needed, lanes);
+    }
+
+    /// [`Self::lanes`] for a record known by how common each of its values
+    /// is, as [`Self::common`] gives it, and by which of its fields hold an
+    /// object: a stored record or one searched for.
+    fn lanes_of(
+        &self,
+        valued: &[Option<(u32, f64)>],
+        object: &dyn Fn(usize) -> bool,
+        needed: f64,
+        lanes: &mut Vec<f32>,
+    ) {
         let fields = self.weights.fields.len();
         lanes.clear();
         lanes.resize(fields, PARTIAL_SIMILARITY);
-        let valued: Vec<Option<(u32, f64)>> = (0..fields)
-            .map(|field| self.common(index, field, slot))
-            .collect();
         let mut left_out = vec![0.0f64; fields];
         let mut spent = self.different;
 
@@ -286,9 +318,8 @@ impl Scale {
         whole.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         for (_, field) in whole {
             // Without a value, the lanes of the field propose nothing.
-            let best = valued[field].map_or(0.0, |(_, share)| {
-                self.at_best(field, share, is_object(index, field, slot))
-            });
+            let best =
+                valued[field].map_or(0.0, |(_, share)| self.at_best(field, share, object(field)));
             if spent - left_out[field] + best < needed - 1e-9 {
                 spent += best - left_out[field];
                 lanes[field] = f32::INFINITY;
@@ -330,6 +361,57 @@ fn is_object(index: &SearchIndex, field: usize, slot: usize) -> bool {
     )
 }
 
+/// The pairs of a report, weighed and not yet explained: what
+/// [`SearchIndex::find_weighted`] returns and what entities are built from.
+pub(crate) struct Decided {
+    /// The heaviest pairs reaching the minimum probability, at most the
+    /// limit: heaviest first, then by slots.
+    pub(crate) pairs: Vec<Ranked>,
+    /// Pairs reaching the minimum probability.
+    pub(crate) total: usize,
+    /// Pairs the candidate search scored.
+    pub(crate) candidates: usize,
+    pub(crate) truncated: bool,
+    pub(crate) approximate: bool,
+    scale: Scale,
+    fit: Fit,
+}
+
+impl Decided {
+    pub(crate) fn probability(&self, weight: f64) -> f64 {
+        self.scale.weights.probability(weight)
+    }
+
+    /// Why each of `pairs` matches and what each of its fields weighs, in
+    /// parallel inside a pool.
+    pub(crate) fn explain(
+        &self,
+        index: &SearchIndex,
+        pairs: &[Ranked],
+    ) -> Result<Vec<WeightedMatch>> {
+        let explain = |ranked: &Ranked| {
+            Ok(WeightedMatch {
+                left: ranked.left,
+                right: ranked.right,
+                bits: self.scale.bits(index, ranked.left, ranked.right)?,
+                weight: ranked.weight,
+                probability: self.probability(ranked.weight),
+                comparison: index.explain_pair(ranked.left, ranked.right, ranked.score)?,
+            })
+        };
+        if rayon::current_thread_index().is_some() {
+            pairs.par_iter().map(explain).collect()
+        } else {
+            pairs.iter().map(explain).collect()
+        }
+    }
+
+    /// What was learned and what it was learned from.
+    pub(crate) fn learned(self) -> (Weights, Fit) {
+        (self.scale.weights, self.fit)
+    }
+}
+
 impl SearchIndex {
     /// Every pair of stored records that is one entity with a probability
     /// of at least `options.min_probability`, by weights learned from the
@@ -349,19 +431,89 @@ impl SearchIndex {
         max_exhaustive_pairs: usize,
         max_semantic_comparisons: usize,
     ) -> Result<WeightedReport> {
-        if !(options.min_probability > 0.0 && options.min_probability <= 1.0) {
-            #[allow(clippy::cast_possible_truncation)]
-            return Err(Error::invalid_threshold(options.min_probability as f32));
+        let budgets = (max_exhaustive_pairs, max_semantic_comparisons);
+        self.find_weighted_as(None, self, options, exhaustive, budgets)
+    }
+
+    /// [`Self::find_weighted`] by weights learned elsewhere when `learned`
+    /// gives some, with the values counted over the active records of
+    /// `counted`, an index of the same schema. For measurements of what
+    /// reusing weights costs: the index's own weights and records are those
+    /// of [`Self::find_weighted`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::find_weighted`], and `state.schema_mismatch` for weights
+    /// or counts of another schema.
+    #[doc(hidden)]
+    pub fn find_weighted_as(
+        &self,
+        learned: Option<(Weights, Fit)>,
+        counted: &Self,
+        options: WeightedOptions,
+        exhaustive: bool,
+        (max_exhaustive_pairs, max_semantic_comparisons): (usize, usize),
+    ) -> Result<WeightedReport> {
+        let budgets = (max_exhaustive_pairs, max_semantic_comparisons);
+        let decided = self.decide_pairs((learned, counted), options, exhaustive, budgets, None)?;
+        let matches = decided.explain(self, &decided.pairs)?;
+        let (weights, fit) = (decided.scale.weights, decided.fit);
+        Ok(WeightedReport {
+            matches,
+            total_matches: decided.total,
+            candidates: decided.candidates,
+            candidate_truncated: decided.truncated,
+            approximate: decided.approximate,
+            weights,
+            fit,
+        })
+    }
+
+    /// The two passes of [`Self::find_weighted`], without the explanations:
+    /// the heaviest `options.limit` pairs reaching the minimum probability.
+    /// With `most`, the pass stops as soon as more pairs than that reach it,
+    /// so that keeping every pair is bounded.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::find_weighted_as`], and `limit.entity_pairs` above `most`:
+    /// the same error whatever the threads.
+    pub(crate) fn decide_pairs(
+        &self,
+        (learned, counted): (Option<(Weights, Fit)>, &Self),
+        options: WeightedOptions,
+        exhaustive: bool,
+        (max_exhaustive_pairs, max_semantic_comparisons): (usize, usize),
+        most: Option<usize>,
+    ) -> Result<Decided> {
+        options.check()?;
+        let fields = self.schema().fields().len();
+        if counted.schema().preparation_fingerprint() != self.schema().preparation_fingerprint()
+            || learned
+                .as_ref()
+                .is_some_and(|(weights, _)| weights.fields.len() != fields)
+        {
+            return Err(Error::schema_mismatch());
         }
         self.check_scan(exhaustive, max_exhaustive_pairs, max_semantic_comparisons)?;
         let queries: Vec<usize> = self.store().active_slots().collect();
-        let (weights, fit) = self.fit_weights(&queries, exhaustive)?;
-        let scale = self.scale(weights);
+        let (weights, fit) = match learned {
+            Some(learned) => learned,
+            None => self.fit_weights(&queries, exhaustive)?,
+        };
+        let scale = counted.scale(weights);
+        // A value the other index never held is no value to its counts, and
+        // the lanes of a record without a value are left out: read them all.
+        let options = WeightedOptions {
+            every_lane: options.every_lane || !std::ptr::eq(self, counted),
+            ..options
+        };
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;
 
         let sketches = self.dense_sketches(queries.len(), exhaustive);
+        let reached = AtomicUsize::new(0);
         let wanted = Candidates {
             lane: PARTIAL_SIMILARITY,
             max_entries: options.max_entries,
@@ -397,6 +549,16 @@ impl SearchIndex {
                                         right,
                                         score,
                                     });
+                                    // Each pair is found once, from its
+                                    // lower slot: the count is exact.
+                                    if let Some(most) = most
+                                        && reached.fetch_add(1, Atomic::Relaxed) >= most
+                                    {
+                                        return Err(Error::entity_pair_limit(
+                                            most.saturating_add(1),
+                                            most,
+                                        ));
+                                    }
                                 }
                                 Ok(())
                             },
@@ -414,29 +576,13 @@ impl SearchIndex {
         )?
         .0;
 
-        let explain = |ranked: &Ranked| {
-            Ok(WeightedMatch {
-                left: ranked.left,
-                right: ranked.right,
-                bits: scale.bits(self, ranked.left, ranked.right)?,
-                weight: ranked.weight,
-                probability: scale.weights.probability(ranked.weight),
-                comparison: self.explain_pair(ranked.left, ranked.right, ranked.score)?,
-            })
-        };
-        let ranked = kept.heap.into_sorted_vec();
-        let matches = if rayon::current_thread_index().is_some() {
-            ranked.par_iter().map(explain).collect::<Result<_>>()?
-        } else {
-            ranked.iter().map(explain).collect::<Result<_>>()?
-        };
-        Ok(WeightedReport {
-            matches,
-            total_matches: kept.total,
+        Ok(Decided {
+            pairs: kept.heap.into_sorted_vec(),
+            total: kept.total,
             candidates: kept.scored,
-            candidate_truncated: kept.truncated,
+            truncated: kept.truncated,
             approximate: kept.approximate,
-            weights: scale.weights,
+            scale,
             fit,
         })
     }

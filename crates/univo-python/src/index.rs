@@ -8,7 +8,8 @@ use pyo3::types::{PyDict, PyList};
 use univo_core::{Comparison, Error, PreparedRecord, RecordId, Schema, exact_match};
 use univo_core::{Level, Weights};
 use univo_engine::{
-    Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedOptions,
+    Decision, EntityOptions, Fitted, GroupOptions, QueryEncoder, SearchIndex, SearchOptions,
+    WeightedOptions, WeightedSearch,
 };
 
 use crate::cache::PyEmbeddingCache;
@@ -210,6 +211,98 @@ fn search_report(
         processed: 1,
         generation: state.generation,
     })
+}
+
+/// What a search by the weights of the index adds to its report: the
+/// probability, the weight and the bits of each field of each match, and
+/// the weights they come from.
+#[derive(Debug)]
+struct WeighedData {
+    matches: Vec<(f64, f64, Vec<Option<f64>>)>,
+    paths: Vec<String>,
+    fitted: Fitted,
+    /// The index holds enough more or fewer records than at the fit for
+    /// its probabilities to have moved.
+    outgrown: bool,
+}
+
+fn paths(schema: &Schema) -> Vec<String> {
+    let fields = schema.fields().iter();
+    fields.map(|field| field.path.to_string()).collect()
+}
+
+/// The report of a search for `query` by the weights of the index, built
+/// under the lock.
+fn weighted_report(
+    state: &IndexState,
+    query: &PreparedRecord,
+    result: &WeightedSearch,
+) -> univo_core::Result<(ReportData, WeighedData)> {
+    let fitted = state.index.weights().ok_or_else(Error::not_fitted)?;
+    let matches = result
+        .matches
+        .iter()
+        .map(|found| match_data(&state.index, query, 0, found.slot, &found.comparison))
+        .collect::<univo_core::Result<_>>()?;
+    let report = ReportData {
+        matches,
+        total: result.total_matches,
+        candidates: result.candidates,
+        truncated: result.truncated,
+        approximate: result.approximate,
+        processed: 1,
+        generation: state.generation,
+    };
+    let weighed = WeighedData {
+        matches: result
+            .matches
+            .iter()
+            .map(|found| (found.probability, found.weight, found.bits.to_vec()))
+            .collect(),
+        paths: paths(state.index.schema()),
+        fitted: fitted.clone(),
+        outgrown: fitted.outgrown(state.index.len()),
+    };
+    Ok((report, weighed))
+}
+
+/// What a fit learned and from what, as `fit` returns it and as a report by
+/// the weights of the index carries it.
+fn set_fitted(
+    py: Python<'_>,
+    out: &Bound<'_, PyDict>,
+    paths: &[String],
+    fitted: &Fitted,
+) -> PyResult<()> {
+    out.set_item("weights", weights_dict(py, paths, &fitted.weights)?)?;
+    out.set_item("learned_from", fitted.fit.rows)?;
+    out.set_item("fitted_records", fitted.records)?;
+    out.set_item("fitted_generation", fitted.generation)?;
+    Ok(())
+}
+
+fn weighted_dict<'py>(
+    py: Python<'py>,
+    report: &ReportData,
+    weighed: WeighedData,
+) -> PyResult<Bound<'py, PyDict>> {
+    let out = report_dict(py, report)?;
+    let matches = out
+        .get_item("matches")?
+        .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("matches"))?;
+    for (found, (probability, weight, bits)) in matches.try_iter()?.zip(weighed.matches) {
+        let found = found?;
+        found.set_item("probability", probability)?;
+        found.set_item("weight", weight)?;
+        let fields = PyDict::new(py);
+        for (path, bits) in weighed.paths.iter().zip(bits) {
+            fields.set_item(path, bits)?;
+        }
+        found.set_item("field_weights", fields)?;
+    }
+    set_fitted(py, &out, &weighed.paths, &weighed.fitted)?;
+    out.set_item("outgrown", weighed.outgrown)?;
+    Ok(out)
 }
 
 impl NativeIndex {
@@ -670,6 +763,101 @@ impl NativeIndex {
         Ok(out)
     }
 
+    /// Proposed entities of the indexed records, by weights learned from the
+    /// index, and the heaviest links they do not follow.
+    #[allow(clippy::too_many_arguments)] // PyO3 mirrors the Python options.
+    fn entities<'py>(
+        &self,
+        py: Python<'py>,
+        min_probability: f64,
+        min_completeness: f64,
+        limit: usize,
+        max_entries: usize,
+        exhaustive: bool,
+        max_entity_size: usize,
+        max_pairs: usize,
+        budgets: (usize, usize),
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let options = EntityOptions {
+            min_probability,
+            min_completeness,
+            max_entity_size,
+            max_pairs,
+            limit,
+            max_entries,
+            exhaustive,
+            max_exhaustive_pairs: budgets.0,
+            max_semantic_comparisons: budgets.1,
+        };
+        let (report, members, split, paths, processed) = py
+            .detach(|| {
+                let state = self.read()?;
+                let report = run(self.report_pool(state.index.len())?.as_deref(), || {
+                    state.index.entities(options)
+                })?;
+                let records = state.index.store().records();
+                let members: Vec<Vec<OutputId>> = report
+                    .entities
+                    .iter()
+                    .map(|entity| {
+                        let slots = entity.members.iter();
+                        slots
+                            .map(|&slot| OutputId::of(&records[slot], slot))
+                            .collect()
+                    })
+                    .collect();
+                let split = report
+                    .split
+                    .iter()
+                    .map(|found| {
+                        match_data(
+                            &state.index,
+                            &records[found.left],
+                            found.left,
+                            found.right,
+                            &found.comparison,
+                        )
+                    })
+                    .collect::<univo_core::Result<Vec<_>>>()?;
+                let fields = state.index.schema().fields().iter();
+                let paths: Vec<String> = fields.map(|field| field.path.to_string()).collect();
+                Ok((report, members, split, paths, state.index.len()))
+            })
+            .map_err(|e: Error| to_py_err(py, &e))?;
+        let entities = PyList::empty(py);
+        for (entity, members) in report.entities.iter().zip(&members) {
+            let members = members
+                .iter()
+                .map(|id| id.to_py(py))
+                .collect::<PyResult<Vec<_>>>()?;
+            entities.append((members, entity.completeness, entity.min_probability))?;
+        }
+        let pairs = PyList::empty(py);
+        for (found, data) in report.split.iter().zip(&split) {
+            let pair = match_dict(py, data)?;
+            pair.set_item("probability", found.probability)?;
+            pair.set_item("weight", found.weight)?;
+            let fields = PyDict::new(py);
+            for (path, bits) in paths.iter().zip(&found.bits) {
+                fields.set_item(path, *bits)?;
+            }
+            pair.set_item("field_weights", fields)?;
+            pairs.append(pair)?;
+        }
+        let out = PyDict::new(py);
+        out.set_item("entities", entities)?;
+        out.set_item("split", pairs)?;
+        out.set_item("processed", processed)?;
+        out.set_item("qualifying_pairs", report.qualifying_pairs)?;
+        out.set_item("split_pairs", report.split_pairs)?;
+        out.set_item("candidates", report.candidates)?;
+        out.set_item("candidate_truncated", report.candidate_truncated)?;
+        out.set_item("approximate", report.approximate)?;
+        out.set_item("weights", weights_dict(py, &paths, &report.weights)?)?;
+        out.set_item("learned_from", report.fit.rows)?;
+        Ok(out)
+    }
+
     #[allow(clippy::needless_pass_by_value)] // PyO3 extracts an owned path.
     fn save(
         &self,
@@ -693,11 +881,123 @@ impl NativeIndex {
         .map_err(|e| to_py_err(py, &e))
     }
 
+    /// Learns the weights of the index from its records and keeps them with
+    /// it. The records are read under the shared lock, as a search reads
+    /// them, and the weights are kept under a brief exclusive one: a change
+    /// made in between counts as made after the fit.
+    fn fit<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let fitted = py
+            .detach(|| {
+                let fitted = {
+                    let state = self.read()?;
+                    run(self.report_pool(state.index.len())?.as_deref(), || {
+                        state.index.fit(state.generation)
+                    })?
+                };
+                self.write()?.index.set_weights(Some(fitted.clone()))?;
+                Ok(fitted)
+            })
+            .map_err(|e: Error| to_py_err(py, &e))?;
+        let out = PyDict::new(py);
+        set_fitted(py, &out, &paths(&self.schema), &fitted)?;
+        Ok(out)
+    }
+
+    /// The stored records that are one entity with `input` with a
+    /// probability of at least `min_probability`, by the weights of the
+    /// index.
+    fn search_weighted<'py>(
+        &self,
+        py: Python<'py>,
+        input: &Bound<'_, PyAny>,
+        min_probability: f64,
+        limit: usize,
+        max_entries: usize,
+        exhaustive: bool,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let query = record(&self.schema, input).map_err(|e| to_py_err(py, &e))?;
+        let options = WeightedOptions {
+            min_probability,
+            limit,
+            max_entries,
+            every_lane: false,
+        };
+        let (report, weighed) = py
+            .detach(|| {
+                let encoder = self.encoder()?;
+                let vectors = run(self.encode_pool()?.as_deref(), || encoder.encode(&query))?;
+                let state = self.read()?;
+                let result =
+                    state
+                        .index
+                        .search_weighted(&query, vectors.as_ref(), options, exhaustive)?;
+                weighted_report(&state, &query, &result)
+            })
+            .map_err(|e| to_py_err(py, &e))?;
+        weighted_dict(py, &report, weighed)
+    }
+
+    /// Searches for `input` by the weights of the index and adds it if no
+    /// record reaches `min_probability`, under one exclusive lock; the
+    /// record is encoded before taking it.
+    fn check_or_add_weighted<'py>(
+        &self,
+        py: Python<'py>,
+        input: &Bound<'_, PyAny>,
+        min_probability: f64,
+        limit: usize,
+        max_entries: usize,
+        exhaustive: bool,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let query = record(&self.schema, input).map_err(|e| to_py_err(py, &e))?;
+        let options = WeightedOptions {
+            min_probability,
+            limit,
+            max_entries,
+            every_lane: false,
+        };
+        let (decision, inserted, report, weighed) = py
+            .detach(|| {
+                let encoder = self.encoder()?;
+                let vectors = run(self.encode_pool()?.as_deref(), || encoder.encode(&query))?;
+                let mut state = self.write()?;
+                let generation = state.next_generation(true)?;
+                let outcome = state.index.check_or_add_weighted(
+                    query.clone(),
+                    vectors,
+                    options,
+                    exhaustive,
+                )?;
+                if outcome.slot.is_some() {
+                    state.generation = generation;
+                }
+                let inserted = outcome
+                    .slot
+                    .map(|slot| OutputId::of(&state.index.store().records()[slot], slot));
+                let (report, weighed) = weighted_report(&state, &query, &outcome.result)?;
+                Ok((outcome.decision, inserted, report, weighed))
+            })
+            .map_err(|e: Error| to_py_err(py, &e))?;
+        let out = PyDict::new(py);
+        out.set_item(
+            "decision",
+            match decision {
+                Decision::Inserted => "inserted",
+                Decision::Matched => "matched",
+                Decision::Review => "review",
+            },
+        )?;
+        out.set_item("id", inserted.map(|id| id.to_py(py)).transpose()?)?;
+        out.set_item("report", weighted_dict(py, &report, weighed)?)?;
+        Ok(out)
+    }
+
     fn stats<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let counts = py
             .detach(|| {
                 let state = self.read()?;
                 let index = &state.index;
+                let fitted = index.weights();
                 Ok([
                     ("records", index.len() as u64),
                     ("retained_slots", index.store().len() as u64),
@@ -706,6 +1006,15 @@ impl NativeIndex {
                     ("index_bytes", index.heap_bytes() as u64),
                     ("ann_bytes", index.ann_bytes() as u64),
                     ("ann_nodes", index.ann_nodes() as u64),
+                    ("fitted", u64::from(fitted.is_some())),
+                    (
+                        "fitted_records",
+                        fitted.map_or(0, |fitted| fitted.records as u64),
+                    ),
+                    (
+                        "fitted_generation",
+                        fitted.map_or(0, |fitted| fitted.generation),
+                    ),
                 ])
             })
             .map_err(|e: Error| to_py_err(py, &e))?;

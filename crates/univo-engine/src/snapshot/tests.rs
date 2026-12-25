@@ -527,3 +527,198 @@ fn forged_counts_offsets_and_nan_fail_even_with_valid_checksums() {
         );
     }
 }
+
+/// An index of thirty names written twice and once with another letter,
+/// with weights learned from them at generation 4.
+fn fitted_index() -> SearchIndex {
+    const SYLLABLES: [&str; 8] = ["ka", "lo", "mi", "ne", "ra", "to", "vi", "su"];
+    let mut names = Vec::new();
+    for name in 0..30usize {
+        let syllable = |position: usize| SYLLABLES[(name * 7 + position * 3 + name / 8) % 8];
+        let written: String = (0..6).map(syllable).collect();
+        names.push(format!("{written}x{}", &written[1..]));
+        names.push(written.clone());
+        names.push(written);
+    }
+    let texts: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut index = index(&texts);
+    let weights = index.fit(4).unwrap();
+    index.set_weights(Some(weights)).unwrap();
+    index
+}
+
+fn by_probability(index: &SearchIndex, slot: usize) -> Result<crate::WeightedSearch> {
+    let options = crate::WeightedOptions {
+        min_probability: 0.001,
+        limit: usize::MAX,
+        max_entries: usize::MAX,
+        every_lane: false,
+    };
+    let query = &index.store().records()[slot];
+    index.search_weighted(query, None, options, false)
+}
+
+#[test]
+fn weights_are_restored_as_learned_and_absent_when_never_learned() {
+    // Never fitted: the manifest is the one written before weights were
+    // kept, and such a snapshot restores an index without weights.
+    let directory = Directory::new();
+    index(&["Amazon", "Amazone"])
+        .save(&directory.0, 1, json!({}), 1 << 20)
+        .unwrap();
+    let manifest = current_directory(&directory.0).join("manifest.json");
+    assert!(!fs::read_to_string(manifest).unwrap().contains("weights"));
+    let loaded = restore(&directory.0);
+    assert!(loaded.weights().is_none());
+    let error = by_probability(&loaded, 0).unwrap_err();
+    assert_eq!(error.code(), ErrorCode::NotFitted);
+
+    let first = fitted_index();
+    first.save(&directory.0, 9, json!({}), 1 << 20).unwrap();
+    let loaded = restore(&directory.0);
+    assert_eq!(loaded.weights(), first.weights());
+    assert_eq!(loaded.weights().unwrap().generation, 4);
+    assert_eq!(loaded.weights().unwrap().records, 90);
+    // A pair weighs after the restore what it weighed before the save.
+    let mut matches = 0;
+    for slot in 0..first.len() {
+        let found = by_probability(&loaded, slot).unwrap();
+        assert_eq!(found, by_probability(&first, slot).unwrap());
+        matches += found.matches.len();
+    }
+    assert!(matches > 50, "{matches}");
+    // Saved again and restored again, they are still those learned.
+    loaded.save(&directory.0, 10, json!({}), 1 << 20).unwrap();
+    assert_eq!(restore(&directory.0).weights(), first.weights());
+}
+
+#[test]
+fn every_number_of_the_weights_is_read_back_as_written() {
+    let directory = Directory::new();
+    let mut index = fitted_index();
+    let mut weights = index.weights().unwrap().clone();
+    // Numbers a decimal of a few digits does not hold.
+    weights.weights.prior = -(0.1 + 0.2) * 37.0;
+    weights.fit.share = 1.0 / 3.0;
+    weights.weights.fields[0] = FieldWeights {
+        m: [0.1 + 0.2, f64::MIN_POSITIVE, 1.0, 1e-4 / 3.0],
+        u: [2.0f64.powi(-40), 0.7 - 0.1, 5e-324, 1.0 - f64::EPSILON],
+        bits: [1.0 / 3.0, -1e15 - 0.3, 123_456.789e-12, -0.0],
+    };
+    index.set_weights(Some(weights.clone())).unwrap();
+    index.save(&directory.0, 1, json!({}), 1 << 20).unwrap();
+    let restored = restore(&directory.0);
+    let loaded = restored.weights().unwrap();
+    let bits = |levels: &[f64; LEVELS]| levels.map(f64::to_bits);
+    let (learned, read) = (&weights.weights.fields[0], &loaded.weights.fields[0]);
+    assert_eq!(bits(&read.m), bits(&learned.m));
+    assert_eq!(bits(&read.u), bits(&learned.u));
+    assert_eq!(bits(&read.bits), bits(&learned.bits));
+    assert_eq!(
+        loaded.weights.prior.to_bits(),
+        weights.weights.prior.to_bits()
+    );
+    assert_eq!(loaded.fit, weights.fit);
+
+    // Numbers no fit gives are refused before anything is written.
+    for change in [
+        (|w: &mut Fitted| w.weights.prior = f64::NAN) as fn(&mut Fitted),
+        |w| w.weights.fields[0].bits[1] = f64::INFINITY,
+        |w| w.weights.fields[0].m[0] = 1.5,
+        |w| w.weights.fields[0].u[3] = -0.1,
+        |w| w.fit.share = f64::NEG_INFINITY,
+    ] {
+        let mut unsound = weights.clone();
+        change(&mut unsound);
+        index.set_weights(Some(unsound)).unwrap();
+        let error = index.save(&directory.0, 2, json!({}), 1 << 20).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::SnapshotInvalid);
+        assert_eq!(
+            Snapshot::open(&directory.0, 1 << 20).unwrap().generation(),
+            1
+        );
+    }
+}
+
+#[test]
+fn weights_of_another_version_schema_or_model_are_refused() {
+    let saved = |change: fn(&mut SavedWeights)| {
+        let directory = Directory::new();
+        fitted_index()
+            .save(&directory.0, 1, json!({}), 1 << 20)
+            .unwrap();
+        change_manifest(&directory.0, |m| change(m.weights.as_mut().unwrap()));
+        directory
+    };
+    // Learned by another version of the weights: refused when opened, as
+    // another version of the scoring is.
+    let directory = saved(|weights| weights.version += 1);
+    assert_eq!(
+        Snapshot::open(&directory.0, 1 << 20).unwrap_err().code(),
+        ErrorCode::SnapshotInvalid
+    );
+    // What they were learned under is not what the snapshot holds, or they
+    // are not weights: refused when restored, never dropped.
+    let changes: [fn(&mut SavedWeights); 9] = [
+        |weights| weights.scoring += 1,
+        |weights| weights.schema_fingerprint ^= 1,
+        |weights| weights.model = Some(json!({"backend": "another"})),
+        |weights| weights.fields.clear(),
+        |weights| weights.prior = Exact("1e5".into()),
+        |weights| weights.prior = Exact("NaN".into()),
+        |weights| weights.share = Exact("1.5".into()),
+        |weights| weights.fields[0].m[2] = Exact("-0.25".into()),
+        |weights| weights.fields[0].bits[0] = Exact(String::new()),
+    ];
+    for (position, change) in changes.into_iter().enumerate() {
+        let directory = saved(change);
+        let error = Snapshot::open(&directory.0, 1 << 20)
+            .unwrap()
+            .restore(index(&[]))
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::SnapshotInvalid, "{position}");
+    }
+    // Untouched, the same snapshot restores.
+    let directory = saved(|_| {});
+    assert!(restore(&directory.0).weights().is_some());
+}
+
+#[test]
+fn weights_of_a_semantic_index_are_those_of_its_model() {
+    let directory = Directory::new();
+    let model = test_model();
+    let mut first = semantic_index(Arc::clone(&model));
+    let records = ["Amazon", "Amazon", "unknown", "Apple", "Apple"]
+        .iter()
+        .map(|s| {
+            prepare(
+                first.schema(),
+                &RecordValue::Map(
+                    univo_core::Map::new(vec![("name".into(), RecordValue::Str((*s).into()))])
+                        .unwrap(),
+                ),
+            )
+            .unwrap()
+        })
+        .collect();
+    first.add(records).unwrap();
+    let weights = first.fit(1).unwrap();
+    first.set_weights(Some(weights)).unwrap();
+    first.save(&directory.0, 1, json!({}), 1 << 20).unwrap();
+    let loaded = Snapshot::open(&directory.0, 1 << 20)
+        .unwrap()
+        .restore(semantic_index(Arc::clone(&model)))
+        .unwrap();
+    assert_eq!(loaded.weights(), first.weights());
+    // The records are of this model and the weights say another: refused.
+    change_manifest(&directory.0, |m| {
+        let weights = m.weights.as_mut().unwrap();
+        assert_eq!(weights.model, Some(m.model.clone().unwrap()));
+        weights.model = None;
+    });
+    let error = Snapshot::open(&directory.0, 1 << 20)
+        .unwrap()
+        .restore(semantic_index(model))
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::SnapshotInvalid);
+}

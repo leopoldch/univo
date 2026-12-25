@@ -1,0 +1,7392 @@
+[
+ {
+  "dataset": "historical_50k",
+  "half": "validation",
+  "records": 25700,
+  "true_pairs": 154050,
+  "min_probability": 0.05,
+  "threads": 4,
+  "indicative_seconds": {
+   "fit": 0.763248,
+   "report": 5.101785
+  },
+  "all": {
+   "weights": {
+    "prior": -11.0721,
+    "rows": 727823,
+    "share": 0.006138,
+    "rounds": 25,
+    "fields": {
+     "birth_place": {
+      "m": [
+       0.869507,
+       0.000274,
+       0.001201,
+       0.129018
+      ],
+      "u": [
+       0.004704,
+       1.1e-05,
+       0.000611,
+       0.994673
+      ],
+      "bits": [
+       7.530085,
+       -2.94665,
+       -2.94665,
+       -2.94665
+      ]
+     },
+     "dob": {
+      "m": [
+       0.549461,
+       0.097316,
+       0.303691,
+       0.049532
+      ],
+      "u": [
+       0.00223,
+       0.00137,
+       0.053986,
+       0.942414
+      ],
+      "bits": [
+       7.944936,
+       6.150598,
+       2.491949,
+       -4.249915
+      ]
+     },
+     "first_name": {
+      "m": [
+       0.450106,
+       0.005489,
+       0.121149,
+       0.423257
+      ],
+      "u": [
+       0.012146,
+       5.9e-05,
+       0.004476,
+       0.983319
+      ],
+      "bits": [
+       5.21171,
+       6.54872,
+       4.758338,
+       -1.216127
+      ]
+     },
+     "occupation": {
+      "m": [
+       0.85574,
+       0.0001,
+       0.0001,
+       0.14426
+      ],
+      "u": [
+       0.038402,
+       2e-06,
+       2e-06,
+       0.961594
+      ],
+      "bits": [
+       4.477925,
+       -2.736758,
+       -2.736758,
+       -2.736758
+      ]
+     },
+     "postcode_fake": {
+      "m": [
+       0.720868,
+       0.0001,
+       0.049248,
+       0.229884
+      ],
+      "u": [
+       0.000285,
+       1e-06,
+       0.000138,
+       0.999576
+      ],
+      "bits": [
+       11.302553,
+       8.477706,
+       8.477706,
+       -2.120408
+      ]
+     },
+     "surname": {
+      "m": [
+       0.796308,
+       0.032373,
+       0.108527,
+       0.062792
+      ],
+      "u": [
+       0.000837,
+       2.1e-05,
+       0.000666,
+       0.998476
+      ],
+      "bits": [
+       9.894688,
+       10.580614,
+       7.347871,
+       -3.991065
+      ]
+     }
+    }
+   },
+   "measured": {
+    "pairs_written": 170878,
+    "candidates": 8369577,
+    "decisions": {
+     "0.5": {
+      "pairs": 125380,
+      "precision": 0.971646,
+      "recall": 0.790815,
+      "f1": 0.871954
+     },
+     "0.9": {
+      "pairs": 111788,
+      "precision": 0.992012,
+      "recall": 0.719864,
+      "f1": 0.834305
+     },
+     "0.99": {
+      "pairs": 96737,
+      "precision": 0.998026,
+      "recall": 0.626719,
+      "f1": 0.769944
+     }
+    },
+    "best_f1": {
+     "pairs": 139119,
+     "precision": 0.92804,
+     "recall": 0.838092,
+     "f1": 0.880775,
+     "weight": 8.880857
+    },
+    "probabilities": [
+     {
+      "from": 0.05,
+      "pairs": 45498,
+      "mean_given": 0.152176,
+      "true": 0.285771
+     },
+     {
+      "from": 0.5,
+      "pairs": 13592,
+      "mean_given": 0.730697,
+      "true": 0.804149
+     },
+     {
+      "from": 0.9,
+      "pairs": 15051,
+      "mean_given": 0.960416,
+      "true": 0.953359
+     },
+     {
+      "from": 0.99,
+      "pairs": 14637,
+      "mean_given": 0.996112,
+      "true": 0.990845
+     },
+     {
+      "from": 0.999,
+      "pairs": 82100,
+      "mean_given": 0.999928,
+      "true": 0.999306
+     }
+    ]
+   }
+  },
+  "runs": [
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 0,
+    "sample_records": 2570,
+    "weights": {
+     "prior": -11.111201,
+     "rows": 337524,
+     "share": 0.002321,
+     "rounds": 19
+    },
+    "distance": {
+     "prior": -0.039101,
+     "bits": {
+      "mean": 0.250303,
+      "largest": 2.301437
+     },
+     "m": {
+      "mean": 0.326658,
+      "largest": 2.305674
+     },
+     "u": {
+      "mean": 0.106586,
+      "largest": 0.495147
+     }
+    },
+    "kept": {
+     "pairs_written": 168031,
+     "candidates": 8369577,
+     "decisions": {
+      "0.5": {
+       "pairs": 124597,
+       "precision": 0.972945,
+       "recall": 0.786926,
+       "f1": 0.870104
+      },
+      "0.9": {
+       "pairs": 111265,
+       "precision": 0.993026,
+       "recall": 0.717228,
+       "f1": 0.832889
+      },
+      "0.99": {
+       "pairs": 96194,
+       "precision": 0.998212,
+       "recall": 0.623317,
+       "f1": 0.767427
+      }
+     },
+     "best_f1": {
+      "pairs": 138564,
+      "precision": 0.929816,
+      "recall": 0.836345,
+      "f1": 0.880607,
+      "weight": 8.753002
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 43434,
+       "mean_given": 0.151906,
+       "true": 0.303748
+      },
+      {
+       "from": 0.5,
+       "pairs": 13332,
+       "mean_given": 0.732217,
+       "true": 0.805356
+      },
+      {
+       "from": 0.9,
+       "pairs": 15071,
+       "mean_given": 0.960645,
+       "true": 0.959923
+      },
+      {
+       "from": 0.99,
+       "pairs": 14540,
+       "mean_given": 0.996027,
+       "true": 0.992022
+      },
+      {
+       "from": 0.999,
+       "pairs": 81654,
+       "mean_given": 0.999928,
+       "true": 0.999314
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 166436,
+      "mean": -0.060351,
+      "median_absolute": 0.175088,
+      "p95_absolute": 0.691907,
+      "largest_absolute": 3.271925
+     }
+    },
+    "counts": {
+     "pairs_written": 173467,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125293,
+       "precision": 0.968745,
+       "recall": 0.787907,
+       "f1": 0.869018
+      },
+      "0.9": {
+       "pairs": 111008,
+       "precision": 0.990127,
+       "recall": 0.713483,
+       "f1": 0.829343
+      },
+      "0.99": {
+       "pairs": 95232,
+       "precision": 0.996787,
+       "recall": 0.616203,
+       "f1": 0.761595
+      }
+     },
+     "best_f1": {
+      "pairs": 137953,
+      "precision": 0.923699,
+      "recall": 0.827179,
+      "f1": 0.872779,
+      "weight": 9.181721
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 48174,
+       "mean_given": 0.15917,
+       "true": 0.262278
+      },
+      {
+       "from": 0.5,
+       "pairs": 14285,
+       "mean_given": 0.728214,
+       "true": 0.80259
+      },
+      {
+       "from": 0.9,
+       "pairs": 15776,
+       "mean_given": 0.960902,
+       "true": 0.949924
+      },
+      {
+       "from": 0.99,
+       "pairs": 14953,
+       "mean_given": 0.996235,
+       "true": 0.984418
+      },
+      {
+       "from": 0.999,
+       "pairs": 80279,
+       "mean_given": 0.999929,
+       "true": 0.999091
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 166110,
+      "mean": -0.380688,
+      "median_absolute": 0.791969,
+      "p95_absolute": 4.699516,
+      "largest_absolute": 28.032953
+     }
+    },
+    "both": {
+     "pairs_written": 171265,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 124350,
+       "precision": 0.970929,
+       "recall": 0.783739,
+       "f1": 0.867349
+      },
+      "0.9": {
+       "pairs": 110436,
+       "precision": 0.991525,
+       "recall": 0.710808,
+       "f1": 0.828021
+      },
+      "0.99": {
+       "pairs": 94806,
+       "precision": 0.997036,
+       "recall": 0.613599,
+       "f1": 0.759676
+      }
+     },
+     "best_f1": {
+      "pairs": 135014,
+      "precision": 0.935036,
+      "recall": 0.819494,
+      "f1": 0.873461,
+      "weight": 9.470302
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 46915,
+       "mean_given": 0.157328,
+       "true": 0.274134
+      },
+      {
+       "from": 0.5,
+       "pairs": 13914,
+       "mean_given": 0.7345,
+       "true": 0.80746
+      },
+      {
+       "from": 0.9,
+       "pairs": 15630,
+       "mean_given": 0.960861,
+       "true": 0.958093
+      },
+      {
+       "from": 0.99,
+       "pairs": 14799,
+       "mean_given": 0.996086,
+       "true": 0.985337
+      },
+      {
+       "from": 0.999,
+       "pairs": 80007,
+       "mean_given": 0.999928,
+       "true": 0.9992
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 163912,
+      "mean": -0.437275,
+      "median_absolute": 0.862864,
+      "p95_absolute": 4.776074,
+      "largest_absolute": 27.851582
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 1,
+    "sample_records": 2570,
+    "weights": {
+     "prior": -11.252337,
+     "rows": 346286,
+     "share": 0.002265,
+     "rounds": 18
+    },
+    "distance": {
+     "prior": -0.180237,
+     "bits": {
+      "mean": 0.301957,
+      "largest": 0.972083
+     },
+     "m": {
+      "mean": 0.37961,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.151928,
+      "largest": 0.960059
+     }
+    },
+    "kept": {
+     "pairs_written": 161767,
+     "candidates": 11603336,
+     "decisions": {
+      "0.5": {
+       "pairs": 124037,
+       "precision": 0.974516,
+       "recall": 0.784654,
+       "f1": 0.869339
+      },
+      "0.9": {
+       "pairs": 110580,
+       "precision": 0.993073,
+       "recall": 0.712846,
+       "f1": 0.829944
+      },
+      "0.99": {
+       "pairs": 95444,
+       "precision": 0.998345,
+       "recall": 0.618539,
+       "f1": 0.763834
+      }
+     },
+     "best_f1": {
+      "pairs": 139710,
+      "precision": 0.924572,
+      "recall": 0.838507,
+      "f1": 0.879439,
+      "weight": 8.590398
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 37730,
+       "mean_given": 0.160598,
+       "true": 0.329049
+      },
+      {
+       "from": 0.5,
+       "pairs": 13457,
+       "mean_given": 0.736525,
+       "true": 0.822026
+      },
+      {
+       "from": 0.9,
+       "pairs": 15136,
+       "mean_given": 0.960624,
+       "true": 0.959831
+      },
+      {
+       "from": 0.99,
+       "pairs": 14083,
+       "mean_given": 0.996025,
+       "true": 0.992331
+      },
+      {
+       "from": 0.999,
+       "pairs": 81361,
+       "mean_given": 0.999929,
+       "true": 0.999385
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 160716,
+      "mean": 0.009676,
+      "median_absolute": 0.313743,
+      "p95_absolute": 1.113134,
+      "largest_absolute": 1.912132
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 2,
+    "sample_records": 2570,
+    "weights": {
+     "prior": -11.237758,
+     "rows": 350107,
+     "share": 0.002193,
+     "rounds": 23
+    },
+    "distance": {
+     "prior": -0.165659,
+     "bits": {
+      "mean": 0.294304,
+      "largest": 1.677529
+     },
+     "m": {
+      "mean": 0.440811,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.112868,
+      "largest": 0.503576
+     }
+    },
+    "kept": {
+     "pairs_written": 164644,
+     "candidates": 8367084,
+     "decisions": {
+      "0.5": {
+       "pairs": 124330,
+       "precision": 0.973586,
+       "recall": 0.785758,
+       "f1": 0.869646
+      },
+      "0.9": {
+       "pairs": 110951,
+       "precision": 0.99297,
+       "recall": 0.715164,
+       "f1": 0.831476
+      },
+      "0.99": {
+       "pairs": 95710,
+       "precision": 0.998046,
+       "recall": 0.620078,
+       "f1": 0.764918
+      }
+     },
+     "best_f1": {
+      "pairs": 136936,
+      "precision": 0.934838,
+      "recall": 0.830983,
+      "f1": 0.879857,
+      "weight": 8.993485
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 40314,
+       "mean_given": 0.15778,
+       "true": 0.321055
+      },
+      {
+       "from": 0.5,
+       "pairs": 13379,
+       "mean_given": 0.733643,
+       "true": 0.812841
+      },
+      {
+       "from": 0.9,
+       "pairs": 15241,
+       "mean_given": 0.960398,
+       "true": 0.961092
+      },
+      {
+       "from": 0.99,
+       "pairs": 14392,
+       "mean_given": 0.99607,
+       "true": 0.990481
+      },
+      {
+       "from": 0.999,
+       "pairs": 81318,
+       "mean_given": 0.999927,
+       "true": 0.999385
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 163774,
+      "mean": -0.042455,
+      "median_absolute": 0.207412,
+      "p95_absolute": 0.668357,
+      "largest_absolute": 2.493384
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 0,
+    "sample_records": 7710,
+    "weights": {
+     "prior": -10.904264,
+     "rows": 574128,
+     "share": 0.003314,
+     "rounds": 21
+    },
+    "distance": {
+     "prior": 0.167836,
+     "bits": {
+      "mean": 0.186494,
+      "largest": 0.460649
+     },
+     "m": {
+      "mean": 0.349554,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.087563,
+      "largest": 0.618896
+     }
+    },
+    "kept": {
+     "pairs_written": 173223,
+     "candidates": 9133406,
+     "decisions": {
+      "0.5": {
+       "pairs": 126103,
+       "precision": 0.969493,
+       "recall": 0.793612,
+       "f1": 0.87278
+      },
+      "0.9": {
+       "pairs": 112479,
+       "precision": 0.991332,
+       "recall": 0.723817,
+       "f1": 0.836712
+      },
+      "0.99": {
+       "pairs": 97419,
+       "precision": 0.997947,
+       "recall": 0.631087,
+       "f1": 0.773209
+      }
+     },
+     "best_f1": {
+      "pairs": 140305,
+      "precision": 0.923232,
+      "recall": 0.840857,
+      "f1": 0.880121,
+      "weight": 8.675078
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 47120,
+       "mean_given": 0.153625,
+       "true": 0.276677
+      },
+      {
+       "from": 0.5,
+       "pairs": 13624,
+       "mean_given": 0.729464,
+       "true": 0.789196
+      },
+      {
+       "from": 0.9,
+       "pairs": 15060,
+       "mean_given": 0.96006,
+       "true": 0.948539
+      },
+      {
+       "from": 0.99,
+       "pairs": 14866,
+       "mean_given": 0.996051,
+       "true": 0.990044
+      },
+      {
+       "from": 0.999,
+       "pairs": 82553,
+       "mean_given": 0.99993,
+       "true": 0.99937
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169718,
+      "mean": -0.01768,
+      "median_absolute": 0.202805,
+      "p95_absolute": 0.643567,
+      "largest_absolute": 1.199005
+     }
+    },
+    "counts": {
+     "pairs_written": 172592,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 126484,
+       "precision": 0.96964,
+       "recall": 0.796131,
+       "f1": 0.874361
+      },
+      "0.9": {
+       "pairs": 112756,
+       "precision": 0.990679,
+       "recall": 0.725122,
+       "f1": 0.83735
+      },
+      "0.99": {
+       "pairs": 98016,
+       "precision": 0.99747,
+       "recall": 0.634651,
+       "f1": 0.775733
+      }
+     },
+     "best_f1": {
+      "pairs": 138560,
+      "precision": 0.929359,
+      "recall": 0.83591,
+      "f1": 0.880161,
+      "weight": 9.107786
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 46108,
+       "mean_given": 0.152207,
+       "true": 0.272599
+      },
+      {
+       "from": 0.5,
+       "pairs": 13728,
+       "mean_given": 0.722455,
+       "true": 0.796839
+      },
+      {
+       "from": 0.9,
+       "pairs": 14740,
+       "mean_given": 0.960063,
+       "true": 0.945522
+      },
+      {
+       "from": 0.99,
+       "pairs": 14232,
+       "mean_given": 0.996104,
+       "true": 0.988336
+      },
+      {
+       "from": 0.999,
+       "pairs": 83784,
+       "mean_given": 0.999927,
+       "true": 0.999021
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 168945,
+      "mean": 0.386761,
+      "median_absolute": 0.548175,
+      "p95_absolute": 3.312951,
+      "largest_absolute": 24.410027
+     }
+    },
+    "both": {
+     "pairs_written": 174979,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 127074,
+       "precision": 0.967476,
+       "recall": 0.798059,
+       "f1": 0.874639
+      },
+      "0.9": {
+       "pairs": 113259,
+       "precision": 0.990932,
+       "recall": 0.728543,
+       "f1": 0.839717
+      },
+      "0.99": {
+       "pairs": 98493,
+       "precision": 0.997482,
+       "recall": 0.637747,
+       "f1": 0.778046
+      }
+     },
+     "best_f1": {
+      "pairs": 131365,
+      "precision": 0.956137,
+      "recall": 0.815339,
+      "f1": 0.880143,
+      "weight": 9.993155
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 47905,
+       "mean_given": 0.154492,
+       "true": 0.260954
+      },
+      {
+       "from": 0.5,
+       "pairs": 13815,
+       "mean_given": 0.72578,
+       "true": 0.775172
+      },
+      {
+       "from": 0.9,
+       "pairs": 14766,
+       "mean_given": 0.960779,
+       "true": 0.947244
+      },
+      {
+       "from": 0.99,
+       "pairs": 14219,
+       "mean_given": 0.996127,
+       "true": 0.987833
+      },
+      {
+       "from": 0.999,
+       "pairs": 84274,
+       "mean_given": 0.999929,
+       "true": 0.99911
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 168634,
+      "mean": 0.369566,
+      "median_absolute": 0.594173,
+      "p95_absolute": 3.337511,
+      "largest_absolute": 24.211333
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 1,
+    "sample_records": 7710,
+    "weights": {
+     "prior": -10.952202,
+     "rows": 557282,
+     "share": 0.003324,
+     "rounds": 23
+    },
+    "distance": {
+     "prior": 0.119898,
+     "bits": {
+      "mean": 0.724163,
+      "largest": 12.066665
+     },
+     "m": {
+      "mean": 0.366367,
+      "largest": 4.146047
+     },
+     "u": {
+      "mean": 0.073267,
+      "largest": 0.418784
+     }
+    },
+    "kept": {
+     "pairs_written": 170032,
+     "candidates": 9476345,
+     "decisions": {
+      "0.5": {
+       "pairs": 125498,
+       "precision": 0.971274,
+       "recall": 0.791256,
+       "f1": 0.872072
+      },
+      "0.9": {
+       "pairs": 111797,
+       "precision": 0.992316,
+       "recall": 0.720143,
+       "f1": 0.8346
+      },
+      "0.99": {
+       "pairs": 96891,
+       "precision": 0.997946,
+       "recall": 0.627666,
+       "f1": 0.770635
+      }
+     },
+     "best_f1": {
+      "pairs": 138830,
+      "precision": 0.929713,
+      "recall": 0.837858,
+      "f1": 0.881399,
+      "weight": 8.703685
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 44534,
+       "mean_given": 0.152486,
+       "true": 0.286074
+      },
+      {
+       "from": 0.5,
+       "pairs": 13701,
+       "mean_given": 0.728209,
+       "true": 0.799577
+      },
+      {
+       "from": 0.9,
+       "pairs": 14906,
+       "mean_given": 0.96048,
+       "true": 0.955723
+      },
+      {
+       "from": 0.99,
+       "pairs": 14613,
+       "mean_given": 0.996055,
+       "true": 0.989872
+      },
+      {
+       "from": 0.999,
+       "pairs": 82278,
+       "mean_given": 0.99993,
+       "true": 0.99938
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 168753,
+      "mean": -0.033894,
+      "median_absolute": 0.182753,
+      "p95_absolute": 0.705005,
+      "largest_absolute": 12.46211
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 2,
+    "sample_records": 7710,
+    "weights": {
+     "prior": -10.992943,
+     "rows": 561667,
+     "share": 0.003271,
+     "rounds": 21
+    },
+    "distance": {
+     "prior": 0.079157,
+     "bits": {
+      "mean": 0.241703,
+      "largest": 0.95772
+     },
+     "m": {
+      "mean": 0.362854,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.063535,
+      "largest": 0.2742
+     }
+    },
+    "kept": {
+     "pairs_written": 170996,
+     "candidates": 9083438,
+     "decisions": {
+      "0.5": {
+       "pairs": 125561,
+       "precision": 0.971384,
+       "recall": 0.791743,
+       "f1": 0.872412
+      },
+      "0.9": {
+       "pairs": 112135,
+       "precision": 0.991796,
+       "recall": 0.721941,
+       "f1": 0.835622
+      },
+      "0.99": {
+       "pairs": 96886,
+       "precision": 0.997905,
+       "recall": 0.627608,
+       "f1": 0.770579
+      }
+     },
+     "best_f1": {
+      "pairs": 139636,
+      "precision": 0.925857,
+      "recall": 0.839228,
+      "f1": 0.880416,
+      "weight": 8.725578
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45435,
+       "mean_given": 0.154547,
+       "true": 0.283262
+      },
+      {
+       "from": 0.5,
+       "pairs": 13426,
+       "mean_given": 0.729855,
+       "true": 0.800909
+      },
+      {
+       "from": 0.9,
+       "pairs": 15249,
+       "mean_given": 0.960016,
+       "true": 0.952981
+      },
+      {
+       "from": 0.99,
+       "pairs": 14788,
+       "mean_given": 0.996066,
+       "true": 0.990127
+      },
+      {
+       "from": 0.999,
+       "pairs": 82098,
+       "mean_given": 0.999929,
+       "true": 0.999306
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169070,
+      "mean": -0.039231,
+      "median_absolute": 0.202061,
+      "p95_absolute": 0.561987,
+      "largest_absolute": 1.84487
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 0,
+    "sample_records": 12850,
+    "weights": {
+     "prior": -11.001586,
+     "rows": 650883,
+     "share": 0.004402,
+     "rounds": 22
+    },
+    "distance": {
+     "prior": 0.070514,
+     "bits": {
+      "mean": 0.15426,
+      "largest": 1.039315
+     },
+     "m": {
+      "mean": 0.305924,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.053906,
+      "largest": 0.262817
+     }
+    },
+    "kept": {
+     "pairs_written": 170624,
+     "candidates": 9049839,
+     "decisions": {
+      "0.5": {
+       "pairs": 125371,
+       "precision": 0.971628,
+       "recall": 0.790743,
+       "f1": 0.871903
+      },
+      "0.9": {
+       "pairs": 111930,
+       "precision": 0.99179,
+       "recall": 0.720617,
+       "f1": 0.834732
+      },
+      "0.99": {
+       "pairs": 96840,
+       "precision": 0.997904,
+       "recall": 0.627309,
+       "f1": 0.770354
+      }
+     },
+     "best_f1": {
+      "pairs": 140469,
+      "precision": 0.922858,
+      "recall": 0.8415,
+      "f1": 0.880303,
+      "weight": 8.619282
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45253,
+       "mean_given": 0.154226,
+       "true": 0.2846
+      },
+      {
+       "from": 0.5,
+       "pairs": 13441,
+       "mean_given": 0.731479,
+       "true": 0.803735
+      },
+      {
+       "from": 0.9,
+       "pairs": 15090,
+       "mean_given": 0.960273,
+       "true": 0.952551
+      },
+      {
+       "from": 0.99,
+       "pairs": 14699,
+       "mean_given": 0.996074,
+       "true": 0.990067
+      },
+      {
+       "from": 0.999,
+       "pairs": 82141,
+       "mean_given": 0.999929,
+       "true": 0.999306
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169830,
+      "mean": -0.03236,
+      "median_absolute": 0.123203,
+      "p95_absolute": 0.351115,
+      "largest_absolute": 1.691565
+     }
+    },
+    "counts": {
+     "pairs_written": 171751,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125851,
+       "precision": 0.97157,
+       "recall": 0.793723,
+       "f1": 0.873687
+      },
+      "0.9": {
+       "pairs": 112200,
+       "precision": 0.992094,
+       "recall": 0.722577,
+       "f1": 0.836154
+      },
+      "0.99": {
+       "pairs": 97661,
+       "precision": 0.997809,
+       "recall": 0.632567,
+       "f1": 0.774277
+      }
+     },
+     "best_f1": {
+      "pairs": 139137,
+      "precision": 0.928021,
+      "recall": 0.838182,
+      "f1": 0.880817,
+      "weight": 8.957339
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45900,
+       "mean_given": 0.154152,
+       "true": 0.279085
+      },
+      {
+       "from": 0.5,
+       "pairs": 13651,
+       "mean_given": 0.733148,
+       "true": 0.802872
+      },
+      {
+       "from": 0.9,
+       "pairs": 14539,
+       "mean_given": 0.960753,
+       "true": 0.953711
+      },
+      {
+       "from": 0.99,
+       "pairs": 14550,
+       "mean_given": 0.996063,
+       "true": 0.989485
+      },
+      {
+       "from": 0.999,
+       "pairs": 83111,
+       "mean_given": 0.999929,
+       "true": 0.999266
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169688,
+      "mean": 0.267913,
+      "median_absolute": 0.321126,
+      "p95_absolute": 2.232673,
+      "largest_absolute": 24.522465
+     }
+    },
+    "both": {
+     "pairs_written": 171714,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125935,
+       "precision": 0.971001,
+       "recall": 0.793788,
+       "f1": 0.873497
+      },
+      "0.9": {
+       "pairs": 112431,
+       "precision": 0.991791,
+       "recall": 0.723843,
+       "f1": 0.836893
+      },
+      "0.99": {
+       "pairs": 97725,
+       "precision": 0.9978,
+       "recall": 0.632976,
+       "f1": 0.77458
+      }
+     },
+     "best_f1": {
+      "pairs": 139717,
+      "precision": 0.924891,
+      "recall": 0.838838,
+      "f1": 0.879765,
+      "weight": 8.828031
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45779,
+       "mean_given": 0.154734,
+       "true": 0.27648
+      },
+      {
+       "from": 0.5,
+       "pairs": 13504,
+       "mean_given": 0.731405,
+       "true": 0.797912
+      },
+      {
+       "from": 0.9,
+       "pairs": 14706,
+       "mean_given": 0.960274,
+       "true": 0.951856
+      },
+      {
+       "from": 0.99,
+       "pairs": 14665,
+       "mean_given": 0.996068,
+       "true": 0.989499
+      },
+      {
+       "from": 0.999,
+       "pairs": 83060,
+       "mean_given": 0.999931,
+       "true": 0.999266
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169300,
+      "mean": 0.235256,
+      "median_absolute": 0.351082,
+      "p95_absolute": 2.241601,
+      "largest_absolute": 24.77656
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 1,
+    "sample_records": 12850,
+    "weights": {
+     "prior": -10.966822,
+     "rows": 646306,
+     "share": 0.004471,
+     "rounds": 21
+    },
+    "distance": {
+     "prior": 0.105278,
+     "bits": {
+      "mean": 0.1144,
+      "largest": 0.280645
+     },
+     "m": {
+      "mean": 0.242578,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.06158,
+      "largest": 0.424399
+     }
+    },
+    "kept": {
+     "pairs_written": 170714,
+     "candidates": 9083438,
+     "decisions": {
+      "0.5": {
+       "pairs": 125447,
+       "precision": 0.97159,
+       "recall": 0.791191,
+       "f1": 0.87216
+      },
+      "0.9": {
+       "pairs": 111865,
+       "precision": 0.99073,
+       "recall": 0.719429,
+       "f1": 0.83356
+      },
+      "0.99": {
+       "pairs": 96882,
+       "precision": 0.997967,
+       "recall": 0.627621,
+       "f1": 0.770607
+      }
+     },
+     "best_f1": {
+      "pairs": 139074,
+      "precision": 0.92788,
+      "recall": 0.837676,
+      "f1": 0.880474,
+      "weight": 8.76867
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45267,
+       "mean_given": 0.154078,
+       "true": 0.282899
+      },
+      {
+       "from": 0.5,
+       "pairs": 13582,
+       "mean_given": 0.726847,
+       "true": 0.813945
+      },
+      {
+       "from": 0.9,
+       "pairs": 14983,
+       "mean_given": 0.960009,
+       "true": 0.943936
+      },
+      {
+       "from": 0.99,
+       "pairs": 14721,
+       "mean_given": 0.996111,
+       "true": 0.99049
+      },
+      {
+       "from": 0.999,
+       "pairs": 82161,
+       "mean_given": 0.999929,
+       "true": 0.999306
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170020,
+      "mean": -0.029628,
+      "median_absolute": 0.119377,
+      "p95_absolute": 0.363935,
+      "largest_absolute": 0.872753
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 2,
+    "sample_records": 12850,
+    "weights": {
+     "prior": -10.977189,
+     "rows": 646303,
+     "share": 0.004287,
+     "rounds": 20
+    },
+    "distance": {
+     "prior": 0.094911,
+     "bits": {
+      "mean": 0.187886,
+      "largest": 1.327448
+     },
+     "m": {
+      "mean": 0.218659,
+      "largest": 1.452494
+     },
+     "u": {
+      "mean": 0.159879,
+      "largest": 1.422249
+     }
+    },
+    "kept": {
+     "pairs_written": 170953,
+     "candidates": 9083438,
+     "decisions": {
+      "0.5": {
+       "pairs": 125293,
+       "precision": 0.971842,
+       "recall": 0.790425,
+       "f1": 0.871796
+      },
+      "0.9": {
+       "pairs": 111917,
+       "precision": 0.991914,
+       "recall": 0.720623,
+       "f1": 0.83478
+      },
+      "0.99": {
+       "pairs": 97075,
+       "precision": 0.997878,
+       "recall": 0.628815,
+       "f1": 0.77148
+      }
+     },
+     "best_f1": {
+      "pairs": 138151,
+      "precision": 0.931662,
+      "recall": 0.835508,
+      "f1": 0.880969,
+      "weight": 8.86014
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45660,
+       "mean_given": 0.155087,
+       "true": 0.285107
+      },
+      {
+       "from": 0.5,
+       "pairs": 13376,
+       "mean_given": 0.734487,
+       "true": 0.803903
+      },
+      {
+       "from": 0.9,
+       "pairs": 14842,
+       "mean_given": 0.960902,
+       "true": 0.952904
+      },
+      {
+       "from": 0.99,
+       "pairs": 14450,
+       "mean_given": 0.996067,
+       "true": 0.989689
+      },
+      {
+       "from": 0.999,
+       "pairs": 82625,
+       "mean_given": 0.999928,
+       "true": 0.99931
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169735,
+      "mean": -0.001143,
+      "median_absolute": 0.12791,
+      "p95_absolute": 0.461727,
+      "largest_absolute": 1.670146
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 0,
+    "sample_records": 20560,
+    "weights": {
+     "prior": -11.04607,
+     "rows": 681163,
+     "share": 0.005779,
+     "rounds": 25
+    },
+    "distance": {
+     "prior": 0.02603,
+     "bits": {
+      "mean": 0.166953,
+      "largest": 0.479409
+     },
+     "m": {
+      "mean": 0.187317,
+      "largest": 1.452494
+     },
+     "u": {
+      "mean": 0.088551,
+      "largest": 0.631182
+     }
+    },
+    "kept": {
+     "pairs_written": 172011,
+     "candidates": 9049839,
+     "decisions": {
+      "0.5": {
+       "pairs": 125788,
+       "precision": 0.970252,
+       "recall": 0.792249,
+       "f1": 0.872262
+      },
+      "0.9": {
+       "pairs": 112057,
+       "precision": 0.992165,
+       "recall": 0.721707,
+       "f1": 0.835596
+      },
+      "0.99": {
+       "pairs": 96961,
+       "precision": 0.997979,
+       "recall": 0.62814,
+       "f1": 0.771002
+      }
+     },
+     "best_f1": {
+      "pairs": 138675,
+      "precision": 0.930954,
+      "recall": 0.83804,
+      "f1": 0.882057,
+      "weight": 8.943331
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 46223,
+       "mean_given": 0.152107,
+       "true": 0.28382
+      },
+      {
+       "from": 0.5,
+       "pairs": 13731,
+       "mean_given": 0.728431,
+       "true": 0.791421
+      },
+      {
+       "from": 0.9,
+       "pairs": 15096,
+       "mean_given": 0.960179,
+       "true": 0.954822
+      },
+      {
+       "from": 0.99,
+       "pairs": 14856,
+       "mean_given": 0.996098,
+       "true": 0.99024
+      },
+      {
+       "from": 0.999,
+       "pairs": 82105,
+       "mean_given": 0.999929,
+       "true": 0.999379
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170209,
+      "mean": -0.011487,
+      "median_absolute": 0.076593,
+      "p95_absolute": 0.419996,
+      "largest_absolute": 1.188128
+     }
+    },
+    "counts": {
+     "pairs_written": 171050,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125484,
+       "precision": 0.971773,
+       "recall": 0.791574,
+       "f1": 0.872466
+      },
+      "0.9": {
+       "pairs": 111925,
+       "precision": 0.992182,
+       "recall": 0.72087,
+       "f1": 0.835041
+      },
+      "0.99": {
+       "pairs": 97048,
+       "precision": 0.997939,
+       "recall": 0.628679,
+       "f1": 0.771396
+      }
+     },
+     "best_f1": {
+      "pairs": 138723,
+      "precision": 0.929464,
+      "recall": 0.836988,
+      "f1": 0.880805,
+      "weight": 8.945196
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45566,
+       "mean_given": 0.152798,
+       "true": 0.285432
+      },
+      {
+       "from": 0.5,
+       "pairs": 13559,
+       "mean_given": 0.731551,
+       "true": 0.803304
+      },
+      {
+       "from": 0.9,
+       "pairs": 14877,
+       "mean_given": 0.960418,
+       "true": 0.954628
+      },
+      {
+       "from": 0.99,
+       "pairs": 14649,
+       "mean_given": 0.996072,
+       "true": 0.990511
+      },
+      {
+       "from": 0.999,
+       "pairs": 82399,
+       "mean_given": 0.999928,
+       "true": 0.99926
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170238,
+      "mean": 0.081292,
+      "median_absolute": 0.150571,
+      "p95_absolute": 0.979805,
+      "largest_absolute": 20.256502
+     }
+    },
+    "both": {
+     "pairs_written": 172606,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125848,
+       "precision": 0.97106,
+       "recall": 0.793288,
+       "f1": 0.873218
+      },
+      "0.9": {
+       "pairs": 112222,
+       "precision": 0.991989,
+       "recall": 0.722642,
+       "f1": 0.83616
+      },
+      "0.99": {
+       "pairs": 97218,
+       "precision": 0.997943,
+       "recall": 0.629783,
+       "f1": 0.772227
+      }
+     },
+     "best_f1": {
+      "pairs": 137840,
+      "precision": 0.933597,
+      "recall": 0.835359,
+      "f1": 0.88175,
+      "weight": 9.045366
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 46758,
+       "mean_given": 0.152164,
+       "true": 0.279375
+      },
+      {
+       "from": 0.5,
+       "pairs": 13626,
+       "mean_given": 0.729564,
+       "true": 0.798694
+      },
+      {
+       "from": 0.9,
+       "pairs": 15004,
+       "mean_given": 0.960161,
+       "true": 0.953412
+      },
+      {
+       "from": 0.99,
+       "pairs": 14864,
+       "mean_given": 0.99609,
+       "true": 0.989976
+      },
+      {
+       "from": 0.999,
+       "pairs": 82354,
+       "mean_given": 0.99993,
+       "true": 0.999381
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170064,
+      "mean": 0.069522,
+      "median_absolute": 0.230425,
+      "p95_absolute": 1.01575,
+      "largest_absolute": 20.237823
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 1,
+    "sample_records": 20560,
+    "weights": {
+     "prior": -11.015555,
+     "rows": 682049,
+     "share": 0.005877,
+     "rounds": 23
+    },
+    "distance": {
+     "prior": 0.056545,
+     "bits": {
+      "mean": 0.158948,
+      "largest": 0.765232
+     },
+     "m": {
+      "mean": 0.333609,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.067539,
+      "largest": 0.460416
+     }
+    },
+    "kept": {
+     "pairs_written": 170695,
+     "candidates": 9049839,
+     "decisions": {
+      "0.5": {
+       "pairs": 125393,
+       "precision": 0.972112,
+       "recall": 0.791276,
+       "f1": 0.872421
+      },
+      "0.9": {
+       "pairs": 111784,
+       "precision": 0.992056,
+       "recall": 0.71987,
+       "f1": 0.834325
+      },
+      "0.99": {
+       "pairs": 96787,
+       "precision": 0.997903,
+       "recall": 0.626965,
+       "f1": 0.770094
+      }
+     },
+     "best_f1": {
+      "pairs": 139915,
+      "precision": 0.924947,
+      "recall": 0.840078,
+      "f1": 0.880472,
+      "weight": 8.713521
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 45302,
+       "mean_given": 0.153129,
+       "true": 0.282305
+      },
+      {
+       "from": 0.5,
+       "pairs": 13609,
+       "mean_given": 0.730122,
+       "true": 0.808289
+      },
+      {
+       "from": 0.9,
+       "pairs": 14997,
+       "mean_given": 0.96041,
+       "true": 0.954324
+      },
+      {
+       "from": 0.99,
+       "pairs": 14753,
+       "mean_given": 0.996115,
+       "true": 0.990104
+      },
+      {
+       "from": 0.999,
+       "pairs": 82034,
+       "mean_given": 0.999929,
+       "true": 0.999305
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169964,
+      "mean": -0.035023,
+      "median_absolute": 0.079884,
+      "p95_absolute": 0.386756,
+      "largest_absolute": 1.22828
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 2,
+    "sample_records": 20560,
+    "weights": {
+     "prior": -11.139256,
+     "rows": 697681,
+     "share": 0.005263,
+     "rounds": 24
+    },
+    "distance": {
+     "prior": -0.067156,
+     "bits": {
+      "mean": 0.120675,
+      "largest": 1.244334
+     },
+     "m": {
+      "mean": 0.262083,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.026721,
+      "largest": 0.136485
+     }
+    },
+    "kept": {
+     "pairs_written": 169211,
+     "candidates": 9049839,
+     "decisions": {
+      "0.5": {
+       "pairs": 124977,
+       "precision": 0.972563,
+       "recall": 0.789017,
+       "f1": 0.871228
+      },
+      "0.9": {
+       "pairs": 111435,
+       "precision": 0.992211,
+       "recall": 0.717735,
+       "f1": 0.832943
+      },
+      "0.99": {
+       "pairs": 96354,
+       "precision": 0.998049,
+       "recall": 0.624252,
+       "f1": 0.768087
+      }
+     },
+     "best_f1": {
+      "pairs": 138340,
+      "precision": 0.9307,
+      "recall": 0.835787,
+      "f1": 0.880694,
+      "weight": 8.913391
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 44234,
+       "mean_given": 0.150075,
+       "true": 0.293552
+      },
+      {
+       "from": 0.5,
+       "pairs": 13542,
+       "mean_given": 0.728794,
+       "true": 0.810885
+      },
+      {
+       "from": 0.9,
+       "pairs": 15081,
+       "mean_given": 0.960144,
+       "true": 0.95491
+      },
+      {
+       "from": 0.99,
+       "pairs": 14685,
+       "mean_given": 0.99606,
+       "true": 0.991079
+      },
+      {
+       "from": 0.999,
+       "pairs": 81669,
+       "mean_given": 0.999928,
+       "true": 0.999302
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 168953,
+      "mean": -0.01363,
+      "median_absolute": 0.060621,
+      "p95_absolute": 0.238443,
+      "largest_absolute": 1.421967
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 0,
+    "sample_records": 2544,
+    "weights": {
+     "prior": -7.780375,
+     "rows": 317928,
+     "share": 0.02687,
+     "rounds": 17
+    },
+    "distance": {
+     "prior": 3.291725,
+     "bits": {
+      "mean": 1.30603,
+      "largest": 6.108582
+     },
+     "m": {
+      "mean": 0.304195,
+      "largest": 1.88494
+     },
+     "u": {
+      "mean": 0.806522,
+      "largest": 3.328394
+     }
+    },
+    "kept": {
+     "pairs_written": 364594,
+     "candidates": 14553400,
+     "decisions": {
+      "0.5": {
+       "pairs": 149716,
+       "precision": 0.880741,
+       "recall": 0.855962,
+       "f1": 0.868175
+      },
+      "0.9": {
+       "pairs": 125562,
+       "precision": 0.971886,
+       "recall": 0.792158,
+       "f1": 0.872867
+      },
+      "0.99": {
+       "pairs": 110355,
+       "precision": 0.993856,
+       "recall": 0.711957,
+       "f1": 0.829614
+      }
+     },
+     "best_f1": {
+      "pairs": 138379,
+      "precision": 0.929715,
+      "recall": 0.835138,
+      "f1": 0.879892,
+      "weight": 8.863595
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 214878,
+       "mean_given": 0.153443,
+       "true": 0.052002
+      },
+      {
+       "from": 0.5,
+       "pairs": 24154,
+       "mean_given": 0.696146,
+       "true": 0.406931
+      },
+      {
+       "from": 0.9,
+       "pairs": 15207,
+       "mean_given": 0.958986,
+       "true": 0.812455
+      },
+      {
+       "from": 0.99,
+       "pairs": 14748,
+       "mean_given": 0.996075,
+       "true": 0.966097
+      },
+      {
+       "from": 0.999,
+       "pairs": 95607,
+       "mean_given": 0.999932,
+       "true": 0.998138
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170877,
+      "mean": -0.246392,
+      "median_absolute": 0.256328,
+      "p95_absolute": 1.629915,
+      "largest_absolute": 7.122819
+     }
+    },
+    "counts": {
+     "pairs_written": 171164,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 122615,
+       "precision": 0.965893,
+       "recall": 0.768796,
+       "f1": 0.856147
+      },
+      "0.9": {
+       "pairs": 106146,
+       "precision": 0.987404,
+       "recall": 0.680357,
+       "f1": 0.805616
+      },
+      "0.99": {
+       "pairs": 88462,
+       "precision": 0.997129,
+       "recall": 0.572593,
+       "f1": 0.727453
+      }
+     },
+     "best_f1": {
+      "pairs": 130615,
+      "precision": 0.937733,
+      "recall": 0.79508,
+      "f1": 0.860534,
+      "weight": 9.665875
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 48549,
+       "mean_given": 0.169423,
+       "true": 0.267297
+      },
+      {
+       "from": 0.5,
+       "pairs": 16469,
+       "mean_given": 0.724117,
+       "true": 0.827251
+      },
+      {
+       "from": 0.9,
+       "pairs": 17684,
+       "mean_given": 0.960667,
+       "true": 0.938758
+      },
+      {
+       "from": 0.99,
+       "pairs": 15070,
+       "mean_given": 0.996339,
+       "true": 0.986729
+      },
+      {
+       "from": 0.999,
+       "pairs": 73392,
+       "mean_given": 0.999914,
+       "true": 0.999264
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 157406,
+      "mean": -1.936026,
+      "median_absolute": 1.785632,
+      "p95_absolute": 8.464639,
+      "largest_absolute": 28.826659
+     }
+    },
+    "both": {
+     "pairs_written": 387540,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 148158,
+       "precision": 0.844133,
+       "recall": 0.811847,
+       "f1": 0.827675
+      },
+      "0.9": {
+       "pairs": 116201,
+       "precision": 0.969665,
+       "recall": 0.731425,
+       "f1": 0.833862
+      },
+      "0.99": {
+       "pairs": 94161,
+       "precision": 0.991143,
+       "recall": 0.605823,
+       "f1": 0.751997
+      }
+     },
+     "best_f1": {
+      "pairs": 126556,
+      "precision": 0.938012,
+      "recall": 0.7706,
+      "f1": 0.846105,
+      "weight": 9.55978
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 239382,
+       "mean_given": 0.151115,
+       "true": 0.060602
+      },
+      {
+       "from": 0.5,
+       "pairs": 31957,
+       "mean_given": 0.699626,
+       "true": 0.387677
+      },
+      {
+       "from": 0.9,
+       "pairs": 22040,
+       "mean_given": 0.958917,
+       "true": 0.877904
+      },
+      {
+       "from": 0.99,
+       "pairs": 16521,
+       "mean_given": 0.996162,
+       "true": 0.959748
+      },
+      {
+       "from": 0.999,
+       "pairs": 77640,
+       "mean_given": 0.999896,
+       "true": 0.997823
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169639,
+      "mean": -4.524605,
+      "median_absolute": 3.909921,
+      "p95_absolute": 12.327256,
+      "largest_absolute": 36.331209
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 1,
+    "sample_records": 2640,
+    "weights": {
+     "prior": -7.77614,
+     "rows": 349150,
+     "share": 0.0242,
+     "rounds": 18
+    },
+    "distance": {
+     "prior": 3.29596,
+     "bits": {
+      "mean": 1.049074,
+      "largest": 4.402048
+     },
+     "m": {
+      "mean": 0.326908,
+      "largest": 1.452494
+     },
+     "u": {
+      "mean": 0.742959,
+      "largest": 3.24957
+     }
+    },
+    "kept": {
+     "pairs_written": 353778,
+     "candidates": 54077274,
+     "decisions": {
+      "0.5": {
+       "pairs": 148529,
+       "precision": 0.886271,
+       "recall": 0.854508,
+       "f1": 0.8701
+      },
+      "0.9": {
+       "pairs": 125525,
+       "precision": 0.97179,
+       "recall": 0.791847,
+       "f1": 0.872639
+      },
+      "0.99": {
+       "pairs": 110281,
+       "precision": 0.99329,
+       "recall": 0.711074,
+       "f1": 0.828817
+      }
+     },
+     "best_f1": {
+      "pairs": 138731,
+      "precision": 0.928675,
+      "recall": 0.836326,
+      "f1": 0.880084,
+      "weight": 8.739377
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 205249,
+       "mean_given": 0.152484,
+       "true": 0.055581
+      },
+      {
+       "from": 0.5,
+       "pairs": 23004,
+       "mean_given": 0.696013,
+       "true": 0.419623
+      },
+      {
+       "from": 0.9,
+       "pairs": 15244,
+       "mean_given": 0.958719,
+       "true": 0.816256
+      },
+      {
+       "from": 0.99,
+       "pairs": 14939,
+       "mean_given": 0.996085,
+       "true": 0.962648
+      },
+      {
+       "from": 0.999,
+       "pairs": 95342,
+       "mean_given": 0.999933,
+       "true": 0.998091
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.301632,
+      "median_absolute": 0.314809,
+      "p95_absolute": 1.227306,
+      "largest_absolute": 4.812679
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 2,
+    "sample_records": 2492,
+    "weights": {
+     "prior": -7.773314,
+     "rows": 346547,
+     "share": 0.022587,
+     "rounds": 16
+    },
+    "distance": {
+     "prior": 3.298786,
+     "bits": {
+      "mean": 1.414401,
+      "largest": 11.796175
+     },
+     "m": {
+      "mean": 0.413515,
+      "largest": 3.643868
+     },
+     "u": {
+      "mean": 0.725043,
+      "largest": 3.138227
+     }
+    },
+    "kept": {
+     "pairs_written": 355674,
+     "candidates": 14117625,
+     "decisions": {
+      "0.5": {
+       "pairs": 149807,
+       "precision": 0.879405,
+       "recall": 0.855183,
+       "f1": 0.867125
+      },
+      "0.9": {
+       "pairs": 125191,
+       "precision": 0.972043,
+       "recall": 0.789945,
+       "f1": 0.871584
+      },
+      "0.99": {
+       "pairs": 110171,
+       "precision": 0.993537,
+       "recall": 0.710542,
+       "f1": 0.828541
+      }
+     },
+     "best_f1": {
+      "pairs": 138685,
+      "precision": 0.928067,
+      "recall": 0.835501,
+      "f1": 0.879355,
+      "weight": 8.822613
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 205867,
+       "mean_given": 0.152739,
+       "true": 0.054754
+      },
+      {
+       "from": 0.5,
+       "pairs": 24616,
+       "mean_given": 0.696166,
+       "true": 0.408271
+      },
+      {
+       "from": 0.9,
+       "pairs": 15020,
+       "mean_given": 0.959664,
+       "true": 0.814381
+      },
+      {
+       "from": 0.99,
+       "pairs": 14779,
+       "mean_given": 0.996119,
+       "true": 0.964003
+      },
+      {
+       "from": 0.999,
+       "pairs": 95392,
+       "mean_given": 0.999932,
+       "true": 0.998113
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170877,
+      "mean": -0.312561,
+      "median_absolute": 0.367358,
+      "p95_absolute": 1.344675,
+      "largest_absolute": 12.453376
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 0,
+    "sample_records": 7668,
+    "weights": {
+     "prior": -9.068898,
+     "rows": 571013,
+     "share": 0.011657,
+     "rounds": 13
+    },
+    "distance": {
+     "prior": 2.003202,
+     "bits": {
+      "mean": 0.400402,
+      "largest": 1.690095
+     },
+     "m": {
+      "mean": 0.26823,
+      "largest": 1.489061
+     },
+     "u": {
+      "mean": 0.301524,
+      "largest": 1.622416
+     }
+    },
+    "kept": {
+     "pairs_written": 264082,
+     "candidates": 13993368,
+     "decisions": {
+      "0.5": {
+       "pairs": 137445,
+       "precision": 0.931609,
+       "recall": 0.831191,
+       "f1": 0.87854
+      },
+      "0.9": {
+       "pairs": 120781,
+       "precision": 0.980701,
+       "recall": 0.768906,
+       "f1": 0.861984
+      },
+      "0.99": {
+       "pairs": 105472,
+       "precision": 0.995468,
+       "recall": 0.681558,
+       "f1": 0.809134
+      }
+     },
+     "best_f1": {
+      "pairs": 139644,
+      "precision": 0.925432,
+      "recall": 0.83889,
+      "f1": 0.880038,
+      "weight": 8.804833
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 126637,
+       "mean_given": 0.139451,
+       "true": 0.10061
+      },
+      {
+       "from": 0.5,
+       "pairs": 16664,
+       "mean_given": 0.707477,
+       "true": 0.575792
+      },
+      {
+       "from": 0.9,
+       "pairs": 15309,
+       "mean_given": 0.95942,
+       "true": 0.87896
+      },
+      {
+       "from": 0.99,
+       "pairs": 14745,
+       "mean_given": 0.996103,
+       "true": 0.976874
+      },
+      {
+       "from": 0.999,
+       "pairs": 90727,
+       "mean_given": 0.99993,
+       "true": 0.99849
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.039547,
+      "median_absolute": 0.174949,
+      "p95_absolute": 0.793615,
+      "largest_absolute": 2.601219
+     }
+    },
+    "counts": {
+     "pairs_written": 174181,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 124769,
+       "precision": 0.95979,
+       "recall": 0.777358,
+       "f1": 0.858995
+      },
+      "0.9": {
+       "pairs": 107892,
+       "precision": 0.989443,
+       "recall": 0.692976,
+       "f1": 0.815089
+      },
+      "0.99": {
+       "pairs": 91167,
+       "precision": 0.997708,
+       "recall": 0.590445,
+       "f1": 0.741857
+      }
+     },
+     "best_f1": {
+      "pairs": 132174,
+      "precision": 0.934745,
+      "recall": 0.802006,
+      "f1": 0.863303,
+      "weight": 9.785802
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 49412,
+       "mean_given": 0.15919,
+       "true": 0.263883
+      },
+      {
+       "from": 0.5,
+       "pairs": 16877,
+       "mean_given": 0.717232,
+       "true": 0.77022
+      },
+      {
+       "from": 0.9,
+       "pairs": 16725,
+       "mean_given": 0.960278,
+       "true": 0.944395
+      },
+      {
+       "from": 0.99,
+       "pairs": 14682,
+       "mean_given": 0.996135,
+       "true": 0.990192
+      },
+      {
+       "from": 0.999,
+       "pairs": 76485,
+       "mean_given": 0.999916,
+       "true": 0.99915
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 163358,
+      "mean": -1.29687,
+      "median_absolute": 1.580134,
+      "p95_absolute": 6.29208,
+      "largest_absolute": 27.119336
+     }
+    },
+    "both": {
+     "pairs_written": 275619,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 137568,
+       "precision": 0.909528,
+       "recall": 0.812217,
+       "f1": 0.858123
+      },
+      "0.9": {
+       "pairs": 116620,
+       "precision": 0.978117,
+       "recall": 0.740461,
+       "f1": 0.842857
+      },
+      "0.99": {
+       "pairs": 98057,
+       "precision": 0.995411,
+       "recall": 0.633606,
+       "f1": 0.77433
+      }
+     },
+     "best_f1": {
+      "pairs": 133572,
+      "precision": 0.92711,
+      "recall": 0.803869,
+      "f1": 0.861102,
+      "weight": 9.525276
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 138051,
+       "mean_given": 0.145742,
+       "true": 0.098275
+      },
+      {
+       "from": 0.5,
+       "pairs": 20948,
+       "mean_given": 0.715803,
+       "true": 0.527688
+      },
+      {
+       "from": 0.9,
+       "pairs": 18563,
+       "mean_given": 0.960125,
+       "true": 0.886764
+      },
+      {
+       "from": 0.99,
+       "pairs": 15196,
+       "mean_given": 0.99605,
+       "true": 0.976244
+      },
+      {
+       "from": 0.999,
+       "pairs": 82861,
+       "mean_given": 0.999919,
+       "true": 0.998926
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169932,
+      "mean": -1.990709,
+      "median_absolute": 1.826046,
+      "p95_absolute": 7.321715,
+      "largest_absolute": 30.13107
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 1,
+    "sample_records": 7781,
+    "weights": {
+     "prior": -9.134989,
+     "rows": 558415,
+     "share": 0.011742,
+     "rounds": 13
+    },
+    "distance": {
+     "prior": 1.937111,
+     "bits": {
+      "mean": 0.449544,
+      "largest": 2.147782
+     },
+     "m": {
+      "mean": 0.289677,
+      "largest": 2.213706
+     },
+     "u": {
+      "mean": 0.391578,
+      "largest": 1.682483
+     }
+    },
+    "kept": {
+     "pairs_written": 240224,
+     "candidates": 14161305,
+     "decisions": {
+      "0.5": {
+       "pairs": 136635,
+       "precision": 0.935214,
+       "recall": 0.82949,
+       "f1": 0.879185
+      },
+      "0.9": {
+       "pairs": 119972,
+       "precision": 0.981746,
+       "recall": 0.76457,
+       "f1": 0.859654
+      },
+      "0.99": {
+       "pairs": 105124,
+       "precision": 0.995329,
+       "recall": 0.679215,
+       "f1": 0.807434
+      }
+     },
+     "best_f1": {
+      "pairs": 138207,
+      "precision": 0.931125,
+      "recall": 0.835365,
+      "f1": 0.88065,
+      "weight": 8.93526
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 103589,
+       "mean_given": 0.155452,
+       "true": 0.119308
+      },
+      {
+       "from": 0.5,
+       "pairs": 16663,
+       "mean_given": 0.707767,
+       "true": 0.600192
+      },
+      {
+       "from": 0.9,
+       "pairs": 14848,
+       "mean_given": 0.960219,
+       "true": 0.885574
+      },
+      {
+       "from": 0.99,
+       "pairs": 14875,
+       "mean_given": 0.996147,
+       "true": 0.975261
+      },
+      {
+       "from": 0.999,
+       "pairs": 90249,
+       "mean_given": 0.99993,
+       "true": 0.998637
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.091339,
+      "median_absolute": 0.173249,
+      "p95_absolute": 0.854639,
+      "largest_absolute": 2.98802
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 2,
+    "sample_records": 7616,
+    "weights": {
+     "prior": -9.096684,
+     "rows": 572579,
+     "share": 0.010992,
+     "rounds": 12
+    },
+    "distance": {
+     "prior": 1.975416,
+     "bits": {
+      "mean": 0.478695,
+      "largest": 1.738511
+     },
+     "m": {
+      "mean": 0.348262,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.361844,
+      "largest": 1.631124
+     }
+    },
+    "kept": {
+     "pairs_written": 239730,
+     "candidates": 14161305,
+     "decisions": {
+      "0.5": {
+       "pairs": 135771,
+       "precision": 0.938875,
+       "recall": 0.827472,
+       "f1": 0.87966
+      },
+      "0.9": {
+       "pairs": 119518,
+       "precision": 0.982371,
+       "recall": 0.762162,
+       "f1": 0.858368
+      },
+      "0.99": {
+       "pairs": 104727,
+       "precision": 0.995531,
+       "recall": 0.676787,
+       "f1": 0.805783
+      }
+     },
+     "best_f1": {
+      "pairs": 138681,
+      "precision": 0.929536,
+      "recall": 0.8368,
+      "f1": 0.880734,
+      "weight": 8.756092
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 103959,
+       "mean_given": 0.15169,
+       "true": 0.119085
+      },
+      {
+       "from": 0.5,
+       "pairs": 16253,
+       "mean_given": 0.711068,
+       "true": 0.619024
+      },
+      {
+       "from": 0.9,
+       "pairs": 14791,
+       "mean_given": 0.959912,
+       "true": 0.889189
+      },
+      {
+       "from": 0.99,
+       "pairs": 14871,
+       "mean_given": 0.996151,
+       "true": 0.975254
+      },
+      {
+       "from": 0.999,
+       "pairs": 89856,
+       "mean_given": 0.999931,
+       "true": 0.998887
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.180313,
+      "median_absolute": 0.224416,
+      "p95_absolute": 1.169333,
+      "largest_absolute": 3.585306
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 0,
+    "sample_records": 12740,
+    "weights": {
+     "prior": -9.953067,
+     "rows": 653768,
+     "share": 0.008759,
+     "rounds": 23
+    },
+    "distance": {
+     "prior": 1.119033,
+     "bits": {
+      "mean": 0.232377,
+      "largest": 1.163119
+     },
+     "m": {
+      "mean": 0.197084,
+      "largest": 1.36516
+     },
+     "u": {
+      "mean": 0.201567,
+      "largest": 1.281948
+     }
+    },
+    "kept": {
+     "pairs_written": 202526,
+     "candidates": 12164997,
+     "decisions": {
+      "0.5": {
+       "pairs": 130705,
+       "precision": 0.953498,
+       "recall": 0.809004,
+       "f1": 0.875328
+      },
+      "0.9": {
+       "pairs": 116211,
+       "precision": 0.986895,
+       "recall": 0.744486,
+       "f1": 0.84872
+      },
+      "0.99": {
+       "pairs": 101423,
+       "precision": 0.997436,
+       "recall": 0.656689,
+       "f1": 0.791966
+      }
+     },
+     "best_f1": {
+      "pairs": 138448,
+      "precision": 0.929865,
+      "recall": 0.83569,
+      "f1": 0.880266,
+      "weight": 8.804346
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 71821,
+       "mean_given": 0.147788,
+       "true": 0.185197
+      },
+      {
+       "from": 0.5,
+       "pairs": 14494,
+       "mean_given": 0.724202,
+       "true": 0.685732
+      },
+      {
+       "from": 0.9,
+       "pairs": 14788,
+       "mean_given": 0.960575,
+       "true": 0.914593
+      },
+      {
+       "from": 0.99,
+       "pairs": 15091,
+       "mean_given": 0.996135,
+       "true": 0.988271
+      },
+      {
+       "from": 0.999,
+       "pairs": 86332,
+       "mean_given": 0.999932,
+       "true": 0.999039
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170877,
+      "mean": -0.050415,
+      "median_absolute": 0.177934,
+      "p95_absolute": 0.479814,
+      "largest_absolute": 1.918905
+     }
+    },
+    "counts": {
+     "pairs_written": 170539,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 124358,
+       "precision": 0.966757,
+       "recall": 0.780422,
+       "f1": 0.863653
+      },
+      "0.9": {
+       "pairs": 109220,
+       "precision": 0.98991,
+       "recall": 0.701837,
+       "f1": 0.821347
+      },
+      "0.99": {
+       "pairs": 92864,
+       "precision": 0.997577,
+       "recall": 0.601357,
+       "f1": 0.750375
+      }
+     },
+     "best_f1": {
+      "pairs": 130206,
+      "precision": 0.950333,
+      "recall": 0.803239,
+      "f1": 0.870617,
+      "weight": 9.922857
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 46181,
+       "mean_given": 0.157695,
+       "true": 0.286979
+      },
+      {
+       "from": 0.5,
+       "pairs": 15138,
+       "mean_given": 0.728116,
+       "true": 0.799709
+      },
+      {
+       "from": 0.9,
+       "pairs": 16356,
+       "mean_given": 0.960143,
+       "true": 0.946381
+      },
+      {
+       "from": 0.99,
+       "pairs": 14856,
+       "mean_given": 0.996128,
+       "true": 0.989365
+      },
+      {
+       "from": 0.999,
+       "pairs": 78008,
+       "mean_given": 0.999921,
+       "true": 0.999141
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 162784,
+      "mean": -0.969011,
+      "median_absolute": 1.143139,
+      "p95_absolute": 4.730664,
+      "largest_absolute": 25.261772
+     }
+    },
+    "both": {
+     "pairs_written": 208966,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 129428,
+       "precision": 0.951062,
+       "recall": 0.799052,
+       "f1": 0.868455
+      },
+      "0.9": {
+       "pairs": 113613,
+       "precision": 0.985345,
+       "recall": 0.726699,
+       "f1": 0.836485
+      },
+      "0.99": {
+       "pairs": 96697,
+       "precision": 0.996029,
+       "recall": 0.625206,
+       "f1": 0.768209
+      }
+     },
+     "best_f1": {
+      "pairs": 129832,
+      "precision": 0.950035,
+      "recall": 0.800682,
+      "f1": 0.868988,
+      "weight": 9.837707
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 79538,
+       "mean_given": 0.145349,
+       "true": 0.172961
+      },
+      {
+       "from": 0.5,
+       "pairs": 15815,
+       "mean_given": 0.725318,
+       "true": 0.704774
+      },
+      {
+       "from": 0.9,
+       "pairs": 16916,
+       "mean_given": 0.960099,
+       "true": 0.924273
+      },
+      {
+       "from": 0.99,
+       "pairs": 14851,
+       "mean_given": 0.996003,
+       "true": 0.981685
+      },
+      {
+       "from": 0.999,
+       "pairs": 81846,
+       "mean_given": 0.99992,
+       "true": 0.998632
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170028,
+      "mean": -1.293884,
+      "median_absolute": 1.250482,
+      "p95_absolute": 5.334107,
+      "largest_absolute": 27.123822
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 1,
+    "sample_records": 12881,
+    "weights": {
+     "prior": -9.938803,
+     "rows": 647394,
+     "share": 0.009285,
+     "rounds": 21
+    },
+    "distance": {
+     "prior": 1.133297,
+     "bits": {
+      "mean": 0.296244,
+      "largest": 0.951015
+     },
+     "m": {
+      "mean": 0.165456,
+      "largest": 1.16969
+     },
+     "u": {
+      "mean": 0.162657,
+      "largest": 0.919959
+     }
+    },
+    "kept": {
+     "pairs_written": 206852,
+     "candidates": 13211086,
+     "decisions": {
+      "0.5": {
+       "pairs": 131015,
+       "precision": 0.953967,
+       "recall": 0.811321,
+       "f1": 0.876881
+      },
+      "0.9": {
+       "pairs": 116376,
+       "precision": 0.986071,
+       "recall": 0.74492,
+       "f1": 0.848698
+      },
+      "0.99": {
+       "pairs": 101647,
+       "precision": 0.997344,
+       "recall": 0.658079,
+       "f1": 0.792946
+      }
+     },
+     "best_f1": {
+      "pairs": 137017,
+      "precision": 0.936548,
+      "recall": 0.832996,
+      "f1": 0.881742,
+      "weight": 9.055195
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 75837,
+       "mean_given": 0.148295,
+       "true": 0.175851
+      },
+      {
+       "from": 0.5,
+       "pairs": 14639,
+       "mean_given": 0.719143,
+       "true": 0.69875
+      },
+      {
+       "from": 0.9,
+       "pairs": 14729,
+       "mean_given": 0.96,
+       "true": 0.908276
+      },
+      {
+       "from": 0.99,
+       "pairs": 14992,
+       "mean_given": 0.996168,
+       "true": 0.986926
+      },
+      {
+       "from": 0.999,
+       "pairs": 86655,
+       "mean_given": 0.99993,
+       "true": 0.999146
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.049743,
+      "median_absolute": 0.087867,
+      "p95_absolute": 0.631549,
+      "largest_absolute": 2.237908
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 2,
+    "sample_records": 12646,
+    "weights": {
+     "prior": -9.933514,
+     "rows": 643908,
+     "share": 0.00874,
+     "rounds": 20
+    },
+    "distance": {
+     "prior": 1.138586,
+     "bits": {
+      "mean": 0.293337,
+      "largest": 1.003428
+     },
+     "m": {
+      "mean": 0.324393,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.209695,
+      "largest": 1.06039
+     }
+    },
+    "kept": {
+     "pairs_written": 194320,
+     "candidates": 10675010,
+     "decisions": {
+      "0.5": {
+       "pairs": 130296,
+       "precision": 0.955471,
+       "recall": 0.80814,
+       "f1": 0.875651
+      },
+      "0.9": {
+       "pairs": 115835,
+       "precision": 0.987146,
+       "recall": 0.742265,
+       "f1": 0.847368
+      },
+      "0.99": {
+       "pairs": 101186,
+       "precision": 0.997569,
+       "recall": 0.655242,
+       "f1": 0.790954
+      }
+     },
+     "best_f1": {
+      "pairs": 138210,
+      "precision": 0.931076,
+      "recall": 0.835339,
+      "f1": 0.880613,
+      "weight": 8.747758
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 64024,
+       "mean_given": 0.158228,
+       "true": 0.202424
+      },
+      {
+       "from": 0.5,
+       "pairs": 14461,
+       "mean_given": 0.722042,
+       "true": 0.70175
+      },
+      {
+       "from": 0.9,
+       "pairs": 14649,
+       "mean_given": 0.960182,
+       "true": 0.915148
+      },
+      {
+       "from": 0.99,
+       "pairs": 15096,
+       "mean_given": 0.996145,
+       "true": 0.98907
+      },
+      {
+       "from": 0.999,
+       "pairs": 86090,
+       "mean_given": 0.999931,
+       "true": 0.999059
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170878,
+      "mean": -0.130637,
+      "median_absolute": 0.197776,
+      "p95_absolute": 0.799394,
+      "largest_absolute": 2.335406
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 0,
+    "sample_records": 20351,
+    "weights": {
+     "prior": -10.820307,
+     "rows": 708220,
+     "share": 0.006489,
+     "rounds": 23
+    },
+    "distance": {
+     "prior": 0.251793,
+     "bits": {
+      "mean": 0.190981,
+      "largest": 0.959821
+     },
+     "m": {
+      "mean": 0.241706,
+      "largest": 1.99868
+     },
+     "u": {
+      "mean": 0.094911,
+      "largest": 0.563113
+     }
+    },
+    "kept": {
+     "pairs_written": 173822,
+     "candidates": 9476018,
+     "decisions": {
+      "0.5": {
+       "pairs": 126129,
+       "precision": 0.970665,
+       "recall": 0.794735,
+       "f1": 0.873934
+      },
+      "0.9": {
+       "pairs": 112455,
+       "precision": 0.991348,
+       "recall": 0.723674,
+       "f1": 0.836622
+      },
+      "0.99": {
+       "pairs": 97702,
+       "precision": 0.99781,
+       "recall": 0.632833,
+       "f1": 0.774476
+      }
+     },
+     "best_f1": {
+      "pairs": 139787,
+      "precision": 0.925859,
+      "recall": 0.840136,
+      "f1": 0.880917,
+      "weight": 8.718606
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 47693,
+       "mean_given": 0.15528,
+       "true": 0.271423
+      },
+      {
+       "from": 0.5,
+       "pairs": 13674,
+       "mean_given": 0.732283,
+       "true": 0.80057
+      },
+      {
+       "from": 0.9,
+       "pairs": 14753,
+       "mean_given": 0.960749,
+       "true": 0.948553
+      },
+      {
+       "from": 0.99,
+       "pairs": 14694,
+       "mean_given": 0.996076,
+       "true": 0.989179
+      },
+      {
+       "from": 0.999,
+       "pairs": 83008,
+       "mean_given": 0.999928,
+       "true": 0.999337
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170689,
+      "mean": -0.045884,
+      "median_absolute": 0.071244,
+      "p95_absolute": 0.441746,
+      "largest_absolute": 1.382125
+     }
+    },
+    "counts": {
+     "pairs_written": 168537,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 124997,
+       "precision": 0.970407,
+       "recall": 0.787394,
+       "f1": 0.869373
+      },
+      "0.9": {
+       "pairs": 110748,
+       "precision": 0.990808,
+       "recall": 0.712301,
+       "f1": 0.828783
+      },
+      "0.99": {
+       "pairs": 95293,
+       "precision": 0.998111,
+       "recall": 0.617416,
+       "f1": 0.762909
+      }
+     },
+     "best_f1": {
+      "pairs": 140457,
+      "precision": 0.918594,
+      "recall": 0.83754,
+      "f1": 0.876196,
+      "weight": 8.666122
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 43540,
+       "mean_given": 0.156267,
+       "true": 0.29752
+      },
+      {
+       "from": 0.5,
+       "pairs": 14249,
+       "mean_given": 0.727379,
+       "true": 0.811846
+      },
+      {
+       "from": 0.9,
+       "pairs": 15455,
+       "mean_given": 0.959552,
+       "true": 0.945778
+      },
+      {
+       "from": 0.99,
+       "pairs": 14807,
+       "mean_given": 0.996076,
+       "true": 0.992098
+      },
+      {
+       "from": 0.999,
+       "pairs": 80486,
+       "mean_given": 0.999925,
+       "true": 0.999217
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 165383,
+      "mean": -0.4034,
+      "median_absolute": 0.45253,
+      "p95_absolute": 2.639492,
+      "largest_absolute": 25.009181
+     }
+    },
+    "both": {
+     "pairs_written": 174563,
+     "candidates": 59115682,
+     "decisions": {
+      "0.5": {
+       "pairs": 125749,
+       "precision": 0.968859,
+       "recall": 0.790867,
+       "f1": 0.870861
+      },
+      "0.9": {
+       "pairs": 111406,
+       "precision": 0.990476,
+       "recall": 0.716293,
+       "f1": 0.831362
+      },
+      "0.99": {
+       "pairs": 95973,
+       "precision": 0.997801,
+       "recall": 0.621629,
+       "f1": 0.766026
+      }
+     },
+     "best_f1": {
+      "pairs": 139746,
+      "precision": 0.920363,
+      "recall": 0.834904,
+      "f1": 0.875553,
+      "weight": 8.616063
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 48814,
+       "mean_given": 0.15179,
+       "true": 0.266297
+      },
+      {
+       "from": 0.5,
+       "pairs": 14343,
+       "mean_given": 0.727586,
+       "true": 0.800948
+      },
+      {
+       "from": 0.9,
+       "pairs": 15433,
+       "mean_given": 0.959754,
+       "true": 0.944923
+      },
+      {
+       "from": 0.99,
+       "pairs": 14716,
+       "mean_given": 0.996088,
+       "true": 0.989807
+      },
+      {
+       "from": 0.999,
+       "pairs": 81257,
+       "mean_given": 0.999924,
+       "true": 0.999249
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 169601,
+      "mean": -0.490806,
+      "median_absolute": 0.514035,
+      "p95_absolute": 2.652111,
+      "largest_absolute": 25.711527
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 1,
+    "sample_records": 20524,
+    "weights": {
+     "prior": -10.752598,
+     "rows": 698495,
+     "share": 0.00696,
+     "rounds": 22
+    },
+    "distance": {
+     "prior": 0.319502,
+     "bits": {
+      "mean": 0.189004,
+      "largest": 1.517282
+     },
+     "m": {
+      "mean": 0.257902,
+      "largest": 1.471636
+     },
+     "u": {
+      "mean": 0.098738,
+      "largest": 0.916377
+     }
+    },
+    "kept": {
+     "pairs_written": 174835,
+     "candidates": 9532317,
+     "decisions": {
+      "0.5": {
+       "pairs": 126240,
+       "precision": 0.969526,
+       "recall": 0.794502,
+       "f1": 0.873331
+      },
+      "0.9": {
+       "pairs": 112761,
+       "precision": 0.990954,
+       "recall": 0.725355,
+       "f1": 0.837604
+      },
+      "0.99": {
+       "pairs": 98042,
+       "precision": 0.997664,
+       "recall": 0.634943,
+       "f1": 0.77601
+      }
+     },
+     "best_f1": {
+      "pairs": 136998,
+      "precision": 0.936269,
+      "recall": 0.832632,
+      "f1": 0.881415,
+      "weight": 9.003237
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 48595,
+       "mean_given": 0.156964,
+       "true": 0.26797
+      },
+      {
+       "from": 0.5,
+       "pairs": 13479,
+       "mean_given": 0.733622,
+       "true": 0.790266
+      },
+      {
+       "from": 0.9,
+       "pairs": 14719,
+       "mean_given": 0.960858,
+       "true": 0.94626
+      },
+      {
+       "from": 0.99,
+       "pairs": 14849,
+       "mean_given": 0.996091,
+       "true": 0.989023
+      },
+      {
+       "from": 0.999,
+       "pairs": 83193,
+       "mean_given": 0.99993,
+       "true": 0.999207
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170352,
+      "mean": -0.038778,
+      "median_absolute": 0.076638,
+      "p95_absolute": 0.429475,
+      "largest_absolute": 1.757569
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 2,
+    "sample_records": 20436,
+    "weights": {
+     "prior": -10.770512,
+     "rows": 710449,
+     "share": 0.00686,
+     "rounds": 24
+    },
+    "distance": {
+     "prior": 0.301588,
+     "bits": {
+      "mean": 0.191868,
+      "largest": 0.575567
+     },
+     "m": {
+      "mean": 0.247452,
+      "largest": 3.586376
+     },
+     "u": {
+      "mean": 0.115234,
+      "largest": 0.623765
+     }
+    },
+    "kept": {
+     "pairs_written": 177063,
+     "candidates": 9544515,
+     "decisions": {
+      "0.5": {
+       "pairs": 126866,
+       "precision": 0.967872,
+       "recall": 0.797079,
+       "f1": 0.874212
+      },
+      "0.9": {
+       "pairs": 113190,
+       "precision": 0.990494,
+       "recall": 0.727777,
+       "f1": 0.839051
+      },
+      "0.99": {
+       "pairs": 98305,
+       "precision": 0.997752,
+       "recall": 0.636702,
+       "f1": 0.777349
+      }
+     },
+     "best_f1": {
+      "pairs": 137117,
+      "precision": 0.935238,
+      "recall": 0.832438,
+      "f1": 0.880848,
+      "weight": 9.062406
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 50197,
+       "mean_given": 0.154064,
+       "true": 0.257804
+      },
+      {
+       "from": 0.5,
+       "pairs": 13676,
+       "mean_given": 0.730874,
+       "true": 0.780638
+      },
+      {
+       "from": 0.9,
+       "pairs": 14885,
+       "mean_given": 0.96021,
+       "true": 0.94256
+      },
+      {
+       "from": 0.99,
+       "pairs": 14880,
+       "mean_given": 0.996062,
+       "true": 0.98918
+      },
+      {
+       "from": 0.999,
+       "pairs": 83425,
+       "mean_given": 0.999929,
+       "true": 0.999281
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 170771,
+      "mean": 0.001851,
+      "median_absolute": 0.096685,
+      "p95_absolute": 0.531789,
+      "largest_absolute": 1.49043
+     }
+    }
+   }
+  ]
+ },
+ {
+  "dataset": "febrl3",
+  "half": "validation",
+  "records": 2623,
+  "true_pairs": 3381,
+  "min_probability": 0.05,
+  "threads": 4,
+  "indicative_seconds": {
+   "fit": 0.663532,
+   "report": 0.146021
+  },
+  "all": {
+   "weights": {
+    "prior": -10.015339,
+    "rows": 568082,
+    "share": 0.003898,
+    "rounds": 5,
+    "fields": {
+     "address_1": {
+      "m": [
+       0.509202,
+       0.277966,
+       0.087684,
+       0.125149
+      ],
+      "u": [
+       0.000837,
+       0.000396,
+       0.000324,
+       0.998443
+      ],
+      "bits": [
+       9.249346,
+       9.453414,
+       8.080955,
+       -2.996038
+      ]
+     },
+     "address_2": {
+      "m": [
+       0.472388,
+       0.179372,
+       0.200871,
+       0.14737
+      ],
+      "u": [
+       0.000817,
+       0.00028,
+       0.000471,
+       0.998432
+      ],
+      "bits": [
+       9.174999,
+       9.32538,
+       8.73651,
+       -2.760225
+      ]
+     },
+     "date_of_birth": {
+      "m": [
+       0.915451,
+       0.0001,
+       0.017472,
+       0.067077
+      ],
+      "u": [
+       0.000915,
+       1e-06,
+       0.013948,
+       0.985136
+      ],
+      "bits": [
+       9.966631,
+       0.324972,
+       0.324972,
+       -3.876435
+      ]
+     },
+     "given_name": {
+      "m": [
+       0.557574,
+       0.016911,
+       0.141088,
+       0.284426
+      ],
+      "u": [
+       0.00373,
+       5.4e-05,
+       0.001717,
+       0.994498
+      ],
+      "bits": [
+       7.223701,
+       8.291189,
+       6.360233,
+       -1.805913
+      ]
+     },
+     "postcode": {
+      "m": [
+       0.778442,
+       0.0001,
+       0.078538,
+       0.143021
+      ],
+      "u": [
+       0.001649,
+       0.0,
+       0.01182,
+       0.98653
+      ],
+      "bits": [
+       8.88242,
+       2.732095,
+       2.732095,
+       -2.78614
+      ]
+     },
+     "soc_sec_id": {
+      "m": [
+       0.88037,
+       0.0001,
+       0.076311,
+       0.043319
+      ],
+      "u": [
+       0.000813,
+       0.0,
+       0.000305,
+       0.998881
+      ],
+      "bits": [
+       10.079754,
+       7.964579,
+       7.964579,
+       -4.527232
+      ]
+     },
+     "state": {
+      "m": [
+       0.934836,
+       0.0001,
+       0.0001,
+       0.065164
+      ],
+      "u": [
+       0.211336,
+       1e-06,
+       1e-06,
+       0.788663
+      ],
+      "bits": [
+       2.145173,
+       -3.597256,
+       -3.597256,
+       -3.597256
+      ]
+     },
+     "street_number": {
+      "m": [
+       0.789247,
+       0.0001,
+       0.0001,
+       0.210753
+      ],
+      "u": [
+       0.013558,
+       1e-06,
+       6.7e-05,
+       0.986374
+      ],
+      "bits": [
+       5.863286,
+       -2.226582,
+       -2.226582,
+       -2.226582
+      ]
+     },
+     "suburb": {
+      "m": [
+       0.660968,
+       0.107295,
+       0.121755,
+       0.109982
+      ],
+      "u": [
+       0.001551,
+       0.000268,
+       0.000427,
+       0.997754
+      ],
+      "bits": [
+       8.735652,
+       8.646014,
+       8.154177,
+       -3.181411
+      ]
+     },
+     "surname": {
+      "m": [
+       0.575023,
+       0.022741,
+       0.165234,
+       0.237002
+      ],
+      "u": [
+       0.003203,
+       7.5e-05,
+       0.001089,
+       0.995632
+      ],
+      "bits": [
+       7.487842,
+       8.248769,
+       7.244732,
+       -2.070716
+      ]
+     }
+    }
+   },
+   "measured": {
+    "pairs_written": 3376,
+    "candidates": 155172,
+    "decisions": {
+     "0.5": {
+      "pairs": 3373,
+      "precision": 1.0,
+      "recall": 0.997634,
+      "f1": 0.998816
+     },
+     "0.9": {
+      "pairs": 3372,
+      "precision": 1.0,
+      "recall": 0.997338,
+      "f1": 0.998667
+     },
+     "0.99": {
+      "pairs": 3365,
+      "precision": 1.0,
+      "recall": 0.995268,
+      "f1": 0.997628
+     }
+    },
+    "best_f1": {
+     "pairs": 3376,
+     "precision": 1.0,
+     "recall": 0.998521,
+     "f1": 0.99926,
+     "weight": 9.056163
+    },
+    "probabilities": [
+     {
+      "from": 0.05,
+      "pairs": 3,
+      "mean_given": 0.362926,
+      "true": 1.0
+     },
+     {
+      "from": 0.5,
+      "pairs": 1,
+      "mean_given": 0.826175,
+      "true": 1.0
+     },
+     {
+      "from": 0.9,
+      "pairs": 7,
+      "mean_given": 0.962834,
+      "true": 1.0
+     },
+     {
+      "from": 0.99,
+      "pairs": 13,
+      "mean_given": 0.996818,
+      "true": 1.0
+     },
+     {
+      "from": 0.999,
+      "pairs": 3352,
+      "mean_given": 0.999998,
+      "true": 1.0
+     }
+    ]
+   }
+  },
+  "runs": [
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 0,
+    "sample_records": 262,
+    "weights": {
+     "prior": -10.153172,
+     "rows": 16092,
+     "share": 0.003729,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": -0.137833,
+     "bits": {
+      "mean": 2.484978,
+      "largest": 13.126107
+     },
+     "m": {
+      "mean": 1.04999,
+      "largest": 9.347937
+     },
+     "u": {
+      "mean": 0.954509,
+      "largest": 4.919124
+     }
+    },
+    "kept": {
+     "pairs_written": 3364,
+     "candidates": 143416,
+     "decisions": {
+      "0.5": {
+       "pairs": 3353,
+       "precision": 1.0,
+       "recall": 0.991718,
+       "f1": 0.995842
+      },
+      "0.9": {
+       "pairs": 3342,
+       "precision": 1.0,
+       "recall": 0.988465,
+       "f1": 0.994199
+      },
+      "0.99": {
+       "pairs": 3322,
+       "precision": 1.0,
+       "recall": 0.98255,
+       "f1": 0.991198
+      }
+     },
+     "best_f1": {
+      "pairs": 3364,
+      "precision": 1.0,
+      "recall": 0.994972,
+      "f1": 0.99748,
+      "weight": 6.114541
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 11,
+       "mean_given": 0.23963,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 11,
+       "mean_given": 0.779163,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 20,
+       "mean_given": 0.960652,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 50,
+       "mean_given": 0.996362,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3272,
+       "mean_given": 0.999994,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3364,
+      "mean": -5.005282,
+      "median_absolute": 2.208241,
+      "p95_absolute": 16.571278,
+      "largest_absolute": 36.357197
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3370,
+       "precision": 1.0,
+       "recall": 0.996747,
+       "f1": 0.998371
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 6.454474
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.148052,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 3,
+       "mean_given": 0.671692,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.948885,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 17,
+       "mean_given": 0.995983,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3349,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -2.176895,
+      "median_absolute": 3.37093,
+      "p95_absolute": 10.225995,
+      "largest_absolute": 26.082101
+     }
+    },
+    "both": {
+     "pairs_written": 3359,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3348,
+       "precision": 1.0,
+       "recall": 0.99024,
+       "f1": 0.995096
+      },
+      "0.9": {
+       "pairs": 3332,
+       "precision": 1.0,
+       "recall": 0.985507,
+       "f1": 0.992701
+      },
+      "0.99": {
+       "pairs": 3298,
+       "precision": 1.0,
+       "recall": 0.975451,
+       "f1": 0.987573
+      }
+     },
+     "best_f1": {
+      "pairs": 3359,
+      "precision": 1.0,
+      "recall": 0.993493,
+      "f1": 0.996736,
+      "weight": 6.081836
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 11,
+       "mean_given": 0.211011,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 16,
+       "mean_given": 0.817899,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 34,
+       "mean_given": 0.97536,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 41,
+       "mean_given": 0.997019,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3257,
+       "mean_given": 0.999993,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3359,
+      "mean": -7.366113,
+      "median_absolute": 6.638562,
+      "p95_absolute": 21.237424,
+      "largest_absolute": 40.256823
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 1,
+    "sample_records": 262,
+    "weights": {
+     "prior": -10.059969,
+     "rows": 14852,
+     "share": 0.004309,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": -0.04463,
+     "bits": {
+      "mean": 1.854204,
+      "largest": 13.590351
+     },
+     "m": {
+      "mean": 0.855165,
+      "largest": 9.389673
+     },
+     "u": {
+      "mean": 0.938251,
+      "largest": 4.896244
+     }
+    },
+    "kept": {
+     "pairs_written": 3368,
+     "candidates": 154428,
+     "decisions": {
+      "0.5": {
+       "pairs": 3363,
+       "precision": 1.0,
+       "recall": 0.994676,
+       "f1": 0.997331
+      },
+      "0.9": {
+       "pairs": 3353,
+       "precision": 1.0,
+       "recall": 0.991718,
+       "f1": 0.995842
+      },
+      "0.99": {
+       "pairs": 3342,
+       "precision": 1.0,
+       "recall": 0.988465,
+       "f1": 0.994199
+      }
+     },
+     "best_f1": {
+      "pairs": 3368,
+      "precision": 1.0,
+      "recall": 0.996155,
+      "f1": 0.998074,
+      "weight": 7.04829
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 5,
+       "mean_given": 0.260599,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 10,
+       "mean_given": 0.68303,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 11,
+       "mean_given": 0.961215,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 27,
+       "mean_given": 0.997568,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3315,
+       "mean_given": 0.999996,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3368,
+      "mean": -1.607212,
+      "median_absolute": 0.737276,
+      "p95_absolute": 11.936203,
+      "largest_absolute": 26.773441
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.1,
+    "seed": 2,
+    "sample_records": 262,
+    "weights": {
+     "prior": -10.053298,
+     "rows": 16252,
+     "share": 0.003956,
+     "rounds": 12
+    },
+    "distance": {
+     "prior": -0.037959,
+     "bits": {
+      "mean": 1.317468,
+      "largest": 10.943837
+     },
+     "m": {
+      "mean": 0.634668,
+      "largest": 8.758864
+     },
+     "u": {
+      "mean": 0.90007,
+      "largest": 4.907299
+     }
+    },
+    "kept": {
+     "pairs_written": 3368,
+     "candidates": 250953,
+     "decisions": {
+      "0.5": {
+       "pairs": 3359,
+       "precision": 1.0,
+       "recall": 0.993493,
+       "f1": 0.996736
+      },
+      "0.9": {
+       "pairs": 3347,
+       "precision": 1.0,
+       "recall": 0.989944,
+       "f1": 0.994946
+      },
+      "0.99": {
+       "pairs": 3332,
+       "precision": 1.0,
+       "recall": 0.985507,
+       "f1": 0.992701
+      }
+     },
+     "best_f1": {
+      "pairs": 3368,
+      "precision": 1.0,
+      "recall": 0.996155,
+      "f1": 0.998074,
+      "weight": 5.827099
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 9,
+       "mean_given": 0.193953,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 12,
+       "mean_given": 0.780012,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 15,
+       "mean_given": 0.961134,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 13,
+       "mean_given": 0.99657,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3319,
+       "mean_given": 0.999995,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3368,
+      "mean": -1.99355,
+      "median_absolute": 1.087118,
+      "p95_absolute": 11.19196,
+      "largest_absolute": 21.978988
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 0,
+    "sample_records": 787,
+    "weights": {
+     "prior": -10.063663,
+     "rows": 150636,
+     "share": 0.003834,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": -0.048324,
+     "bits": {
+      "mean": 0.165912,
+      "largest": 0.538913
+     },
+     "m": {
+      "mean": 0.145048,
+      "largest": 0.664196
+     },
+     "u": {
+      "mean": 0.376393,
+      "largest": 1.753276
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 155172,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3371,
+       "precision": 1.0,
+       "recall": 0.997042,
+       "f1": 0.998519
+      },
+      "0.99": {
+       "pairs": 3364,
+       "precision": 1.0,
+       "recall": 0.994972,
+       "f1": 0.99748
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.399331
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.356444,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.86915,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.968496,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.997001,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3352,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.064298,
+      "median_absolute": 0.257951,
+      "p95_absolute": 0.744198,
+      "largest_absolute": 1.49767
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 6.267892
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.28529,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.610529,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.971078,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.996438,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3353,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.03278,
+      "median_absolute": 1.948409,
+      "p95_absolute": 6.171132,
+      "largest_absolute": 13.057618
+     }
+    },
+    "both": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3364,
+       "precision": 1.0,
+       "recall": 0.994972,
+       "f1": 0.99748
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 6.603503
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.262508,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.714417,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 8,
+       "mean_given": 0.970174,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.9964,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3352,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.058653,
+      "median_absolute": 1.948168,
+      "p95_absolute": 6.10646,
+      "largest_absolute": 13.110385
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 1,
+    "sample_records": 787,
+    "weights": {
+     "prior": -10.18751,
+     "rows": 150858,
+     "share": 0.003513,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": -0.172171,
+     "bits": {
+      "mean": 0.259269,
+      "largest": 2.028156
+     },
+     "m": {
+      "mean": 0.194556,
+      "largest": 2.056647
+     },
+     "u": {
+      "mean": 0.361287,
+      "largest": 1.702267
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 155172,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.372866
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.314287,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.825373,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.941147,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 16,
+       "mean_given": 0.997116,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3350,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.084004,
+      "median_absolute": 0.384224,
+      "p95_absolute": 1.167479,
+      "largest_absolute": 2.710279
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.3,
+    "seed": 2,
+    "sample_records": 787,
+    "weights": {
+     "prior": -9.953145,
+     "rows": 154614,
+     "share": 0.004032,
+     "rounds": 6
+    },
+    "distance": {
+     "prior": 0.062194,
+     "bits": {
+      "mean": 0.205307,
+      "largest": 0.943777
+     },
+     "m": {
+      "mean": 0.139966,
+      "largest": 0.690613
+     },
+     "u": {
+      "mean": 0.369163,
+      "largest": 1.698383
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 416064,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.936248
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.380741,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.862051,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.970291,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 9,
+       "mean_given": 0.996617,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.037419,
+      "median_absolute": 0.316013,
+      "p95_absolute": 0.836474,
+      "largest_absolute": 1.692424
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 0,
+    "sample_records": 1312,
+    "weights": {
+     "prior": -9.966031,
+     "rows": 210580,
+     "share": 0.004079,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.049308,
+     "bits": {
+      "mean": 0.162285,
+      "largest": 0.664894
+     },
+     "m": {
+      "mean": 0.130424,
+      "largest": 0.664854
+     },
+     "u": {
+      "mean": 0.080913,
+      "largest": 0.392735
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 253903,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 9.15084
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.377143,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.832543,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.958124,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 13,
+       "mean_given": 0.99707,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3352,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.151034,
+      "median_absolute": 0.263274,
+      "p95_absolute": 0.820648,
+      "largest_absolute": 1.393641
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3367,
+       "precision": 1.0,
+       "recall": 0.995859,
+       "f1": 0.997925
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 7.808401
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.36786,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.597721,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 5,
+       "mean_given": 0.957471,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 10,
+       "mean_given": 0.996453,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3357,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.753139,
+      "median_absolute": 1.924221,
+      "p95_absolute": 5.884171,
+      "largest_absolute": 12.373725
+     }
+    },
+    "both": {
+     "pairs_written": 3377,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3371,
+       "precision": 1.0,
+       "recall": 0.997042,
+       "f1": 0.998519
+      },
+      "0.99": {
+       "pairs": 3367,
+       "precision": 1.0,
+       "recall": 0.995859,
+       "f1": 0.997925
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 7.843196
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 4,
+       "mean_given": 0.290645,
+       "true": 0.75
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.76774,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.967154,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 9,
+       "mean_given": 0.995717,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3358,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.592393,
+      "median_absolute": 1.894425,
+      "p95_absolute": 5.724762,
+      "largest_absolute": 12.757323
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 1,
+    "sample_records": 1312,
+    "weights": {
+     "prior": -10.027964,
+     "rows": 206175,
+     "share": 0.003992,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": -0.012625,
+     "bits": {
+      "mean": 0.213699,
+      "largest": 1.074451
+     },
+     "m": {
+      "mean": 0.165184,
+      "largest": 1.07446
+     },
+     "u": {
+      "mean": 0.102041,
+      "largest": 0.496343
+     }
+    },
+    "kept": {
+     "pairs_written": 3377,
+     "candidates": 416064,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 9.187574
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.261576,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.751692,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.961785,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 9,
+       "mean_given": 0.997757,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3357,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.011635,
+      "median_absolute": 0.272799,
+      "p95_absolute": 1.007181,
+      "largest_absolute": 2.870019
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.5,
+    "seed": 2,
+    "sample_records": 1312,
+    "weights": {
+     "prior": -9.909374,
+     "rows": 214679,
+     "share": 0.004161,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.105965,
+     "bits": {
+      "mean": 0.153632,
+      "largest": 0.828692
+     },
+     "m": {
+      "mean": 0.109308,
+      "largest": 0.698678
+     },
+     "u": {
+      "mean": 0.097843,
+      "largest": 0.628202
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 416064,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.854014
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.373859,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.842079,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.966526,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997203,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3354,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.066568,
+      "median_absolute": 0.163373,
+      "p95_absolute": 0.497427,
+      "largest_absolute": 1.2062
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 0,
+    "sample_records": 2098,
+    "weights": {
+     "prior": -9.974017,
+     "rows": 353068,
+     "share": 0.004124,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.041322,
+     "bits": {
+      "mean": 0.112497,
+      "largest": 0.653271
+     },
+     "m": {
+      "mean": 0.079452,
+      "largest": 0.618755
+     },
+     "u": {
+      "mean": 0.043247,
+      "largest": 0.418526
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 253903,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.778384
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.344813,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.803366,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.959303,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.996716,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3353,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.049522,
+      "median_absolute": 0.129245,
+      "p95_absolute": 0.426412,
+      "largest_absolute": 0.990995
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.569765
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.334225,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.722073,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.954765,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 10,
+       "mean_given": 0.996121,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.522326,
+      "median_absolute": 1.295298,
+      "p95_absolute": 4.365897,
+      "largest_absolute": 12.481366
+     }
+    },
+    "both": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.282832
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.316096,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.690717,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.949507,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 10,
+       "mean_given": 0.996308,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.471797,
+      "median_absolute": 1.300221,
+      "p95_absolute": 4.350178,
+      "largest_absolute": 12.844442
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 1,
+    "sample_records": 2098,
+    "weights": {
+     "prior": -10.053043,
+     "rows": 355623,
+     "share": 0.003876,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": -0.037704,
+     "bits": {
+      "mean": 0.174375,
+      "largest": 0.662487
+     },
+     "m": {
+      "mean": 0.148322,
+      "largest": 0.978232
+     },
+     "u": {
+      "mean": 0.047473,
+      "largest": 0.510682
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 155172,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.532951
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.327671,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.815459,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.962184,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.996694,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3354,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.025488,
+      "median_absolute": 0.225317,
+      "p95_absolute": 0.732976,
+      "largest_absolute": 1.529085
+     }
+    }
+   },
+   {
+    "protocol": "records",
+    "share": 0.8,
+    "seed": 2,
+    "sample_records": 2098,
+    "weights": {
+     "prior": -9.973227,
+     "rows": 356380,
+     "share": 0.004088,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.042112,
+     "bits": {
+      "mean": 0.143075,
+      "largest": 0.809741
+     },
+     "m": {
+      "mean": 0.091552,
+      "largest": 0.591185
+     },
+     "u": {
+      "mean": 0.063958,
+      "largest": 0.445981
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 155172,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.799367
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.371236,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.796269,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.965692,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997394,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3354,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": 0.043071,
+      "median_absolute": 0.13183,
+      "p95_absolute": 0.644757,
+      "largest_absolute": 1.532489
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 0,
+    "sample_records": 271,
+    "weights": {
+     "prior": -6.648715,
+     "rows": 18982,
+     "share": 0.038038,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 3.366624,
+     "bits": {
+      "mean": 1.214392,
+      "largest": 3.418892
+     },
+     "m": {
+      "mean": 0.271181,
+      "largest": 3.037396
+     },
+     "u": {
+      "mean": 1.724275,
+      "largest": 4.772528
+     }
+    },
+    "kept": {
+     "pairs_written": 3378,
+     "candidates": 194389,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3369,
+       "precision": 1.0,
+       "recall": 0.996451,
+       "f1": 0.998222
+      }
+     },
+     "best_f1": {
+      "pairs": 3377,
+      "precision": 1.0,
+      "recall": 0.998817,
+      "f1": 0.999408,
+      "weight": 2.676993
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.136215,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.741755,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.974091,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.995701,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3358,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -2.467836,
+      "median_absolute": 2.388429,
+      "p95_absolute": 6.348728,
+      "largest_absolute": 11.80051
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3370,
+       "precision": 1.0,
+       "recall": 0.996747,
+       "f1": 0.998371
+      },
+      "0.99": {
+       "pairs": 3359,
+       "precision": 1.0,
+       "recall": 0.993493,
+       "f1": 0.996736
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.730206
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.413607,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 3,
+       "mean_given": 0.715646,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 11,
+       "mean_given": 0.961396,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997135,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3348,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.049012,
+      "median_absolute": 2.448297,
+      "p95_absolute": 16.459021,
+      "largest_absolute": 24.358076
+     }
+    },
+    "both": {
+     "pairs_written": 3375,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3369,
+       "precision": 1.0,
+       "recall": 0.996451,
+       "f1": 0.998222
+      },
+      "0.9": {
+       "pairs": 3362,
+       "precision": 1.0,
+       "recall": 0.99438,
+       "f1": 0.997182
+      },
+      "0.99": {
+       "pairs": 3345,
+       "precision": 1.0,
+       "recall": 0.989352,
+       "f1": 0.994648
+      }
+     },
+     "best_f1": {
+      "pairs": 3375,
+      "precision": 1.0,
+      "recall": 0.998225,
+      "f1": 0.999112,
+      "weight": 2.481657
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 6,
+       "mean_given": 0.29781,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 7,
+       "mean_given": 0.826954,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 17,
+       "mean_given": 0.968888,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 27,
+       "mean_given": 0.996193,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3318,
+       "mean_given": 0.999993,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3375,
+      "mean": -14.27873,
+      "median_absolute": 13.919081,
+      "p95_absolute": 22.373169,
+      "largest_absolute": 36.038279
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 1,
+    "sample_records": 262,
+    "weights": {
+     "prior": -6.694286,
+     "rows": 16232,
+     "share": 0.040292,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": 3.321053,
+     "bits": {
+      "mean": 1.305635,
+      "largest": 3.374048
+     },
+     "m": {
+      "mean": 0.287841,
+      "largest": 2.254194
+     },
+     "u": {
+      "mean": 1.825671,
+      "largest": 5.051038
+     }
+    },
+    "kept": {
+     "pairs_written": 3378,
+     "candidates": 811363,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3377,
+      "precision": 1.0,
+      "recall": 0.998817,
+      "f1": 0.999408,
+      "weight": 4.882311
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.216088,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.743473,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.976167,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 8,
+       "mean_given": 0.996735,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3358,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -2.803634,
+      "median_absolute": 2.689535,
+      "p95_absolute": 6.731318,
+      "largest_absolute": 11.188823
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.1,
+    "seed": 2,
+    "sample_records": 299,
+    "weights": {
+     "prior": -6.704887,
+     "rows": 22106,
+     "share": 0.03827,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": 3.310452,
+     "bits": {
+      "mean": 1.187099,
+      "largest": 3.363025
+     },
+     "m": {
+      "mean": 0.187045,
+      "largest": 1.23998
+     },
+     "u": {
+      "mean": 1.716305,
+      "largest": 4.521293
+     }
+    },
+    "kept": {
+     "pairs_written": 3378,
+     "candidates": 471497,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3368,
+       "precision": 1.0,
+       "recall": 0.996155,
+       "f1": 0.998074
+      }
+     },
+     "best_f1": {
+      "pairs": 3377,
+      "precision": 1.0,
+      "recall": 0.998817,
+      "f1": 0.999408,
+      "weight": 4.446253
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.24401,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.795054,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 5,
+       "mean_given": 0.98472,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.99699,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999999,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -2.550689,
+      "median_absolute": 2.559595,
+      "p95_absolute": 6.049263,
+      "largest_absolute": 11.615241
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 0,
+    "sample_records": 790,
+    "weights": {
+     "prior": -8.221967,
+     "rows": 156048,
+     "share": 0.013333,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 1.793372,
+     "bits": {
+      "mean": 0.658032,
+      "largest": 1.853759
+     },
+     "m": {
+      "mean": 0.148597,
+      "largest": 0.951554
+     },
+     "u": {
+      "mean": 0.765509,
+      "largest": 1.828556
+     }
+    },
+    "kept": {
+     "pairs_written": 3377,
+     "candidates": 776147,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3369,
+       "precision": 1.0,
+       "recall": 0.996451,
+       "f1": 0.998222
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 7.507764
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 2,
+       "mean_given": 0.227466,
+       "true": 0.5
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.668217,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.975155,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 14,
+       "mean_given": 0.996135,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3355,
+       "mean_given": 0.999999,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.285706,
+      "median_absolute": 1.300942,
+      "p95_absolute": 3.238921,
+      "largest_absolute": 6.400413
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3369,
+       "precision": 1.0,
+       "recall": 0.996451,
+       "f1": 0.998222
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.523129
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 1,
+       "mean_given": 0.262247,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 6,
+       "mean_given": 0.739333,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.978936,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 23,
+       "mean_given": 0.996602,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3342,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.460844,
+      "median_absolute": 3.651927,
+      "p95_absolute": 9.814455,
+      "largest_absolute": 16.779747
+     }
+    },
+    "both": {
+     "pairs_written": 3377,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3370,
+       "precision": 1.0,
+       "recall": 0.996747,
+       "f1": 0.998371
+      },
+      "0.99": {
+       "pairs": 3364,
+       "precision": 1.0,
+       "recall": 0.994972,
+       "f1": 0.99748
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 5.181743
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.137043,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 4,
+       "mean_given": 0.820107,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.973435,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 20,
+       "mean_given": 0.996447,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3344,
+       "mean_given": 0.999996,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -6.368807,
+      "median_absolute": 6.289876,
+      "p95_absolute": 11.945253,
+      "largest_absolute": 24.623583
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 1,
+    "sample_records": 793,
+    "weights": {
+     "prior": -8.263204,
+     "rows": 149608,
+     "share": 0.013619,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 1.752135,
+     "bits": {
+      "mean": 0.634647,
+      "largest": 1.812717
+     },
+     "m": {
+      "mean": 0.153075,
+      "largest": 1.147329
+     },
+     "u": {
+      "mean": 0.721852,
+      "largest": 1.773694
+     }
+    },
+    "kept": {
+     "pairs_written": 3378,
+     "candidates": 213555,
+     "decisions": {
+      "0.5": {
+       "pairs": 3376,
+       "precision": 1.0,
+       "recall": 0.998521,
+       "f1": 0.99926
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3369,
+       "precision": 1.0,
+       "recall": 0.996451,
+       "f1": 0.998222
+      }
+     },
+     "best_f1": {
+      "pairs": 3377,
+      "precision": 1.0,
+      "recall": 0.998817,
+      "f1": 0.999408,
+      "weight": 5.852863
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 2,
+       "mean_given": 0.121665,
+       "true": 0.5
+      },
+      {
+       "from": 0.5,
+       "pairs": 3,
+       "mean_given": 0.628223,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 4,
+       "mean_given": 0.978227,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 9,
+       "mean_given": 0.996598,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3360,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.075189,
+      "median_absolute": 1.106369,
+      "p95_absolute": 2.868682,
+      "largest_absolute": 5.527148
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.3,
+    "seed": 2,
+    "sample_records": 845,
+    "weights": {
+     "prior": -8.253058,
+     "rows": 180252,
+     "share": 0.012926,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": 1.762281,
+     "bits": {
+      "mean": 0.622657,
+      "largest": 2.148646
+     },
+     "m": {
+      "mean": 0.13834,
+      "largest": 0.75719
+     },
+     "u": {
+      "mean": 0.748982,
+      "largest": 1.768755
+     }
+    },
+    "kept": {
+     "pairs_written": 3378,
+     "candidates": 776147,
+     "decisions": {
+      "0.5": {
+       "pairs": 3375,
+       "precision": 1.0,
+       "recall": 0.998225,
+       "f1": 0.999112
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3368,
+       "precision": 1.0,
+       "recall": 0.996155,
+       "f1": 0.998074
+      }
+     },
+     "best_f1": {
+      "pairs": 3377,
+      "precision": 1.0,
+      "recall": 0.998817,
+      "f1": 0.999408,
+      "weight": 4.757378
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.204473,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.657311,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 5,
+       "mean_given": 0.973395,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 13,
+       "mean_given": 0.996782,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3355,
+       "mean_given": 0.999999,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.312591,
+      "median_absolute": 1.381106,
+      "p95_absolute": 3.162774,
+      "largest_absolute": 6.315331
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 0,
+    "sample_records": 1298,
+    "weights": {
+     "prior": -8.972158,
+     "rows": 200025,
+     "share": 0.008363,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 1.043181,
+     "bits": {
+      "mean": 0.349072,
+      "largest": 1.098264
+     },
+     "m": {
+      "mean": 0.13021,
+      "largest": 1.09672
+     },
+     "u": {
+      "mean": 0.283738,
+      "largest": 1.077885
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 422869,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3367,
+       "precision": 1.0,
+       "recall": 0.995859,
+       "f1": 0.997925
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.453953
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.433091,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 0,
+       "mean_given": 0.0,
+       "true": 0.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.962554,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.996409,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.630885,
+      "median_absolute": 0.600802,
+      "p95_absolute": 1.667366,
+      "largest_absolute": 3.821571
+     }
+    },
+    "counts": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3371,
+       "precision": 1.0,
+       "recall": 0.997042,
+       "f1": 0.998519
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.131806
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.250253,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.831326,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 5,
+       "mean_given": 0.956148,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 19,
+       "mean_given": 0.996545,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3347,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -1.283482,
+      "median_absolute": 3.57687,
+      "p95_absolute": 6.369813,
+      "largest_absolute": 15.928252
+     }
+    },
+    "both": {
+     "pairs_written": 3376,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3370,
+       "precision": 1.0,
+       "recall": 0.996747,
+       "f1": 0.998371
+      },
+      "0.99": {
+       "pairs": 3365,
+       "precision": 1.0,
+       "recall": 0.995268,
+       "f1": 0.997628
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 6.216882
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.243858,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 3,
+       "mean_given": 0.861874,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 5,
+       "mean_given": 0.974924,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 17,
+       "mean_given": 0.996999,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3348,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -3.294283,
+      "median_absolute": 3.872635,
+      "p95_absolute": 7.151269,
+      "largest_absolute": 20.350836
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 1,
+    "sample_records": 1322,
+    "weights": {
+     "prior": -8.955119,
+     "rows": 223991,
+     "share": 0.007839,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 1.06022,
+     "bits": {
+      "mean": 0.394372,
+      "largest": 1.072929
+     },
+     "m": {
+      "mean": 0.10979,
+      "largest": 0.560514
+     },
+     "u": {
+      "mean": 0.291443,
+      "largest": 1.073096
+     }
+    },
+    "kept": {
+     "pairs_written": 3377,
+     "candidates": 762442,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3367,
+       "precision": 1.0,
+       "recall": 0.995859,
+       "f1": 0.997925
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.397022
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.324915,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.622687,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.972463,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997133,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.545747,
+      "median_absolute": 0.561835,
+      "p95_absolute": 1.63137,
+      "largest_absolute": 3.623644
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.5,
+    "seed": 2,
+    "sample_records": 1364,
+    "weights": {
+     "prior": -8.970068,
+     "rows": 220718,
+     "share": 0.008381,
+     "rounds": 4
+    },
+    "distance": {
+     "prior": 1.045271,
+     "bits": {
+      "mean": 0.360012,
+      "largest": 1.40601
+     },
+     "m": {
+      "mean": 0.143937,
+      "largest": 0.941043
+     },
+     "u": {
+      "mean": 0.277194,
+      "largest": 1.045531
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 428168,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.99": {
+       "pairs": 3367,
+       "precision": 1.0,
+       "recall": 0.995859,
+       "f1": 0.997925
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.446912
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 2,
+       "mean_given": 0.421201,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.58926,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.959951,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997337,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.648684,
+      "median_absolute": 0.64242,
+      "p95_absolute": 1.75002,
+      "largest_absolute": 3.792391
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 0,
+    "sample_records": 2112,
+    "weights": {
+     "prior": -9.642972,
+     "rows": 356411,
+     "share": 0.005209,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.372367,
+     "bits": {
+      "mean": 0.17734,
+      "largest": 0.876984
+     },
+     "m": {
+      "mean": 0.102497,
+      "largest": 0.583538
+     },
+     "u": {
+      "mean": 0.091993,
+      "largest": 0.544755
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 416064,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 9.18832
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 2,
+       "mean_given": 0.435807,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.681363,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.973341,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997467,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3355,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.173934,
+      "median_absolute": 0.238534,
+      "p95_absolute": 0.663131,
+      "largest_absolute": 1.723574
+     }
+    },
+    "counts": {
+     "pairs_written": 3377,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3371,
+       "precision": 1.0,
+       "recall": 0.997042,
+       "f1": 0.998519
+      },
+      "0.99": {
+       "pairs": 3364,
+       "precision": 1.0,
+       "recall": 0.994972,
+       "f1": 0.99748
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.327142
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 4,
+       "mean_given": 0.230208,
+       "true": 0.75
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.792843,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 7,
+       "mean_given": 0.968771,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 12,
+       "mean_given": 0.997081,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3352,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.609953,
+      "median_absolute": 1.398981,
+      "p95_absolute": 4.837067,
+      "largest_absolute": 15.135824
+     }
+    },
+    "both": {
+     "pairs_written": 3377,
+     "candidates": 843007,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.561886
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 4,
+       "mean_given": 0.316655,
+       "true": 0.75
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.645071,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.968905,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.996629,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3355,
+       "mean_given": 0.999997,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.935173,
+      "median_absolute": 1.552057,
+      "p95_absolute": 4.349373,
+      "largest_absolute": 16.549115
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 1,
+    "sample_records": 2087,
+    "weights": {
+     "prior": -9.696677,
+     "rows": 357357,
+     "share": 0.00489,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.318662,
+     "bits": {
+      "mean": 0.203628,
+      "largest": 0.661733
+     },
+     "m": {
+      "mean": 0.10183,
+      "largest": 0.575425
+     },
+     "u": {
+      "mean": 0.104841,
+      "largest": 0.698085
+     }
+    },
+    "kept": {
+     "pairs_written": 3376,
+     "candidates": 155172,
+     "decisions": {
+      "0.5": {
+       "pairs": 3373,
+       "precision": 1.0,
+       "recall": 0.997634,
+       "f1": 0.998816
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 8.817989
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.428607,
+       "true": 1.0
+      },
+      {
+       "from": 0.5,
+       "pairs": 1,
+       "mean_given": 0.887691,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.973698,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 10,
+       "mean_given": 0.997241,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3356,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.17439,
+      "median_absolute": 0.313918,
+      "p95_absolute": 0.787726,
+      "largest_absolute": 1.529968
+     }
+    }
+   },
+   {
+    "protocol": "entities",
+    "share": 0.8,
+    "seed": 2,
+    "sample_records": 2118,
+    "weights": {
+     "prior": -9.627375,
+     "rows": 371001,
+     "share": 0.005087,
+     "rounds": 5
+    },
+    "distance": {
+     "prior": 0.387964,
+     "bits": {
+      "mean": 0.221512,
+      "largest": 1.553064
+     },
+     "m": {
+      "mean": 0.127282,
+      "largest": 1.284306
+     },
+     "u": {
+      "mean": 0.109444,
+      "largest": 0.701621
+     }
+    },
+    "kept": {
+     "pairs_written": 3377,
+     "candidates": 253903,
+     "decisions": {
+      "0.5": {
+       "pairs": 3374,
+       "precision": 1.0,
+       "recall": 0.99793,
+       "f1": 0.998964
+      },
+      "0.9": {
+       "pairs": 3372,
+       "precision": 1.0,
+       "recall": 0.997338,
+       "f1": 0.998667
+      },
+      "0.99": {
+       "pairs": 3366,
+       "precision": 1.0,
+       "recall": 0.995563,
+       "f1": 0.997777
+      }
+     },
+     "best_f1": {
+      "pairs": 3376,
+      "precision": 1.0,
+      "recall": 0.998521,
+      "f1": 0.99926,
+      "weight": 9.139938
+     },
+     "probabilities": [
+      {
+       "from": 0.05,
+       "pairs": 3,
+       "mean_given": 0.302109,
+       "true": 0.666667
+      },
+      {
+       "from": 0.5,
+       "pairs": 2,
+       "mean_given": 0.726705,
+       "true": 1.0
+      },
+      {
+       "from": 0.9,
+       "pairs": 6,
+       "mean_given": 0.97201,
+       "true": 1.0
+      },
+      {
+       "from": 0.99,
+       "pairs": 11,
+       "mean_given": 0.997517,
+       "true": 1.0
+      },
+      {
+       "from": 0.999,
+       "pairs": 3355,
+       "mean_given": 0.999998,
+       "true": 1.0
+      }
+     ],
+     "bits_moved": {
+      "pairs_in_both": 3376,
+      "mean": -0.195987,
+      "median_absolute": 0.25399,
+      "p95_absolute": 0.745273,
+      "largest_absolute": 2.476175
+     }
+    }
+   }
+  ]
+ }
+]

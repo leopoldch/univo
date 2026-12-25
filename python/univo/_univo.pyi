@@ -8,6 +8,7 @@ ERROR_KINDS: list[str]
 SCORING_VERSION: int
 SEARCH_VERSION: int
 NORMALIZER_VERSION: int
+WEIGHTS_VERSION: int
 
 class Transport(Protocol):
     def fetch(self, url: str, destination: os.PathLike[str], max_bytes: int) -> None: ...
@@ -77,9 +78,18 @@ class RawWeights(TypedDict):
     prior: float
     fields: dict[str, dict[str, float]]
 
+class RawFit(TypedDict):
+    weights: RawWeights
+    learned_from: int
+    fitted_records: int
+    fitted_generation: int
+
 class RawReport(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
+    fitted_records: NotRequired[int]
+    fitted_generation: NotRequired[int]
+    outgrown: NotRequired[bool]
     matches: list[RawMatch]
     processed: int
     total_matches: int
@@ -103,6 +113,18 @@ class RawGroups(TypedDict):
     candidates: int
     candidate_truncated: bool
     approximate: bool
+
+class RawEntities(TypedDict):
+    entities: list[tuple[list[str | int], float, float]]
+    split: list[RawMatch]
+    processed: int
+    qualifying_pairs: int
+    split_pairs: int
+    candidates: int
+    candidate_truncated: bool
+    approximate: bool
+    weights: RawWeights
+    learned_from: int
 
 class Index:
     def __init__(
@@ -150,8 +172,26 @@ class Index:
         max_pairs: int,
         budgets: tuple[int, int],
     ) -> RawGroups: ...
+    def entities(
+        self,
+        min_probability: float,
+        min_completeness: float,
+        limit: int,
+        max_entries: int,
+        exhaustive: bool,
+        max_entity_size: int,
+        max_pairs: int,
+        budgets: tuple[int, int],
+    ) -> RawEntities: ...
     def save(self, path: str, configuration: str, max_bytes: int) -> None: ...
     def stats(self) -> dict[str, int]: ...
+    def fit(self) -> RawFit: ...
+    def search_weighted(
+        self, input: object, min_probability: float, limit: int, max_entries: int, exhaustive: bool
+    ) -> RawReport: ...
+    def check_or_add_weighted(
+        self, input: object, min_probability: float, limit: int, max_entries: int, exhaustive: bool
+    ) -> RawDecision: ...
 
 class WorkerPool:
     def __init__(self, threads: int) -> None: ...

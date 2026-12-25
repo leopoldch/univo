@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use univo_core::{
     Comparison, Error, FieldKind, PreparedRecord, RecordId, Result, Schema, TextMode,
@@ -40,7 +40,7 @@ mod check;
 mod lanes;
 mod scoring;
 pub use check::{CheckOrAdd, Decision, QueryEncoder};
-pub(crate) use scoring::{Candidates, Draws, one_in};
+pub(crate) use scoring::{Candidates, Draws, Probe, one_in};
 
 /// Relative margin by which lanes lower the minimum score, so that rounding
 /// in the weighted mean never drops a record that reaches it. Relative, so
@@ -114,6 +114,11 @@ pub struct SearchIndex {
     cache: Option<Arc<EmbeddingCache>>,
     /// Slots of each partition, in order.
     pub(crate) partitions: HashMap<u64, Vec<u32>>,
+    /// The weights learned from the index, once [`SearchIndex::fit`] ran.
+    pub(crate) fitted: Option<crate::weighted::Fitted>,
+    /// How common each value is among the active records, counted at the
+    /// first decision by probability and kept until the records change.
+    pub(crate) counted: OnceLock<crate::weighted::Counted>,
 }
 
 impl std::fmt::Debug for SearchIndex {
@@ -232,6 +237,8 @@ impl SearchIndex {
             vectors,
             partitions: HashMap::new(),
             cache: None,
+            fitted: None,
+            counted: OnceLock::new(),
         })
     }
 
@@ -396,6 +403,7 @@ impl SearchIndex {
             _ => None,
         };
         let slots = self.exact.upsert(records)?;
+        self.counted = OnceLock::new();
         self.publish_vectors(slots.clone(), batch)?;
         self.update_lanes(slots.clone())?;
         Ok(slots.collect())
@@ -406,12 +414,14 @@ impl SearchIndex {
     /// # Errors
     /// Requires a schema with external IDs.
     pub fn remove(&mut self, ids: &[RecordId]) -> Result<Vec<RecordId>> {
-        self.exact.remove(ids)
+        let missing = self.exact.remove(ids)?;
+        self.counted = OnceLock::new();
+        Ok(missing)
     }
 
     /// Rebuild when obsolete slots would grow beyond an amortized bound.
     /// Layout changes do not change the logical generation or encode records.
-    fn compact_if_needed(&mut self, incoming: usize) -> Result<()> {
+    pub(crate) fn compact_if_needed(&mut self, incoming: usize) -> Result<()> {
         let dead = self.store().len() - self.len();
         if dead == 0
             || (dead < self.len().div_ceil(2).max(64)
@@ -444,6 +454,10 @@ impl SearchIndex {
         fresh.dense_block_budget = self.dense_block_budget;
         fresh.dense_sketch_pairs = self.dense_sketch_pairs;
         fresh.add_preembedded(records, vectors)?;
+        // The weights and the counts are those of the active records,
+        // wherever they are stored.
+        fresh.fitted = self.fitted.take();
+        fresh.counted = std::mem::take(&mut self.counted);
         *self = fresh;
         Ok(())
     }
@@ -499,13 +513,14 @@ impl SearchIndex {
         // Every check is done: from here on nothing can fail but the store's
         // own validation, which changes nothing when it fails.
         let slots = self.exact.add(records)?;
+        self.count_added(slots.clone());
         self.publish_vectors(slots.clone(), batch)?;
         self.update_lanes(slots.clone())?;
         Ok(slots)
     }
 
-    /// Estimated heap bytes of every index, the ID set and the embeddings,
-    /// excluding the records and the model.
+    /// Estimated heap bytes of every index, the ID set, the embeddings and
+    /// the counts of the values, excluding the records and the model.
     pub fn heap_bytes(&self) -> usize {
         self.exact.heap_bytes()
             + self.ann_bytes()
@@ -530,6 +545,10 @@ impl SearchIndex {
                 .values()
                 .map(|slots| slots.capacity() * 4)
                 .sum::<usize>()
+            + self
+                .counted
+                .get()
+                .map_or(0, crate::weighted::Counted::heap_bytes)
     }
 
     /// Records whose score against `query` reaches `options.min_score`,

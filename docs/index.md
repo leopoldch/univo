@@ -73,7 +73,7 @@ No training, no API key, no server: records never leave your machine.
 
 === "Clean a list"
 
-    Supplier lists, customer exports, scraped catalogs: `group` proposes which rows to merge. A veto keeps apart records that must never match.
+    Supplier lists, customer exports, scraped catalogs: `group` proposes which rows to merge, and `resolve` does so by probability on larger tables with missing values. A veto keeps apart records that must never match.
 
     ```python
     from univo import Exact, Finder, Schema, Text

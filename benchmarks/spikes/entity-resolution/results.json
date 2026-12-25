@@ -1,0 +1,7438 @@
+{
+ "ten_and_ten": {
+  "one wrong pair, the heaviest": {
+   "pairs": {
+    "precision": 0.989010989010989,
+    "recall": 1.0
+   },
+   "closure": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 91,
+    "unfollowed": 0
+   },
+   "cliques": {
+    "pairs": 73,
+    "false_pairs": 1,
+    "precision": 0.9863013698630136,
+    "recall": 0.8,
+    "f1": 0.8834355828220859,
+    "largest_group": 9,
+    "groups": 3,
+    "links": 91,
+    "unfollowed": 18
+   },
+   "bridges": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "share": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "share, loosest": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "evidence": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 91,
+    "unfollowed": 0
+   }
+  },
+  "one wrong pair, the lightest": {
+   "pairs": {
+    "precision": 0.989010989010989,
+    "recall": 1.0
+   },
+   "closure": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 91,
+    "unfollowed": 0
+   },
+   "cliques": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "bridges": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "share": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "share, loosest": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   },
+   "evidence": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 91,
+    "unfollowed": 1
+   }
+  },
+  "one record tied to two of the other entity": {
+   "pairs": {
+    "precision": 0.9782608695652174,
+    "recall": 1.0
+   },
+   "closure": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 92,
+    "unfollowed": 0
+   },
+   "cliques": {
+    "pairs": 67,
+    "false_pairs": 2,
+    "precision": 0.9701492537313433,
+    "recall": 0.7222222222222222,
+    "f1": 0.8280254777070063,
+    "largest_group": 9,
+    "groups": 3,
+    "links": 92,
+    "unfollowed": 25
+   },
+   "bridges": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 92,
+    "unfollowed": 0
+   },
+   "share": {
+    "pairs": 90,
+    "false_pairs": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "largest_group": 10,
+    "groups": 2,
+    "links": 92,
+    "unfollowed": 2
+   },
+   "share, loosest": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 92,
+    "unfollowed": 0
+   },
+   "evidence": {
+    "pairs": 190,
+    "false_pairs": 100,
+    "precision": 0.47368421052631576,
+    "recall": 1.0,
+    "f1": 0.6428571428571429,
+    "largest_group": 20,
+    "groups": 1,
+    "links": 92,
+    "unfollowed": 0
+   }
+  }
+ },
+ "datasets": [
+  {
+   "dataset": "febrl3",
+   "schema": "text, state exact",
+   "records": {
+    "validation": 2623,
+    "test": 2377
+   },
+   "true_pairs": {
+    "validation": 3381,
+    "test": 3157
+   },
+   "pairs_returned": {
+    "validation": 3376,
+    "test": 3156
+   },
+   "prior": {
+    "validation": -10.015339009261242,
+    "test": -9.78939901100507
+   },
+   "record_benchmark_closure": {
+    "validation": {
+     "threshold": 9.05616330872475,
+     "pairs": 3381,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "largest_group": 6
+    },
+    "test": {
+     "threshold": 9.05616330872475,
+     "pairs": 3157,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "largest_group": 6
+    }
+   },
+   "strategies": {
+    "closure": {
+     "chosen": {
+      "min_probability": 0.05
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 0
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.997436556110034,
+        "f1_lowest": 0.9947043248014122,
+        "precision_mean": 0.9948924610274466,
+        "recall_mean": 1.0,
+        "largest_group": 12,
+        "false_pairs_each": 17.4
+       },
+       "10": {
+        "f1_mean": 0.9810456706886684,
+        "f1_lowest": 0.9739305775601326,
+        "precision_mean": 0.9628371641927649,
+        "recall_mean": 1.0,
+        "largest_group": 12,
+        "false_pairs_each": 13.08
+       },
+       "100": {
+        "f1_mean": 0.8147017578132942,
+        "f1_lowest": 0.7748367136473014,
+        "precision_mean": 0.6878733745936103,
+        "recall_mean": 1.0,
+        "largest_group": 22,
+        "false_pairs_each": 15.438
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9982586245196192,
+        "f1_lowest": 0.9973451327433629,
+        "precision_mean": 0.9965245572073138,
+        "recall_mean": 1.0,
+        "largest_group": 9,
+        "false_pairs_each": 11.8
+       },
+       "10": {
+        "f1_mean": 0.9829734684506175,
+        "f1_lowest": 0.9777327935222672,
+        "precision_mean": 0.9665362953962797,
+        "recall_mean": 1.0,
+        "largest_group": 14,
+        "false_pairs_each": 11.72
+       },
+       "100": {
+        "f1_mean": 0.8051655034663643,
+        "f1_lowest": 0.7765273311897106,
+        "precision_mean": 0.6742772151562416,
+        "recall_mean": 1.0,
+        "largest_group": 24,
+        "false_pairs_each": 16.408
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3156,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9974744250926919,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9949656761578979,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 16.0
+       },
+       "10": {
+        "f1_mean": 0.971364396085059,
+        "f1_lowest": 0.9675145571559913,
+        "precision_mean": 0.9443403916282609,
+        "recall_mean": 1.0,
+        "largest_group": 18,
+        "false_pairs_each": 18.62
+       },
+       "100": {
+        "f1_mean": 0.774166940266657,
+        "f1_lowest": 0.761456825856247,
+        "precision_mean": 0.6316653103503889,
+        "recall_mean": 1.0,
+        "largest_group": 28,
+        "false_pairs_each": 18.434
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9976320884297225,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9952795831165778,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 15.0
+       },
+       "10": {
+        "f1_mean": 0.9788089027229754,
+        "f1_lowest": 0.9725816389402342,
+        "precision_mean": 0.9585258564995932,
+        "recall_mean": 1.0,
+        "largest_group": 15,
+        "false_pairs_each": 13.68
+       },
+       "100": {
+        "f1_mean": 0.7527574009694331,
+        "f1_lowest": 0.7206939847049424,
+        "precision_mean": 0.6041052289651174,
+        "recall_mean": 1.0,
+        "largest_group": 40,
+        "false_pairs_each": 20.818
+       }
+      }
+     }
+    },
+    "cliques": {
+     "chosen": {
+      "min_probability": 0.05
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 3363,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9946761313220941,
+       "f1": 0.9973309608540925,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 13
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 3363,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9946761313220941,
+       "f1": 0.9973309608540925,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 13
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 3363,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9946761313220941,
+       "f1": 0.9973309608540925,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 13
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 3363,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9946761313220941,
+       "f1": 0.9973309608540925,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 13
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 3357,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9929015084294588,
+       "f1": 0.9964381121994658,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 16
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 3357,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9929015084294588,
+       "f1": 0.9964381121994658,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 16
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 3357,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9929015084294588,
+       "f1": 0.9964381121994658,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 16
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 3355,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.992309967465247,
+       "f1": 0.9961401425178147,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 17
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 3347,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9899438036083998,
+       "f1": 0.9949464922711058,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 23
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 3340,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9878734102336587,
+       "f1": 0.9938997173039726,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 26
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 3335,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9863945578231292,
+       "f1": 0.9931506849315068,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 30
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 3330,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9849157054125999,
+       "f1": 0.9924005364327224,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 33
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 3299,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9757468204673173,
+       "f1": 0.9877245508982037,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 53
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 3259,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.963916001183082,
+       "f1": 0.9816265060240965,
+       "largest_group": 6,
+       "groups": 625,
+       "links": 3338,
+       "unfollowed": 79
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 3363,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9946761313220941,
+       "f1": 0.9973309608540925,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 13
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9962305066207326,
+        "f1_lowest": 0.9956941351150704,
+        "precision_mean": 0.999702168018894,
+        "recall_mean": 0.9927832002366165,
+        "largest_group": 6,
+        "false_pairs_each": 1.0
+       },
+       "10": {
+        "f1_mean": 0.9883631641729279,
+        "f1_lowest": 0.9868538990140424,
+        "precision_mean": 0.9970503898199702,
+        "recall_mean": 0.9798284531203786,
+        "largest_group": 6,
+        "false_pairs_each": 0.98
+       },
+       "100": {
+        "f1_mean": 0.9110906171764928,
+        "f1_lowest": 0.901911230453325,
+        "precision_mean": 0.968864310752602,
+        "recall_mean": 0.8598639455782313,
+        "largest_group": 6,
+        "false_pairs_each": 0.934
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9962911836206365,
+        "f1_lowest": 0.99584446423271,
+        "precision_mean": 0.9994047615043378,
+        "recall_mean": 0.9931972789115646,
+        "largest_group": 6,
+        "false_pairs_each": 2.0
+       },
+       "10": {
+        "f1_mean": 0.9871920736829448,
+        "f1_lowest": 0.9852304938087424,
+        "precision_mean": 0.9941214720938001,
+        "recall_mean": 0.9803608399881693,
+        "largest_group": 6,
+        "false_pairs_each": 1.96
+       },
+       "100": {
+        "f1_mean": 0.8943801752943156,
+        "f1_lowest": 0.8900670513020427,
+        "precision_mean": 0.9416572584719894,
+        "recall_mean": 0.8516415261756876,
+        "largest_group": 6,
+        "false_pairs_each": 1.784
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3152,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9984162179284131,
+       "f1": 0.9992074813758124,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3156,
+       "unfollowed": 4
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9980962652565675,
+        "f1_lowest": 0.9976194254880179,
+        "precision_mean": 0.999682236820339,
+        "recall_mean": 0.9965156794425087,
+        "largest_group": 6,
+        "false_pairs_each": 1.0
+       },
+       "10": {
+        "f1_mean": 0.9874331628714359,
+        "f1_lowest": 0.9857485988791033,
+        "precision_mean": 0.996836512635892,
+        "recall_mean": 0.9782071586949636,
+        "largest_group": 6,
+        "false_pairs_each": 0.98
+       },
+       "100": {
+        "f1_mean": 0.9069582909454578,
+        "f1_lowest": 0.9015036323703329,
+        "precision_mean": 0.9671311113757184,
+        "recall_mean": 0.8538485904339563,
+        "largest_group": 6,
+        "false_pairs_each": 0.916
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9978424478372665,
+        "f1_lowest": 0.9971428571428571,
+        "precision_mean": 0.9993645540350242,
+        "recall_mean": 0.9963256255939182,
+        "largest_group": 6,
+        "false_pairs_each": 2.0
+       },
+       "10": {
+        "f1_mean": 0.9877307717682117,
+        "f1_lowest": 0.9866028708133971,
+        "precision_mean": 0.9937163693817688,
+        "recall_mean": 0.9818181818181818,
+        "largest_group": 6,
+        "false_pairs_each": 1.96
+       },
+       "100": {
+        "f1_mean": 0.8798619544960424,
+        "f1_lowest": 0.8751053429967977,
+        "precision_mean": 0.9364882893401892,
+        "recall_mean": 0.8297117516629712,
+        "largest_group": 6,
+        "false_pairs_each": 1.776
+       }
+      }
+     }
+    },
+    "bridges": {
+     "chosen": {
+      "min_probability": 0.05
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 0
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9986710197404876,
+        "f1_lowest": 0.9979338842975207,
+        "precision_mean": 0.9973460002903523,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.9
+       },
+       "100": {
+        "f1_mean": 0.9859455426292314,
+        "f1_lowest": 0.984274898078043,
+        "precision_mean": 0.9724553013039653,
+        "recall_mean": 0.9998225377107364,
+        "largest_group": 8,
+        "false_pairs_each": 0.958
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9982586245196192,
+        "f1_lowest": 0.9973451327433629,
+        "precision_mean": 0.9965245572073138,
+        "recall_mean": 1.0,
+        "largest_group": 9,
+        "false_pairs_each": 11.8
+       },
+       "10": {
+        "f1_mean": 0.9829734684506175,
+        "f1_lowest": 0.9777327935222672,
+        "precision_mean": 0.9665362953962797,
+        "recall_mean": 1.0,
+        "largest_group": 14,
+        "false_pairs_each": 11.72
+       },
+       "100": {
+        "f1_mean": 0.8070449233299352,
+        "f1_lowest": 0.7765273311897106,
+        "precision_mean": 0.6769104010681299,
+        "recall_mean": 0.9999408459035788,
+        "largest_group": 24,
+        "false_pairs_each": 16.206
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3156,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9999366687777075,
+        "f1_lowest": 0.9996833438885371,
+        "precision_mean": 0.9998733776511554,
+        "recall_mean": 1.0,
+        "largest_group": 6,
+        "false_pairs_each": 0.4
+       },
+       "10": {
+        "f1_mean": 0.998703366749087,
+        "f1_lowest": 0.9976299573392322,
+        "precision_mean": 0.9974108542082767,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.82
+       },
+       "100": {
+        "f1_mean": 0.9801670766116958,
+        "f1_lowest": 0.9752704791344667,
+        "precision_mean": 0.9614204649351736,
+        "recall_mean": 0.9996832435856826,
+        "largest_group": 8,
+        "false_pairs_each": 1.268
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9976320884297225,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9952795831165778,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 15.0
+       },
+       "10": {
+        "f1_mean": 0.9788089027229754,
+        "f1_lowest": 0.9725816389402342,
+        "precision_mean": 0.9585258564995932,
+        "recall_mean": 1.0,
+        "largest_group": 15,
+        "false_pairs_each": 13.68
+       },
+       "100": {
+        "f1_mean": 0.7537904689258188,
+        "f1_lowest": 0.7206939847049424,
+        "precision_mean": 0.6054596897042334,
+        "recall_mean": 0.9999366487171365,
+        "largest_group": 40,
+        "false_pairs_each": 20.7
+       }
+      }
+     }
+    },
+    "share": {
+     "chosen": {
+      "min_probability": 0.05,
+      "share": 0.1
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.4,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.6,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.8,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 5
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.4,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.6,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.8,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 5
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.4,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.6,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.8,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 5
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.4,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.6,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.8,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 5
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.4,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.5,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.6,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.8,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 8
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.4,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.5,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.6,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.8,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 8
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.4,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.5,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.6,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.8,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 8
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.4,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.5,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.6,
+       "pairs": 3376,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9985211475894705,
+       "f1": 0.9992600266390409,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.8,
+       "pairs": 3365,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9952676722863059,
+       "f1": 0.9976282241328195,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3372,
+       "unfollowed": 9
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.4,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.5,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.6,
+       "pairs": 3376,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9985211475894705,
+       "f1": 0.9992600266390409,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.8,
+       "pairs": 3362,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9943803608399882,
+       "f1": 0.9971822630876465,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3370,
+       "unfollowed": 11
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.4,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.5,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.6,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 3
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.8,
+       "pairs": 3350,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9908311150547175,
+       "f1": 0.9953944436190759,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3366,
+       "unfollowed": 18
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.1,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.15,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.2,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.25,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.3,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.4,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.5,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.6,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 3
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.8,
+       "pairs": 3350,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9908311150547175,
+       "f1": 0.9953944436190759,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3365,
+       "unfollowed": 18
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.1,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.15,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.2,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.25,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.3,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.4,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.5,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.6,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.8,
+       "pairs": 3350,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9908311150547175,
+       "f1": 0.9953944436190759,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3363,
+       "unfollowed": 17
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.1,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.15,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.2,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.25,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.3,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.4,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 3
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.5,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 3
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.6,
+       "pairs": 3365,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9952676722863059,
+       "f1": 0.9976282241328195,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 4
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.8,
+       "pairs": 3334,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9860987873410234,
+       "f1": 0.9930007446016381,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3352,
+       "unfollowed": 25
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.1,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.15,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.2,
+       "pairs": 3375,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9982253771073647,
+       "f1": 0.9991119005328597,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.25,
+       "pairs": 3370,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9967465246968352,
+       "f1": 0.9983706117612205,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.3,
+       "pairs": 3370,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9967465246968352,
+       "f1": 0.9983706117612205,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 1
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.4,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.5,
+       "pairs": 3367,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9958592132505176,
+       "f1": 0.9979253112033196,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 2
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.6,
+       "pairs": 3359,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9934930493936706,
+       "f1": 0.9967359050445105,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3338,
+       "unfollowed": 6
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.8,
+       "pairs": 3307,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9781129843241645,
+       "f1": 0.9889354066985646,
+       "largest_group": 6,
+       "groups": 624,
+       "links": 3338,
+       "unfollowed": 40
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3376,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9950295845125993,
+        "f1_lowest": 0.9926600117439812,
+        "precision_mean": 0.9901146998715495,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 3.38
+       },
+       "100": {
+        "f1_mean": 0.9656993843502493,
+        "f1_lowest": 0.9609208469518261,
+        "precision_mean": 0.9337273461512579,
+        "recall_mean": 1.0,
+        "largest_group": 8,
+        "false_pairs_each": 2.404
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9982586245196192,
+        "f1_lowest": 0.9973451327433629,
+        "precision_mean": 0.9965245572073138,
+        "recall_mean": 1.0,
+        "largest_group": 9,
+        "false_pairs_each": 11.8
+       },
+       "10": {
+        "f1_mean": 0.9829734684506175,
+        "f1_lowest": 0.9777327935222672,
+        "precision_mean": 0.9665362953962797,
+        "recall_mean": 1.0,
+        "largest_group": 14,
+        "false_pairs_each": 11.72
+       },
+       "100": {
+        "f1_mean": 0.8386090649758206,
+        "f1_lowest": 0.8284908667402231,
+        "precision_mean": 0.7227209008870451,
+        "recall_mean": 0.9989352262644188,
+        "largest_group": 19,
+        "false_pairs_each": 12.972
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3156,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9999366687777075,
+        "f1_lowest": 0.9996833438885371,
+        "precision_mean": 0.9998733776511554,
+        "recall_mean": 1.0,
+        "largest_group": 6,
+        "false_pairs_each": 0.4
+       },
+       "10": {
+        "f1_mean": 0.9981982375303889,
+        "f1_lowest": 0.9974723538704582,
+        "precision_mean": 0.9964039396428882,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.14
+       },
+       "100": {
+        "f1_mean": 0.9617237853956894,
+        "f1_lowest": 0.9565085619033187,
+        "precision_mean": 0.9263541822016697,
+        "recall_mean": 0.9999366487171365,
+        "largest_group": 8,
+        "false_pairs_each": 2.512
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9976320884297225,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9952795831165778,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 15.0
+       },
+       "10": {
+        "f1_mean": 0.9788089027229754,
+        "f1_lowest": 0.9725816389402342,
+        "precision_mean": 0.9585258564995932,
+        "recall_mean": 1.0,
+        "largest_group": 15,
+        "false_pairs_each": 13.68
+       },
+       "100": {
+        "f1_mean": 0.814616349471847,
+        "f1_lowest": 0.8040842373962985,
+        "precision_mean": 0.6881809913124011,
+        "recall_mean": 0.9982895153626862,
+        "largest_group": 19,
+        "false_pairs_each": 14.304
+       }
+      }
+     }
+    },
+    "evidence": {
+     "chosen": {
+      "clip": 5.0,
+      "absent": 0.5
+     },
+     "validation_grid": [
+      {
+       "clip": 5.0,
+       "absent": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 5.0,
+       "absent": 1.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 5.0,
+       "absent": 2.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 5.0,
+       "absent": 4.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 5.0,
+       "absent": 8.0,
+       "pairs": 3373,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9976338361431529,
+       "f1": 0.9988155167308261,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 4
+      },
+      {
+       "clip": 10.0,
+       "absent": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 10.0,
+       "absent": 1.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 10.0,
+       "absent": 2.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 10.0,
+       "absent": 4.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 10.0,
+       "absent": 8.0,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      },
+      {
+       "clip": 20.0,
+       "absent": 0.5,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 20.0,
+       "absent": 1.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 20.0,
+       "absent": 2.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 20.0,
+       "absent": 4.0,
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      {
+       "clip": 20.0,
+       "absent": 8.0,
+       "pairs": 3378,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 0.9991126885536823,
+       "f1": 0.9995561473590767,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 1
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.997436556110034,
+        "f1_lowest": 0.9947043248014122,
+        "precision_mean": 0.9948924610274466,
+        "recall_mean": 1.0,
+        "largest_group": 12,
+        "false_pairs_each": 17.4
+       },
+       "10": {
+        "f1_mean": 0.9810456706886684,
+        "f1_lowest": 0.9739305775601326,
+        "precision_mean": 0.9628371641927649,
+        "recall_mean": 1.0,
+        "largest_group": 12,
+        "false_pairs_each": 13.08
+       },
+       "100": {
+        "f1_mean": 0.825829395909843,
+        "f1_lowest": 0.8057156580211337,
+        "precision_mean": 0.7047829340618188,
+        "recall_mean": 0.997338065661047,
+        "largest_group": 17,
+        "false_pairs_each": 14.148
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9982586245196192,
+        "f1_lowest": 0.9973451327433629,
+        "precision_mean": 0.9965245572073138,
+        "recall_mean": 1.0,
+        "largest_group": 9,
+        "false_pairs_each": 11.8
+       },
+       "10": {
+        "f1_mean": 0.9829734684506175,
+        "f1_lowest": 0.9777327935222672,
+        "precision_mean": 0.9665362953962797,
+        "recall_mean": 1.0,
+        "largest_group": 14,
+        "false_pairs_each": 11.72
+       },
+       "100": {
+        "f1_mean": 0.8247992638849985,
+        "f1_lowest": 0.808756314649988,
+        "precision_mean": 0.7036361072971011,
+        "recall_mean": 0.996687370600414,
+        "largest_group": 18,
+        "false_pairs_each": 14.22
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3155,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9974744250926919,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9949656761578979,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 16.0
+       },
+       "10": {
+        "f1_mean": 0.971364396085059,
+        "f1_lowest": 0.9675145571559913,
+        "precision_mean": 0.9443403916282609,
+        "recall_mean": 1.0,
+        "largest_group": 18,
+        "false_pairs_each": 18.62
+       },
+       "100": {
+        "f1_mean": 0.8135004612173617,
+        "f1_lowest": 0.8073559670781894,
+        "precision_mean": 0.688350956331441,
+        "recall_mean": 0.9942983845422869,
+        "largest_group": 17,
+        "false_pairs_each": 14.214
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9976320884297225,
+        "f1_lowest": 0.9952711223203027,
+        "precision_mean": 0.9952795831165778,
+        "recall_mean": 1.0,
+        "largest_group": 11,
+        "false_pairs_each": 15.0
+       },
+       "10": {
+        "f1_mean": 0.9788089027229754,
+        "f1_lowest": 0.9725816389402342,
+        "precision_mean": 0.9585258564995932,
+        "recall_mean": 1.0,
+        "largest_group": 15,
+        "false_pairs_each": 13.68
+       },
+       "100": {
+        "f1_mean": 0.8039974048429089,
+        "f1_lowest": 0.7901825047199497,
+        "precision_mean": 0.6756810495711851,
+        "recall_mean": 0.9927146024707,
+        "largest_group": 19,
+        "false_pairs_each": 15.06
+       }
+      }
+     }
+    },
+    "share, proposed": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9986710197404876,
+        "f1_lowest": 0.9979338842975207,
+        "precision_mean": 0.9973460002903523,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.9
+       },
+       "100": {
+        "f1_mean": 0.9856876304637486,
+        "f1_lowest": 0.9839930151338766,
+        "precision_mean": 0.9719570388675631,
+        "recall_mean": 0.9998225377107364,
+        "largest_group": 8,
+        "false_pairs_each": 0.976
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9990253241963727,
+        "f1_lowest": 0.9982285208148804,
+        "precision_mean": 0.9981715761989483,
+        "recall_mean": 0.9998816918071576,
+        "largest_group": 8,
+        "false_pairs_each": 6.2
+       },
+       "10": {
+        "f1_mean": 0.9909204478640932,
+        "f1_lowest": 0.9846916460125383,
+        "precision_mean": 0.9829461245758877,
+        "recall_mean": 0.9990535344572612,
+        "largest_group": 10,
+        "false_pairs_each": 5.88
+       },
+       "100": {
+        "f1_mean": 0.921983453907109,
+        "f1_lowest": 0.912037037037037,
+        "precision_mean": 0.8632754974445568,
+        "recall_mean": 0.9893522626441881,
+        "largest_group": 10,
+        "false_pairs_each": 5.304
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3155,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9999366687777075,
+        "f1_lowest": 0.9996833438885371,
+        "precision_mean": 0.9998733776511554,
+        "recall_mean": 1.0,
+        "largest_group": 6,
+        "false_pairs_each": 0.4
+       },
+       "10": {
+        "f1_mean": 0.998703366749087,
+        "f1_lowest": 0.9976299573392322,
+        "precision_mean": 0.9974108542082767,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.82
+       },
+       "100": {
+        "f1_mean": 0.9800496102886218,
+        "f1_lowest": 0.9754364282403831,
+        "precision_mean": 0.9609604014041363,
+        "recall_mean": 0.9999366487171365,
+        "largest_group": 8,
+        "false_pairs_each": 1.284
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9995251110657433,
+        "f1_lowest": 0.9988918790565141,
+        "precision_mean": 0.9992405663712768,
+        "recall_mean": 0.9998099461514096,
+        "largest_group": 6,
+        "false_pairs_each": 2.4
+       },
+       "10": {
+        "f1_mean": 0.9912369242200431,
+        "f1_lowest": 0.989486897850306,
+        "precision_mean": 0.9831811071646156,
+        "recall_mean": 0.9994298384542286,
+        "largest_group": 8,
+        "false_pairs_each": 5.4
+       },
+       "100": {
+        "f1_mean": 0.9228755583476016,
+        "f1_lowest": 0.9167523124357657,
+        "precision_mean": 0.864617973878252,
+        "recall_mean": 0.9896103896103895,
+        "largest_group": 12,
+        "false_pairs_each": 4.896
+       }
+      }
+     }
+    },
+    "share, proposed, links by weight only": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9956436869511153,
+        "f1_lowest": 0.9933852712038806,
+        "precision_mean": 0.9916225125239295,
+        "recall_mean": 0.9997042295178942,
+        "largest_group": 8,
+        "false_pairs_each": 2.86
+       },
+       "100": {
+        "f1_mean": 0.9607283043438022,
+        "f1_lowest": 0.9574105621805792,
+        "precision_mean": 0.9265197751243818,
+        "recall_mean": 0.9975746820467318,
+        "largest_group": 8,
+        "false_pairs_each": 2.676
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9990253241963727,
+        "f1_lowest": 0.9982285208148804,
+        "precision_mean": 0.9981715761989483,
+        "recall_mean": 0.9998816918071576,
+        "largest_group": 8,
+        "false_pairs_each": 6.2
+       },
+       "10": {
+        "f1_mean": 0.9909204478640932,
+        "f1_lowest": 0.9846916460125383,
+        "precision_mean": 0.9829461245758877,
+        "recall_mean": 0.9990535344572612,
+        "largest_group": 10,
+        "false_pairs_each": 5.88
+       },
+       "100": {
+        "f1_mean": 0.921983453907109,
+        "f1_lowest": 0.912037037037037,
+        "precision_mean": 0.8632754974445568,
+        "recall_mean": 0.9893522626441881,
+        "largest_group": 10,
+        "false_pairs_each": 5.304
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3155,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9995572821194715,
+        "f1_lowest": 0.9981030667088208,
+        "precision_mean": 0.9991160409518812,
+        "recall_mean": 1.0,
+        "largest_group": 8,
+        "false_pairs_each": 2.8
+       },
+       "10": {
+        "f1_mean": 0.99658981038124,
+        "f1_lowest": 0.9958990536277603,
+        "precision_mean": 0.9935794062357385,
+        "recall_mean": 0.9996198923028192,
+        "largest_group": 8,
+        "false_pairs_each": 2.04
+       },
+       "100": {
+        "f1_mean": 0.9584835748236479,
+        "f1_lowest": 0.9499622071050642,
+        "precision_mean": 0.92235936678321,
+        "recall_mean": 0.9975926512511879,
+        "largest_group": 8,
+        "false_pairs_each": 2.654
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9995251110657433,
+        "f1_lowest": 0.9988918790565141,
+        "precision_mean": 0.9992405663712768,
+        "recall_mean": 0.9998099461514096,
+        "largest_group": 6,
+        "false_pairs_each": 2.4
+       },
+       "10": {
+        "f1_mean": 0.9912369242200431,
+        "f1_lowest": 0.989486897850306,
+        "precision_mean": 0.9831811071646156,
+        "recall_mean": 0.9994298384542286,
+        "largest_group": 8,
+        "false_pairs_each": 5.4
+       },
+       "100": {
+        "f1_mean": 0.9228755583476016,
+        "f1_lowest": 0.9167523124357657,
+        "precision_mean": 0.864617973878252,
+        "recall_mean": 0.9896103896103895,
+        "largest_group": 12,
+        "false_pairs_each": 4.896
+       }
+      }
+     }
+    },
+    "share, proposed, without cores": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9986710197404876,
+        "f1_lowest": 0.9979338842975207,
+        "precision_mean": 0.9973460002903523,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.9
+       },
+       "100": {
+        "f1_mean": 0.9853712777417407,
+        "f1_lowest": 0.9837067209775967,
+        "precision_mean": 0.971398929065127,
+        "recall_mean": 0.9997633836143154,
+        "largest_group": 8,
+        "false_pairs_each": 0.996
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9990253241963727,
+        "f1_lowest": 0.9982285208148804,
+        "precision_mean": 0.9981715761989483,
+        "recall_mean": 0.9998816918071576,
+        "largest_group": 8,
+        "false_pairs_each": 6.2
+       },
+       "10": {
+        "f1_mean": 0.9904912872761166,
+        "f1_lowest": 0.9848352289297171,
+        "precision_mean": 0.9817641587567119,
+        "recall_mean": 0.9994084590357882,
+        "largest_group": 11,
+        "false_pairs_each": 6.3
+       },
+       "100": {
+        "f1_mean": 0.9106493342978343,
+        "f1_lowest": 0.9012644605864945,
+        "precision_mean": 0.844028529241409,
+        "recall_mean": 0.9888198757763975,
+        "largest_group": 12,
+        "false_pairs_each": 6.188
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3155,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9999366687777075,
+        "f1_lowest": 0.9996833438885371,
+        "precision_mean": 0.9998733776511554,
+        "recall_mean": 1.0,
+        "largest_group": 6,
+        "false_pairs_each": 0.4
+       },
+       "10": {
+        "f1_mean": 0.998703366749087,
+        "f1_lowest": 0.9976299573392322,
+        "precision_mean": 0.9974108542082767,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.82
+       },
+       "100": {
+        "f1_mean": 0.9800496102886218,
+        "f1_lowest": 0.9754364282403831,
+        "precision_mean": 0.9609604014041363,
+        "recall_mean": 0.9999366487171365,
+        "largest_group": 8,
+        "false_pairs_each": 1.284
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9995251110657433,
+        "f1_lowest": 0.9988918790565141,
+        "precision_mean": 0.9992405663712768,
+        "recall_mean": 0.9998099461514096,
+        "largest_group": 6,
+        "false_pairs_each": 2.4
+       },
+       "10": {
+        "f1_mean": 0.9862511909680878,
+        "f1_lowest": 0.9840674789128397,
+        "precision_mean": 0.9736082834846282,
+        "recall_mean": 0.9992397846056382,
+        "largest_group": 12,
+        "false_pairs_each": 8.56
+       },
+       "100": {
+        "f1_mean": 0.9146036469410141,
+        "f1_lowest": 0.9006755785539744,
+        "precision_mean": 0.8505609022344316,
+        "recall_mean": 0.9894203357617991,
+        "largest_group": 12,
+        "false_pairs_each": 5.51
+       }
+      }
+     }
+    },
+    "share, proposed, without places": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 3381,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 623,
+       "links": 3373,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9997340032394522,
+        "f1_lowest": 0.999113475177305,
+        "precision_mean": 0.999468399198437,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.9986710197404876,
+        "f1_lowest": 0.9979338842975207,
+        "precision_mean": 0.9973460002903523,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.9
+       },
+       "100": {
+        "f1_mean": 0.9856876304637486,
+        "f1_lowest": 0.9839930151338766,
+        "precision_mean": 0.9719570388675631,
+        "recall_mean": 0.9998225377107364,
+        "largest_group": 8,
+        "false_pairs_each": 0.976
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9987886378058402,
+        "f1_lowest": 0.9982285208148804,
+        "precision_mean": 0.9979940088713365,
+        "recall_mean": 0.9995859213250518,
+        "largest_group": 8,
+        "false_pairs_each": 6.8
+       },
+       "10": {
+        "f1_mean": 0.9883006985863922,
+        "f1_lowest": 0.9846916460125383,
+        "precision_mean": 0.9804256223302742,
+        "recall_mean": 0.9963324460218871,
+        "largest_group": 10,
+        "false_pairs_each": 6.74
+       },
+       "100": {
+        "f1_mean": 0.8929682442290362,
+        "f1_lowest": 0.8880434782608695,
+        "precision_mean": 0.834892372527419,
+        "recall_mean": 0.9598343685300208,
+        "largest_group": 10,
+        "false_pairs_each": 6.424
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 3157,
+       "false_pairs": 0,
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "largest_group": 6,
+       "groups": 542,
+       "links": 3155,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9999366687777075,
+        "f1_lowest": 0.9996833438885371,
+        "precision_mean": 0.9998733776511554,
+        "recall_mean": 1.0,
+        "largest_group": 6,
+        "false_pairs_each": 0.4
+       },
+       "10": {
+        "f1_mean": 0.998703366749087,
+        "f1_lowest": 0.9976299573392322,
+        "precision_mean": 0.9974108542082767,
+        "recall_mean": 1.0,
+        "largest_group": 7,
+        "false_pairs_each": 0.82
+       },
+       "100": {
+        "f1_mean": 0.9800496102886218,
+        "f1_lowest": 0.9754364282403831,
+        "precision_mean": 0.9609604014041363,
+        "recall_mean": 0.9999366487171365,
+        "largest_group": 8,
+        "false_pairs_each": 1.284
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9989548692268378,
+        "f1_lowest": 0.9984162179284131,
+        "precision_mean": 0.9987336356304934,
+        "recall_mean": 0.9991764333227747,
+        "largest_group": 6,
+        "false_pairs_each": 4.0
+       },
+       "10": {
+        "f1_mean": 0.9861778978434668,
+        "f1_lowest": 0.9850793152190985,
+        "precision_mean": 0.9781301112938617,
+        "recall_mean": 0.9943617358251504,
+        "largest_group": 8,
+        "false_pairs_each": 7.02
+       },
+       "100": {
+        "f1_mean": 0.8808433457835498,
+        "f1_lowest": 0.8736919675755342,
+        "precision_mean": 0.8236238309281958,
+        "recall_mean": 0.9466582198289515,
+        "largest_group": 10,
+        "false_pairs_each": 6.404
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "dataset": "historical_50k",
+   "schema": "names, birth, postcode, occupation",
+   "records": {
+    "validation": 25700,
+    "test": 24878
+   },
+   "true_pairs": {
+    "validation": 154050,
+    "test": 149911
+   },
+   "pairs_returned": {
+    "validation": 170878,
+    "test": 165064
+   },
+   "prior": {
+    "validation": -11.07209991495391,
+    "test": -11.078816548407026
+   },
+   "record_benchmark_closure": {
+    "validation": {
+     "threshold": 16.37695006311204,
+     "pairs": 142410,
+     "precision": 0.9577347096411769,
+     "recall": 0.8853683868873742,
+     "f1": 0.9201308776900763,
+     "largest_group": 54
+    },
+    "test": {
+     "threshold": 16.37695006311204,
+     "pairs": 137477,
+     "precision": 0.9639503335103327,
+     "recall": 0.8839978387176392,
+     "f1": 0.9222444917672276,
+     "largest_group": 39
+    }
+   },
+   "strategies": {
+    "closure": {
+     "chosen": {
+      "min_probability": 0.98
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 295360432,
+       "false_pairs": 295207393,
+       "precision": 0.0005181432020657391,
+       "recall": 0.9934371957156767,
+       "f1": 0.0010357461939885571,
+       "largest_group": 24305,
+       "groups": 209,
+       "links": 170878,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 214183724,
+       "false_pairs": 214031801,
+       "precision": 0.0007093116001662199,
+       "recall": 0.986192794547225,
+       "f1": 0.001417603599820907,
+       "largest_group": 20696,
+       "groups": 594,
+       "links": 148180,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 70382462,
+       "false_pairs": 70231975,
+       "precision": 0.002138132081824589,
+       "recall": 0.9768711457319053,
+       "f1": 0.004266924908336835,
+       "largest_group": 11851,
+       "groups": 1250,
+       "links": 137313,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 12110698,
+       "false_pairs": 11961574,
+       "precision": 0.012313410837261403,
+       "recall": 0.9680233690360273,
+       "f1": 0.024317499226237667,
+       "largest_group": 4767,
+       "groups": 1681,
+       "links": 131629,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 554407,
+       "false_pairs": 406756,
+       "precision": 0.2663223949192561,
+       "recall": 0.9584615384615385,
+       "f1": 0.4168241685804502,
+       "largest_group": 648,
+       "groups": 2127,
+       "links": 125380,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 284592,
+       "false_pairs": 138781,
+       "precision": 0.5123510147860797,
+       "recall": 0.946517364492048,
+       "f1": 0.6648291773245608,
+       "largest_group": 394,
+       "groups": 2360,
+       "links": 119921,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 225939,
+       "false_pairs": 81483,
+       "precision": 0.6393584108985169,
+       "recall": 0.9377215189873418,
+       "f1": 0.7603167460110688,
+       "largest_group": 308,
+       "groups": 2454,
+       "links": 116562,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 173329,
+       "false_pairs": 31066,
+       "precision": 0.8207685961379804,
+       "recall": 0.9234858812074002,
+       "f1": 0.8691027830129605,
+       "largest_group": 163,
+       "groups": 2554,
+       "links": 111788,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 160706,
+       "false_pairs": 21393,
+       "precision": 0.8668811369830622,
+       "recall": 0.9043362544628367,
+       "f1": 0.885212672673436,
+       "largest_group": 154,
+       "groups": 2620,
+       "links": 107041,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 140476,
+       "false_pairs": 4854,
+       "precision": 0.9654460548421082,
+       "recall": 0.8803765011359949,
+       "f1": 0.9209509516986616,
+       "largest_group": 38,
+       "groups": 2677,
+       "links": 101315,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 135159,
+       "false_pairs": 3197,
+       "precision": 0.9763463772297812,
+       "recall": 0.8566179811749433,
+       "f1": 0.9125718770854295,
+       "largest_group": 36,
+       "groups": 2701,
+       "links": 96737,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 129937,
+       "false_pairs": 1538,
+       "precision": 0.9881634946166219,
+       "recall": 0.8334891269068484,
+       "f1": 0.9042597020286139,
+       "largest_group": 36,
+       "groups": 2737,
+       "links": 92444,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 118784,
+       "false_pairs": 770,
+       "precision": 0.9935176454741379,
+       "recall": 0.7660759493670886,
+       "f1": 0.865097458527896,
+       "largest_group": 34,
+       "groups": 2795,
+       "links": 82100,
+       "unfollowed": 0
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 101719,
+       "false_pairs": 310,
+       "precision": 0.9969523884426705,
+       "recall": 0.6582862706913339,
+       "f1": 0.7929733470436214,
+       "largest_group": 32,
+       "groups": 2856,
+       "links": 68356,
+       "unfollowed": 0
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 140476,
+       "false_pairs": 4854,
+       "precision": 0.9654460548421082,
+       "recall": 0.8803765011359949,
+       "f1": 0.9209509516986616,
+       "largest_group": 38,
+       "groups": 2677,
+       "links": 101315,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.920476119474916,
+        "f1_lowest": 0.9197705015869571,
+        "precision_mean": 0.9644035037932618,
+        "recall_mean": 0.8803765011359947,
+        "largest_group": 39,
+        "false_pairs_each": 152.0
+       },
+       "10": {
+        "f1_mean": 0.9157420574496797,
+        "f1_lowest": 0.9137901992359366,
+        "precision_mean": 0.9540728665994189,
+        "recall_mean": 0.8803765011359947,
+        "largest_group": 51,
+        "false_pairs_each": 167.6
+       },
+       "100": {
+        "f1_mean": 0.8757688572078383,
+        "f1_lowest": 0.8722317084543231,
+        "precision_mean": 0.871228155029603,
+        "recall_mean": 0.8803765011359947,
+        "largest_group": 65,
+        "false_pairs_each": 151.984
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9206662658644647,
+        "f1_lowest": 0.9203277409285993,
+        "precision_mean": 0.9648066577816599,
+        "recall_mean": 0.8803881856540083,
+        "largest_group": 38,
+        "false_pairs_each": 93.2
+       },
+       "10": {
+        "f1_mean": 0.9172774873841825,
+        "f1_lowest": 0.9158326918142161,
+        "precision_mean": 0.9573342849129964,
+        "recall_mean": 0.8804401168451802,
+        "largest_group": 38,
+        "false_pairs_each": 119.14
+       },
+       "100": {
+        "f1_mean": 0.8853055532257177,
+        "f1_lowest": 0.8805059185989947,
+        "precision_mean": 0.8893219428238656,
+        "recall_mean": 0.8813437195715677,
+        "largest_group": 63,
+        "false_pairs_each": 120.496
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 135638,
+       "false_pairs": 3909,
+       "precision": 0.9711806425927837,
+       "recall": 0.8787147040577409,
+       "f1": 0.9226367453571891,
+       "largest_group": 39,
+       "groups": 2581,
+       "links": 97941,
+       "unfollowed": 0
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9218568736706038,
+        "f1_lowest": 0.9213493362429533,
+        "precision_mean": 0.9694543126688717,
+        "recall_mean": 0.8787147040577409,
+        "largest_group": 40,
+        "false_pairs_each": 241.6
+       },
+       "10": {
+        "f1_mean": 0.9183136433942863,
+        "f1_lowest": 0.9159360028925246,
+        "precision_mean": 0.9616572111297387,
+        "recall_mean": 0.8787147040577409,
+        "largest_group": 40,
+        "false_pairs_each": 134.52
+       },
+       "100": {
+        "f1_mean": 0.8729087853839681,
+        "f1_lowest": 0.8686669524217746,
+        "precision_mean": 0.8671949146067922,
+        "recall_mean": 0.8787147040577409,
+        "largest_group": 73,
+        "false_pairs_each": 162.7
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9221711448577296,
+        "f1_lowest": 0.9216555362371568,
+        "precision_mean": 0.9701496664128187,
+        "recall_mean": 0.8787147040577409,
+        "largest_group": 39,
+        "false_pairs_each": 144.2
+       },
+       "10": {
+        "f1_mean": 0.9192799294082347,
+        "f1_lowest": 0.9190103512736809,
+        "precision_mean": 0.9636676048424311,
+        "recall_mean": 0.8788014221771585,
+        "largest_group": 44,
+        "false_pairs_each": 105.8
+       },
+       "100": {
+        "f1_mean": 0.8840243849262276,
+        "f1_lowest": 0.878152197427321,
+        "precision_mean": 0.8886313124577014,
+        "recall_mean": 0.8794898306328423,
+        "largest_group": 72,
+        "false_pairs_each": 126.228
+       }
+      }
+     }
+    },
+    "cliques": {
+     "chosen": {
+      "min_probability": 0.05
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 101748,
+       "false_pairs": 1239,
+       "precision": 0.9878228564689232,
+       "recall": 0.652444011684518,
+       "f1": 0.785846644618019,
+       "largest_group": 22,
+       "groups": 3931,
+       "links": 170878,
+       "unfollowed": 69130
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 97055,
+       "false_pairs": 788,
+       "precision": 0.9918808922775746,
+       "recall": 0.6249074975657254,
+       "f1": 0.7667469783556679,
+       "largest_group": 22,
+       "groups": 3979,
+       "links": 148180,
+       "unfollowed": 51125
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 92265,
+       "false_pairs": 555,
+       "precision": 0.9939847179320436,
+       "recall": 0.5953261927945472,
+       "f1": 0.7446562328725412,
+       "largest_group": 21,
+       "groups": 4054,
+       "links": 137313,
+       "unfollowed": 45048
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 88468,
+       "false_pairs": 484,
+       "precision": 0.9945290952660849,
+       "recall": 0.5711392405063291,
+       "f1": 0.7255873790811403,
+       "largest_group": 21,
+       "groups": 4088,
+       "links": 131629,
+       "unfollowed": 43161
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 84508,
+       "false_pairs": 342,
+       "precision": 0.9959530458654802,
+       "recall": 0.5463550795196365,
+       "f1": 0.7056229512319854,
+       "largest_group": 21,
+       "groups": 4129,
+       "links": 125380,
+       "unfollowed": 40872
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 80595,
+       "false_pairs": 208,
+       "precision": 0.9974191947391278,
+       "recall": 0.5218240830899059,
+       "f1": 0.6851797396066399,
+       "largest_group": 21,
+       "groups": 4204,
+       "links": 119921,
+       "unfollowed": 39326
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 77565,
+       "false_pairs": 132,
+       "precision": 0.9982982015084123,
+       "recall": 0.5026484907497566,
+       "f1": 0.6686354510718218,
+       "largest_group": 21,
+       "groups": 4254,
+       "links": 116562,
+       "unfollowed": 38997
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 73310,
+       "false_pairs": 95,
+       "precision": 0.9987041331332697,
+       "recall": 0.4752677702044791,
+       "f1": 0.6440446868402534,
+       "largest_group": 21,
+       "groups": 4314,
+       "links": 111788,
+       "unfollowed": 38478
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 69072,
+       "false_pairs": 68,
+       "precision": 0.9990155200370627,
+       "recall": 0.4479324894514768,
+       "f1": 0.618531565690519,
+       "largest_group": 21,
+       "groups": 4402,
+       "links": 107041,
+       "unfollowed": 37969
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 64693,
+       "false_pairs": 45,
+       "precision": 0.9993044069682964,
+       "recall": 0.41965595585848753,
+       "f1": 0.5910863433344152,
+       "largest_group": 18,
+       "groups": 4430,
+       "links": 101315,
+       "unfollowed": 36622
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 61043,
+       "false_pairs": 44,
+       "precision": 0.9992791966318825,
+       "recall": 0.39596884128529697,
+       "f1": 0.5671872166923144,
+       "largest_group": 18,
+       "groups": 4512,
+       "links": 96737,
+       "unfollowed": 35694
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 58087,
+       "false_pairs": 40,
+       "precision": 0.9993113777609448,
+       "recall": 0.3768062317429406,
+       "f1": 0.5472595539674833,
+       "largest_group": 18,
+       "groups": 4544,
+       "links": 92444,
+       "unfollowed": 34357
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 51166,
+       "false_pairs": 27,
+       "precision": 0.999472305828089,
+       "recall": 0.3319636481661798,
+       "f1": 0.49839193825042877,
+       "largest_group": 18,
+       "groups": 4575,
+       "links": 82100,
+       "unfollowed": 30934
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 42928,
+       "false_pairs": 25,
+       "precision": 0.9994176295191949,
+       "recall": 0.27850048685491724,
+       "f1": 0.4356120988130654,
+       "largest_group": 15,
+       "groups": 4497,
+       "links": 68356,
+       "unfollowed": 25428
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 101748,
+       "false_pairs": 1239,
+       "precision": 0.9878228564689232,
+       "recall": 0.652444011684518,
+       "f1": 0.785846644618019,
+       "largest_group": 22,
+       "groups": 3931,
+       "links": 170878,
+       "unfollowed": 69130
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.7857786779239009,
+        "f1_lowest": 0.7856679256496274,
+        "precision_mean": 0.9878134364090139,
+        "recall_mean": 0.6523544303797468,
+        "largest_group": 22,
+        "false_pairs_each": 0.8
+       },
+       "10": {
+        "f1_mean": 0.7850738554050867,
+        "f1_lowest": 0.784868755623362,
+        "precision_mean": 0.9876644615268109,
+        "recall_mean": 0.6514482310938007,
+        "largest_group": 22,
+        "false_pairs_each": 1.44
+       },
+       "100": {
+        "f1_mean": 0.77854825757443,
+        "f1_lowest": 0.7781945427380671,
+        "precision_mean": 0.9867332379247463,
+        "recall_mean": 0.6429055501460564,
+        "largest_group": 22,
+        "false_pairs_each": 0.926
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.7857480748550767,
+        "f1_lowest": 0.7856838450621073,
+        "precision_mean": 0.9878030317470443,
+        "recall_mean": 0.6523167802661474,
+        "largest_group": 22,
+        "false_pairs_each": 1.8
+       },
+       "10": {
+        "f1_mean": 0.784956139989726,
+        "f1_lowest": 0.7846990686389606,
+        "precision_mean": 0.9876769497193232,
+        "recall_mean": 0.651280753002272,
+        "largest_group": 22,
+        "false_pairs_each": 1.28
+       },
+       "100": {
+        "f1_mean": 0.7775795285023944,
+        "f1_lowest": 0.7769836805815047,
+        "precision_mean": 0.986052883419674,
+        "recall_mean": 0.641873417721519,
+        "largest_group": 22,
+        "false_pairs_each": 1.596
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 98848,
+       "false_pairs": 1331,
+       "precision": 0.9865348818387828,
+       "recall": 0.6504992962491079,
+       "f1": 0.7840279145679152,
+       "largest_group": 20,
+       "groups": 3782,
+       "links": 165064,
+       "unfollowed": 66216
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.7839455693574346,
+        "f1_lowest": 0.783926992039881,
+        "precision_mean": 0.9865226928472408,
+        "recall_mean": 0.6503912321310644,
+        "largest_group": 20,
+        "false_pairs_each": 1.0
+       },
+       "10": {
+        "f1_mean": 0.7832772192089414,
+        "f1_lowest": 0.783136892071282,
+        "precision_mean": 0.9864327125736999,
+        "recall_mean": 0.6495107096877482,
+        "largest_group": 20,
+        "false_pairs_each": 0.82
+       },
+       "100": {
+        "f1_mean": 0.7768005371284347,
+        "f1_lowest": 0.7763790859184878,
+        "precision_mean": 0.9854193734648741,
+        "recall_mean": 0.641080374355451,
+        "largest_group": 20,
+        "false_pairs_each": 0.91
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.7839378110990775,
+        "f1_lowest": 0.7838798385410803,
+        "precision_mean": 0.98651654020889,
+        "recall_mean": 0.6503832273815797,
+        "largest_group": 20,
+        "false_pairs_each": 1.6
+       },
+       "10": {
+        "f1_mean": 0.7831804365749306,
+        "f1_lowest": 0.7830540112157954,
+        "precision_mean": 0.986390371199294,
+        "recall_mean": 0.6493959749451341,
+        "largest_group": 20,
+        "false_pairs_each": 1.22
+       },
+       "100": {
+        "f1_mean": 0.7753150869925663,
+        "f1_lowest": 0.7746616809116809,
+        "precision_mean": 0.984590630428104,
+        "recall_mean": 0.6394087158380639,
+        "largest_group": 20,
+        "false_pairs_each": 1.692
+       }
+      }
+     }
+    },
+    "bridges": {
+     "chosen": {
+      "min_probability": 0.98
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "pairs": 221313316,
+       "false_pairs": 221161330,
+       "precision": 0.0006867458440684156,
+       "recall": 0.986601752677702,
+       "f1": 0.001372536304062062,
+       "largest_group": 21038,
+       "groups": 576,
+       "links": 170878,
+       "unfollowed": 886
+      },
+      {
+       "min_probability": 0.1,
+       "pairs": 90276869,
+       "false_pairs": 90126476,
+       "precision": 0.0016659084621111527,
+       "recall": 0.9762609542356377,
+       "f1": 0.003326141139846207,
+       "largest_group": 13429,
+       "groups": 1185,
+       "links": 148180,
+       "unfollowed": 1032
+      },
+      {
+       "min_probability": 0.2,
+       "pairs": 1664478,
+       "false_pairs": 1515603,
+       "precision": 0.0894424558329999,
+       "recall": 0.9664070107108081,
+       "f1": 0.1637313255556142,
+       "largest_group": 1471,
+       "groups": 1853,
+       "links": 137313,
+       "unfollowed": 853
+      },
+      {
+       "min_probability": 0.3,
+       "pairs": 722292,
+       "false_pairs": 574329,
+       "precision": 0.2048520542938313,
+       "recall": 0.9604868549172346,
+       "f1": 0.33768323325824845,
+       "largest_group": 915,
+       "groups": 2131,
+       "links": 131629,
+       "unfollowed": 583
+      },
+      {
+       "min_probability": 0.5,
+       "pairs": 296602,
+       "false_pairs": 150167,
+       "precision": 0.49370874100646656,
+       "recall": 0.9505679974034404,
+       "f1": 0.6498806174165431,
+       "largest_group": 414,
+       "groups": 2362,
+       "links": 125380,
+       "unfollowed": 351
+      },
+      {
+       "min_probability": 0.7,
+       "pairs": 214224,
+       "false_pairs": 69615,
+       "precision": 0.67503641048622,
+       "recall": 0.9387147030185005,
+       "f1": 0.7853337460695026,
+       "largest_group": 294,
+       "groups": 2513,
+       "links": 119921,
+       "unfollowed": 263
+      },
+      {
+       "min_probability": 0.8,
+       "pairs": 193945,
+       "false_pairs": 50955,
+       "precision": 0.7372708757637475,
+       "recall": 0.9282051282051282,
+       "f1": 0.8217934165720772,
+       "largest_group": 272,
+       "groups": 2578,
+       "links": 116562,
+       "unfollowed": 235
+      },
+      {
+       "min_probability": 0.9,
+       "pairs": 154677,
+       "false_pairs": 14095,
+       "precision": 0.9088746226006452,
+       "recall": 0.9125738396624472,
+       "f1": 0.910720474723623,
+       "largest_group": 96,
+       "groups": 2635,
+       "links": 111788,
+       "unfollowed": 199
+      },
+      {
+       "min_probability": 0.95,
+       "pairs": 147081,
+       "false_pairs": 9726,
+       "precision": 0.9338731719256737,
+       "recall": 0.8916260954235637,
+       "f1": 0.9122607768711956,
+       "largest_group": 90,
+       "groups": 2697,
+       "links": 107041,
+       "unfollowed": 205
+      },
+      {
+       "min_probability": 0.98,
+       "pairs": 137087,
+       "false_pairs": 3323,
+       "precision": 0.9757599188836287,
+       "recall": 0.8683154819863681,
+       "f1": 0.9189075933323487,
+       "largest_group": 37,
+       "groups": 2737,
+       "links": 101315,
+       "unfollowed": 162
+      },
+      {
+       "min_probability": 0.99,
+       "pairs": 132085,
+       "false_pairs": 2495,
+       "precision": 0.9811106484460764,
+       "recall": 0.8412203829925349,
+       "f1": 0.9057962150733044,
+       "largest_group": 36,
+       "groups": 2769,
+       "links": 96737,
+       "unfollowed": 187
+      },
+      {
+       "min_probability": 0.995,
+       "pairs": 127039,
+       "false_pairs": 1382,
+       "precision": 0.9891214508930328,
+       "recall": 0.8156897111327491,
+       "f1": 0.8940726958365499,
+       "largest_group": 36,
+       "groups": 2814,
+       "links": 92444,
+       "unfollowed": 204
+      },
+      {
+       "min_probability": 0.999,
+       "pairs": 115824,
+       "false_pairs": 763,
+       "precision": 0.9934124188423815,
+       "recall": 0.7469068484258358,
+       "f1": 0.852701631131565,
+       "largest_group": 34,
+       "groups": 2877,
+       "links": 82100,
+       "unfollowed": 217
+      },
+      {
+       "min_probability": 0.9999,
+       "pairs": 98655,
+       "false_pairs": 54,
+       "precision": 0.9994526379808424,
+       "recall": 0.6400584225900682,
+       "f1": 0.7803644565798065,
+       "largest_group": 21,
+       "groups": 2956,
+       "links": 68356,
+       "unfollowed": 207
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 137087,
+       "false_pairs": 3323,
+       "precision": 0.9757599188836287,
+       "recall": 0.8683154819863681,
+       "f1": 0.9189075933323487,
+       "largest_group": 37,
+       "groups": 2737,
+       "links": 101315,
+       "unfollowed": 162
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9188956002810131,
+        "f1_lowest": 0.9188476280756709,
+        "precision_mean": 0.9757328749344817,
+        "recall_mean": 0.8683154819863681,
+        "largest_group": 37,
+        "false_pairs_each": 3.8
+       },
+       "10": {
+        "f1_mean": 0.9188479612248426,
+        "f1_lowest": 0.9187050507964638,
+        "precision_mean": 0.9756762683556266,
+        "recall_mean": 0.86827523531321,
+        "largest_group": 37,
+        "false_pairs_each": 1.16
+       },
+       "100": {
+        "f1_mean": 0.9181909472783385,
+        "f1_lowest": 0.9180100418295087,
+        "precision_mean": 0.9747341435284671,
+        "recall_mean": 0.8678481012658228,
+        "largest_group": 37,
+        "false_pairs_each": 1.424
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9187327911209472,
+        "f1_lowest": 0.9185542267956285,
+        "precision_mean": 0.9753658564933391,
+        "recall_mean": 0.8683154819863681,
+        "largest_group": 37,
+        "false_pairs_each": 55.4
+       },
+       "10": {
+        "f1_mean": 0.9158210181790922,
+        "f1_lowest": 0.9138102411181817,
+        "precision_mean": 0.968857798940933,
+        "recall_mean": 0.86829341123012,
+        "largest_group": 38,
+        "false_pairs_each": 97.78
+       },
+       "100": {
+        "f1_mean": 0.8987784686490331,
+        "f1_lowest": 0.8963405031012402,
+        "precision_mean": 0.9320935587299637,
+        "recall_mean": 0.8677766958779618,
+        "largest_group": 57,
+        "false_pairs_each": 64.208
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 131819,
+       "false_pairs": 1957,
+       "precision": 0.9851538852517467,
+       "recall": 0.8662606479844708,
+       "f1": 0.921889752600007,
+       "largest_group": 38,
+       "groups": 2646,
+       "links": 97941,
+       "unfollowed": 148
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9218836296263101,
+        "f1_lowest": 0.9218591377315225,
+        "precision_mean": 0.9851537050408113,
+        "recall_mean": 0.8662499749851579,
+        "largest_group": 38,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9218003659915753,
+        "f1_lowest": 0.9217249334516415,
+        "precision_mean": 0.9850066888829673,
+        "recall_mean": 0.866216621862305,
+        "largest_group": 38,
+        "false_pairs_each": 1.96
+       },
+       "100": {
+        "f1_mean": 0.9211791262792165,
+        "f1_lowest": 0.9209922187962374,
+        "precision_mean": 0.9839919477955966,
+        "recall_mean": 0.8659044366324018,
+        "largest_group": 38,
+        "false_pairs_each": 1.548
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9217056918193393,
+        "f1_lowest": 0.9213795647886024,
+        "precision_mean": 0.984747497734487,
+        "recall_mean": 0.8662499749851579,
+        "largest_group": 38,
+        "false_pairs_each": 54.4
+       },
+       "10": {
+        "f1_mean": 0.919843979562066,
+        "f1_lowest": 0.9194068525591784,
+        "precision_mean": 0.9805431400195561,
+        "recall_mean": 0.8662219583619614,
+        "largest_group": 38,
+        "false_pairs_each": 61.98
+       },
+       "100": {
+        "f1_mean": 0.8966181794243653,
+        "f1_lowest": 0.8925880088008801,
+        "precision_mean": 0.929682680391859,
+        "recall_mean": 0.8658444010112667,
+        "largest_group": 45,
+        "false_pairs_each": 78.67
+       }
+      }
+     }
+    },
+    "share": {
+     "chosen": {
+      "min_probability": 0.8,
+      "share": 0.1
+     },
+     "validation_grid": [
+      {
+       "min_probability": 0.05,
+       "share": 0.1,
+       "pairs": 217791,
+       "false_pairs": 70265,
+       "precision": 0.6773741798329591,
+       "recall": 0.9576501135994807,
+       "f1": 0.7934896904859873,
+       "largest_group": 100,
+       "groups": 2120,
+       "links": 170878,
+       "unfollowed": 23108
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.15,
+       "pairs": 192768,
+       "false_pairs": 46930,
+       "precision": 0.756546729747676,
+       "recall": 0.9466926322622525,
+       "f1": 0.8410059454814918,
+       "largest_group": 100,
+       "groups": 2299,
+       "links": 170878,
+       "unfollowed": 24724
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.2,
+       "pairs": 178933,
+       "false_pairs": 34320,
+       "precision": 0.8081963640021684,
+       "recall": 0.9387406686140863,
+       "f1": 0.8685908890243647,
+       "largest_group": 100,
+       "groups": 2411,
+       "links": 170878,
+       "unfollowed": 26212
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.25,
+       "pairs": 172117,
+       "false_pairs": 28077,
+       "precision": 0.8368725924806962,
+       "recall": 0.9350210970464135,
+       "f1": 0.8832285301701276,
+       "largest_group": 100,
+       "groups": 2478,
+       "links": 170878,
+       "unfollowed": 27158
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.3,
+       "pairs": 167213,
+       "false_pairs": 23965,
+       "precision": 0.8566798036037868,
+       "recall": 0.9298799091204154,
+       "f1": 0.8917802548068093,
+       "largest_group": 100,
+       "groups": 2554,
+       "links": 170878,
+       "unfollowed": 27930
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.4,
+       "pairs": 159525,
+       "false_pairs": 18097,
+       "precision": 0.8865569659927911,
+       "recall": 0.9180655631288542,
+       "f1": 0.9020361954875229,
+       "largest_group": 83,
+       "groups": 2644,
+       "links": 170878,
+       "unfollowed": 29805
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.5,
+       "pairs": 153449,
+       "false_pairs": 13890,
+       "precision": 0.9094813260431804,
+       "recall": 0.9059331385913665,
+       "f1": 0.9077037648902923,
+       "largest_group": 66,
+       "groups": 2724,
+       "links": 170878,
+       "unfollowed": 31509
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.6,
+       "pairs": 146492,
+       "false_pairs": 10335,
+       "precision": 0.9294500723589001,
+       "recall": 0.883849399545602,
+       "f1": 0.9060763553846051,
+       "largest_group": 48,
+       "groups": 2810,
+       "links": 170878,
+       "unfollowed": 34509
+      },
+      {
+       "min_probability": 0.05,
+       "share": 0.8,
+       "pairs": 129696,
+       "false_pairs": 6096,
+       "precision": 0.9529977794226498,
+       "recall": 0.8023369036027264,
+       "f1": 0.8712017085703411,
+       "largest_group": 42,
+       "groups": 3149,
+       "links": 170878,
+       "unfollowed": 44862
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.1,
+       "pairs": 185460,
+       "false_pairs": 38079,
+       "precision": 0.7946780977030088,
+       "recall": 0.9567088607594937,
+       "f1": 0.8681982857647788,
+       "largest_group": 100,
+       "groups": 2340,
+       "links": 148180,
+       "unfollowed": 9316
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.15,
+       "pairs": 169163,
+       "false_pairs": 23246,
+       "precision": 0.8625822431619208,
+       "recall": 0.9472054527750731,
+       "f1": 0.9029154149121478,
+       "largest_group": 74,
+       "groups": 2472,
+       "links": 148180,
+       "unfollowed": 10724
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.2,
+       "pairs": 162376,
+       "false_pairs": 17222,
+       "precision": 0.8939375277134551,
+       "recall": 0.9422525154170723,
+       "f1": 0.9174593743876925,
+       "largest_group": 61,
+       "groups": 2545,
+       "links": 148180,
+       "unfollowed": 11623
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.25,
+       "pairs": 158218,
+       "false_pairs": 13683,
+       "precision": 0.9135180573638904,
+       "recall": 0.9382343395001623,
+       "f1": 0.9257112480305381,
+       "largest_group": 54,
+       "groups": 2592,
+       "links": 148180,
+       "unfollowed": 12364
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.3,
+       "pairs": 154577,
+       "false_pairs": 11242,
+       "precision": 0.9272724920266275,
+       "recall": 0.9304446608244077,
+       "f1": 0.9288558680867196,
+       "largest_group": 39,
+       "groups": 2637,
+       "links": 148180,
+       "unfollowed": 13046
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.4,
+       "pairs": 149770,
+       "false_pairs": 8803,
+       "precision": 0.9412232089203445,
+       "recall": 0.9150730282375852,
+       "f1": 0.9279639260088209,
+       "largest_group": 39,
+       "groups": 2714,
+       "links": 148180,
+       "unfollowed": 14186
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.5,
+       "pairs": 145591,
+       "false_pairs": 7290,
+       "precision": 0.9499282235852491,
+       "recall": 0.897766958779617,
+       "f1": 0.9231113232167827,
+       "largest_group": 36,
+       "groups": 2782,
+       "links": 148180,
+       "unfollowed": 15422
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.6,
+       "pairs": 140197,
+       "false_pairs": 5877,
+       "precision": 0.9580804154154511,
+       "recall": 0.8719246997728011,
+       "f1": 0.9129744738264112,
+       "largest_group": 36,
+       "groups": 2865,
+       "links": 148180,
+       "unfollowed": 17817
+      },
+      {
+       "min_probability": 0.1,
+       "share": 0.8,
+       "pairs": 122925,
+       "false_pairs": 2881,
+       "precision": 0.9765629448850925,
+       "recall": 0.7792534891269068,
+       "f1": 0.866821915335319,
+       "largest_group": 33,
+       "groups": 3241,
+       "links": 148180,
+       "unfollowed": 28699
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.1,
+       "pairs": 169061,
+       "false_pairs": 22320,
+       "precision": 0.8679766474822697,
+       "recall": 0.9525543654657579,
+       "f1": 0.9083008625518785,
+       "largest_group": 71,
+       "groups": 2469,
+       "links": 137313,
+       "unfollowed": 4781
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.15,
+       "pairs": 160420,
+       "false_pairs": 15219,
+       "precision": 0.9051302830071063,
+       "recall": 0.9425576111652061,
+       "f1": 0.9234648774127898,
+       "largest_group": 65,
+       "groups": 2563,
+       "links": 137313,
+       "unfollowed": 5482
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.2,
+       "pairs": 154897,
+       "false_pairs": 10715,
+       "precision": 0.9308249998386025,
+       "recall": 0.9359428756897111,
+       "f1": 0.9333769222552736,
+       "largest_group": 40,
+       "groups": 2615,
+       "links": 137313,
+       "unfollowed": 6222
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.25,
+       "pairs": 152433,
+       "false_pairs": 8994,
+       "precision": 0.9409970282025546,
+       "recall": 0.9311197663096398,
+       "f1": 0.9360323411086423,
+       "largest_group": 40,
+       "groups": 2643,
+       "links": 137313,
+       "unfollowed": 6639
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.3,
+       "pairs": 149238,
+       "false_pairs": 7275,
+       "precision": 0.9512523619989547,
+       "recall": 0.9215384615384615,
+       "f1": 0.9361596897997942,
+       "largest_group": 40,
+       "groups": 2684,
+       "links": 137313,
+       "unfollowed": 7289
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.4,
+       "pairs": 145231,
+       "false_pairs": 5734,
+       "precision": 0.9605180712106919,
+       "recall": 0.9055306718597858,
+       "f1": 0.9322142067154279,
+       "largest_group": 39,
+       "groups": 2735,
+       "links": 137313,
+       "unfollowed": 8292
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.5,
+       "pairs": 140400,
+       "false_pairs": 4373,
+       "precision": 0.9688532763532763,
+       "recall": 0.883005517689062,
+       "f1": 0.9239395483104091,
+       "largest_group": 36,
+       "groups": 2813,
+       "links": 137313,
+       "unfollowed": 9829
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.6,
+       "pairs": 134780,
+       "false_pairs": 3477,
+       "precision": 0.9742024039174951,
+       "recall": 0.8523401493021746,
+       "f1": 0.9092061073988159,
+       "largest_group": 36,
+       "groups": 2894,
+       "links": 137313,
+       "unfollowed": 12322
+      },
+      {
+       "min_probability": 0.2,
+       "share": 0.8,
+       "pairs": 116763,
+       "false_pairs": 1831,
+       "precision": 0.9843186625900328,
+       "recall": 0.7460694579681921,
+       "f1": 0.8487923401018415,
+       "largest_group": 32,
+       "groups": 3313,
+       "links": 137313,
+       "unfollowed": 23835
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.1,
+       "pairs": 161090,
+       "false_pairs": 15231,
+       "precision": 0.9054503693587436,
+       "recall": 0.9468289516390782,
+       "f1": 0.9256774766770324,
+       "largest_group": 53,
+       "groups": 2535,
+       "links": 131629,
+       "unfollowed": 3319
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.15,
+       "pairs": 154463,
+       "false_pairs": 10320,
+       "precision": 0.9331878831823802,
+       "recall": 0.9356897111327491,
+       "f1": 0.9344371225847857,
+       "largest_group": 40,
+       "groups": 2604,
+       "links": 131629,
+       "unfollowed": 3909
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.2,
+       "pairs": 151490,
+       "false_pairs": 8379,
+       "precision": 0.9446894184434617,
+       "recall": 0.9289905874716001,
+       "f1": 0.936774235779276,
+       "largest_group": 40,
+       "groups": 2641,
+       "links": 131629,
+       "unfollowed": 4315
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.25,
+       "pairs": 148933,
+       "false_pairs": 6853,
+       "precision": 0.9539860205595805,
+       "recall": 0.9222979552093477,
+       "f1": 0.9378744021941825,
+       "largest_group": 40,
+       "groups": 2672,
+       "links": 131629,
+       "unfollowed": 4754
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.3,
+       "pairs": 146489,
+       "false_pairs": 5909,
+       "precision": 0.9596625002559919,
+       "recall": 0.9125608568646544,
+       "f1": 0.9355191838663202,
+       "largest_group": 40,
+       "groups": 2707,
+       "links": 131629,
+       "unfollowed": 5221
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.4,
+       "pairs": 141947,
+       "false_pairs": 4586,
+       "precision": 0.9676921667946488,
+       "recall": 0.8916650438169426,
+       "f1": 0.9281242715297789,
+       "largest_group": 38,
+       "groups": 2769,
+       "links": 131629,
+       "unfollowed": 6393
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.5,
+       "pairs": 136984,
+       "false_pairs": 3509,
+       "precision": 0.9743838696490101,
+       "recall": 0.8664394677052905,
+       "f1": 0.9172467821629088,
+       "largest_group": 36,
+       "groups": 2844,
+       "links": 131629,
+       "unfollowed": 8001
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.6,
+       "pairs": 130760,
+       "false_pairs": 2706,
+       "precision": 0.9793055980422147,
+       "recall": 0.831249594287569,
+       "f1": 0.8992240440995751,
+       "largest_group": 31,
+       "groups": 2936,
+       "links": 131629,
+       "unfollowed": 10775
+      },
+      {
+       "min_probability": 0.3,
+       "share": 0.8,
+       "pairs": 112351,
+       "false_pairs": 1251,
+       "precision": 0.9888652526457263,
+       "recall": 0.721194417396949,
+       "f1": 0.8340809531495753,
+       "largest_group": 24,
+       "groups": 3369,
+       "links": 131629,
+       "unfollowed": 22536
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.1,
+       "pairs": 153810,
+       "false_pairs": 9307,
+       "precision": 0.9394902802158507,
+       "recall": 0.9380266147354756,
+       "f1": 0.9387578769570583,
+       "largest_group": 58,
+       "groups": 2602,
+       "links": 125380,
+       "unfollowed": 1635
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.15,
+       "pairs": 148709,
+       "false_pairs": 6206,
+       "precision": 0.9582674888540706,
+       "recall": 0.9250438169425511,
+       "f1": 0.9413626019375146,
+       "largest_group": 39,
+       "groups": 2648,
+       "links": 125380,
+       "unfollowed": 2082
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.2,
+       "pairs": 146525,
+       "false_pairs": 5142,
+       "precision": 0.9649070124552124,
+       "recall": 0.9177734501785134,
+       "f1": 0.9407502287282709,
+       "largest_group": 39,
+       "groups": 2677,
+       "links": 125380,
+       "unfollowed": 2390
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.25,
+       "pairs": 144337,
+       "false_pairs": 4429,
+       "precision": 0.9693148672897455,
+       "recall": 0.9081986368062317,
+       "f1": 0.9377620338687677,
+       "largest_group": 38,
+       "groups": 2703,
+       "links": 125380,
+       "unfollowed": 2754
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.3,
+       "pairs": 142048,
+       "false_pairs": 3940,
+       "precision": 0.9722628970488849,
+       "recall": 0.8965141187925998,
+       "f1": 0.9328533120791089,
+       "largest_group": 38,
+       "groups": 2741,
+       "links": 125380,
+       "unfollowed": 3185
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.4,
+       "pairs": 138029,
+       "false_pairs": 3359,
+       "precision": 0.9756645342645386,
+       "recall": 0.8741966893865628,
+       "f1": 0.9221477750882466,
+       "largest_group": 38,
+       "groups": 2800,
+       "links": 125380,
+       "unfollowed": 4204
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.5,
+       "pairs": 133534,
+       "false_pairs": 2511,
+       "precision": 0.9811958003205177,
+       "recall": 0.8505225576111652,
+       "f1": 0.9111981195059531,
+       "largest_group": 36,
+       "groups": 2866,
+       "links": 125380,
+       "unfollowed": 5669
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.6,
+       "pairs": 126578,
+       "false_pairs": 2012,
+       "precision": 0.9841046627376006,
+       "recall": 0.8086075949367089,
+       "f1": 0.887766010519264,
+       "largest_group": 31,
+       "groups": 2984,
+       "links": 125380,
+       "unfollowed": 8781
+      },
+      {
+       "min_probability": 0.5,
+       "share": 0.8,
+       "pairs": 107716,
+       "false_pairs": 793,
+       "precision": 0.9926380482008244,
+       "recall": 0.6940798442064264,
+       "f1": 0.8169357364974824,
+       "largest_group": 24,
+       "groups": 3430,
+       "links": 125380,
+       "unfollowed": 20852
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.1,
+       "pairs": 148035,
+       "false_pairs": 5675,
+       "precision": 0.9616644712399095,
+       "recall": 0.924115546900357,
+       "f1": 0.9425161792210801,
+       "largest_group": 45,
+       "groups": 2646,
+       "links": 119921,
+       "unfollowed": 1027
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.15,
+       "pairs": 144433,
+       "false_pairs": 4105,
+       "precision": 0.9715785173748381,
+       "recall": 0.9109250243427459,
+       "f1": 0.9402746555080189,
+       "largest_group": 39,
+       "groups": 2676,
+       "links": 119921,
+       "unfollowed": 1384
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.2,
+       "pairs": 142568,
+       "false_pairs": 3768,
+       "precision": 0.9735705067055721,
+       "recall": 0.9010061668289516,
+       "f1": 0.9358838640945594,
+       "largest_group": 39,
+       "groups": 2702,
+       "links": 119921,
+       "unfollowed": 1637
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.25,
+       "pairs": 139981,
+       "false_pairs": 3146,
+       "precision": 0.9775255213207507,
+       "recall": 0.8882505679974034,
+       "f1": 0.9307521995980016,
+       "largest_group": 38,
+       "groups": 2733,
+       "links": 119921,
+       "unfollowed": 2084
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.3,
+       "pairs": 137485,
+       "false_pairs": 2750,
+       "precision": 0.9799978179437757,
+       "recall": 0.8746186303148329,
+       "f1": 0.9243144047884474,
+       "largest_group": 38,
+       "groups": 2777,
+       "links": 119921,
+       "unfollowed": 2547
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.4,
+       "pairs": 132924,
+       "false_pairs": 1736,
+       "precision": 0.9869399055099154,
+       "recall": 0.8515936384290814,
+       "f1": 0.914284917797431,
+       "largest_group": 37,
+       "groups": 2836,
+       "links": 119921,
+       "unfollowed": 3715
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.5,
+       "pairs": 128671,
+       "false_pairs": 1446,
+       "precision": 0.9887620365117237,
+       "recall": 0.8258682246024018,
+       "f1": 0.9000038907615634,
+       "largest_group": 36,
+       "groups": 2913,
+       "links": 119921,
+       "unfollowed": 5132
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.6,
+       "pairs": 121549,
+       "false_pairs": 1179,
+       "precision": 0.9903002081465088,
+       "recall": 0.7813696851671535,
+       "f1": 0.8735155062246235,
+       "largest_group": 31,
+       "groups": 3030,
+       "links": 119921,
+       "unfollowed": 8358
+      },
+      {
+       "min_probability": 0.7,
+       "share": 0.8,
+       "pairs": 102375,
+       "false_pairs": 559,
+       "precision": 0.9945396825396825,
+       "recall": 0.6609282700421941,
+       "f1": 0.7941191381495563,
+       "largest_group": 23,
+       "groups": 3528,
+       "links": 119921,
+       "unfollowed": 20578
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.1,
+       "pairs": 144429,
+       "false_pairs": 3688,
+       "precision": 0.9744649620228625,
+       "recall": 0.9136059720869848,
+       "f1": 0.9430546202580417,
+       "largest_group": 39,
+       "groups": 2667,
+       "links": 116562,
+       "unfollowed": 826
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.15,
+       "pairs": 141640,
+       "false_pairs": 3166,
+       "precision": 0.9776475571872353,
+       "recall": 0.8988899707887049,
+       "f1": 0.9366160505935269,
+       "largest_group": 39,
+       "groups": 2691,
+       "links": 116562,
+       "unfollowed": 1107
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.2,
+       "pairs": 139163,
+       "false_pairs": 2621,
+       "precision": 0.9811659708399503,
+       "recall": 0.88634858812074,
+       "f1": 0.9313502470899995,
+       "largest_group": 39,
+       "groups": 2726,
+       "links": 116562,
+       "unfollowed": 1457
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.25,
+       "pairs": 137319,
+       "false_pairs": 2446,
+       "precision": 0.9821874613127098,
+       "recall": 0.8755144433625446,
+       "f1": 0.9257882616201449,
+       "largest_group": 38,
+       "groups": 2748,
+       "links": 116562,
+       "unfollowed": 1762
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.3,
+       "pairs": 134610,
+       "false_pairs": 2008,
+       "precision": 0.9850828318847039,
+       "recall": 0.860772476468679,
+       "f1": 0.9187417723273054,
+       "largest_group": 38,
+       "groups": 2789,
+       "links": 116562,
+       "unfollowed": 2305
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.4,
+       "pairs": 130145,
+       "false_pairs": 1262,
+       "precision": 0.9903031234392409,
+       "recall": 0.8366309639727362,
+       "f1": 0.9070039937366948,
+       "largest_group": 37,
+       "groups": 2856,
+       "links": 116562,
+       "unfollowed": 3425
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.5,
+       "pairs": 125350,
+       "false_pairs": 985,
+       "precision": 0.9921420023932987,
+       "recall": 0.8073028237585199,
+       "f1": 0.8902290622763063,
+       "largest_group": 30,
+       "groups": 2944,
+       "links": 116562,
+       "unfollowed": 5065
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.6,
+       "pairs": 118063,
+       "false_pairs": 844,
+       "precision": 0.9928512743196429,
+       "recall": 0.7609152872444012,
+       "f1": 0.8615464898773671,
+       "largest_group": 30,
+       "groups": 3070,
+       "links": 116562,
+       "unfollowed": 8353
+      },
+      {
+       "min_probability": 0.8,
+       "share": 0.8,
+       "pairs": 99248,
+       "false_pairs": 429,
+       "precision": 0.9956774947605997,
+       "recall": 0.6414735475494969,
+       "f1": 0.7802588255730405,
+       "largest_group": 22,
+       "groups": 3564,
+       "links": 116562,
+       "unfollowed": 20351
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.1,
+       "pairs": 140717,
+       "false_pairs": 2550,
+       "precision": 0.9818785221401821,
+       "recall": 0.8968971113274911,
+       "f1": 0.9374658628679602,
+       "largest_group": 36,
+       "groups": 2688,
+       "links": 111788,
+       "unfollowed": 504
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.15,
+       "pairs": 137561,
+       "false_pairs": 2047,
+       "precision": 0.9851193288795517,
+       "recall": 0.8796754300551769,
+       "f1": 0.9294162428714966,
+       "largest_group": 36,
+       "groups": 2720,
+       "links": 111788,
+       "unfollowed": 838
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.2,
+       "pairs": 135472,
+       "false_pairs": 1669,
+       "precision": 0.9876801110192512,
+       "recall": 0.8685686465433301,
+       "f1": 0.9243028163662864,
+       "largest_group": 36,
+       "groups": 2751,
+       "links": 111788,
+       "unfollowed": 1139
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.25,
+       "pairs": 133231,
+       "false_pairs": 1505,
+       "precision": 0.9887038301896706,
+       "recall": 0.8550860110353781,
+       "f1": 0.917053338020962,
+       "largest_group": 34,
+       "groups": 2780,
+       "links": 111788,
+       "unfollowed": 1532
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.3,
+       "pairs": 130498,
+       "false_pairs": 1236,
+       "precision": 0.9905285904764825,
+       "recall": 0.8390912041544953,
+       "f1": 0.9085426711837722,
+       "largest_group": 32,
+       "groups": 2815,
+       "links": 111788,
+       "unfollowed": 2073
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.4,
+       "pairs": 125955,
+       "false_pairs": 926,
+       "precision": 0.9926481679965067,
+       "recall": 0.8116131126257708,
+       "f1": 0.8930483384225282,
+       "largest_group": 31,
+       "groups": 2886,
+       "links": 111788,
+       "unfollowed": 3143
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.5,
+       "pairs": 120934,
+       "false_pairs": 686,
+       "precision": 0.9943274844129856,
+       "recall": 0.7805777345017851,
+       "f1": 0.8745817938498239,
+       "largest_group": 27,
+       "groups": 2988,
+       "links": 111788,
+       "unfollowed": 4861
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.6,
+       "pairs": 113060,
+       "false_pairs": 627,
+       "precision": 0.9944542720679286,
+       "recall": 0.7298474521259332,
+       "f1": 0.8418479278199993,
+       "largest_group": 27,
+       "groups": 3133,
+       "links": 111788,
+       "unfollowed": 8412
+      },
+      {
+       "min_probability": 0.9,
+       "share": 0.8,
+       "pairs": 94221,
+       "false_pairs": 189,
+       "precision": 0.9979940777533671,
+       "recall": 0.6103992210321324,
+       "f1": 0.757494834273838,
+       "largest_group": 21,
+       "groups": 3645,
+       "links": 111788,
+       "unfollowed": 20493
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.1,
+       "pairs": 135987,
+       "false_pairs": 1670,
+       "precision": 0.987719414355784,
+       "recall": 0.8719052255761116,
+       "f1": 0.9262059668249223,
+       "largest_group": 36,
+       "groups": 2736,
+       "links": 107041,
+       "unfollowed": 481
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.15,
+       "pairs": 132715,
+       "false_pairs": 1231,
+       "precision": 0.9907244847982519,
+       "recall": 0.8535150925024343,
+       "f1": 0.9170156748557181,
+       "largest_group": 36,
+       "groups": 2773,
+       "links": 107041,
+       "unfollowed": 832
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.2,
+       "pairs": 130500,
+       "false_pairs": 1030,
+       "precision": 0.9921072796934866,
+       "recall": 0.8404414151249594,
+       "f1": 0.9099982428395712,
+       "largest_group": 32,
+       "groups": 2811,
+       "links": 107041,
+       "unfollowed": 1141
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.25,
+       "pairs": 128334,
+       "false_pairs": 868,
+       "precision": 0.9932363987719545,
+       "recall": 0.8274326517364492,
+       "f1": 0.9027848603320301,
+       "largest_group": 32,
+       "groups": 2839,
+       "links": 107041,
+       "unfollowed": 1509
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.3,
+       "pairs": 125662,
+       "false_pairs": 772,
+       "precision": 0.9938565357864748,
+       "recall": 0.8107108081791626,
+       "f1": 0.8929899325020021,
+       "largest_group": 32,
+       "groups": 2876,
+       "links": 107041,
+       "unfollowed": 2064
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.4,
+       "pairs": 120895,
+       "false_pairs": 612,
+       "precision": 0.9949377559038836,
+       "recall": 0.7808049334631613,
+       "f1": 0.8749604466347815,
+       "largest_group": 30,
+       "groups": 2946,
+       "links": 107041,
+       "unfollowed": 3264
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.5,
+       "pairs": 116057,
+       "false_pairs": 443,
+       "precision": 0.9961829101217505,
+       "recall": 0.7504965920155794,
+       "f1": 0.8560607462968379,
+       "largest_group": 26,
+       "groups": 3034,
+       "links": 107041,
+       "unfollowed": 4928
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.6,
+       "pairs": 108486,
+       "false_pairs": 411,
+       "precision": 0.9962114927271721,
+       "recall": 0.7015579357351509,
+       "f1": 0.823315659566688,
+       "largest_group": 26,
+       "groups": 3199,
+       "links": 107041,
+       "unfollowed": 8350
+      },
+      {
+       "min_probability": 0.95,
+       "share": 0.8,
+       "pairs": 89188,
+       "false_pairs": 129,
+       "precision": 0.9985536170785307,
+       "recall": 0.578117494320026,
+       "f1": 0.7322786735625191,
+       "largest_group": 21,
+       "groups": 3730,
+       "links": 107041,
+       "unfollowed": 20703
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.1,
+       "pairs": 131512,
+       "false_pairs": 1160,
+       "precision": 0.9911795121357747,
+       "recall": 0.8461668289516391,
+       "f1": 0.9129506026712239,
+       "largest_group": 36,
+       "groups": 2758,
+       "links": 101315,
+       "unfollowed": 371
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.15,
+       "pairs": 128141,
+       "false_pairs": 826,
+       "precision": 0.9935539756986445,
+       "recall": 0.8264524505030835,
+       "f1": 0.9023321083946688,
+       "largest_group": 36,
+       "groups": 2796,
+       "links": 101315,
+       "unfollowed": 714
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.2,
+       "pairs": 125610,
+       "false_pairs": 615,
+       "precision": 0.9951038930021495,
+       "recall": 0.8113924050632911,
+       "f1": 0.8939068869341343,
+       "largest_group": 32,
+       "groups": 2841,
+       "links": 101315,
+       "unfollowed": 1068
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.25,
+       "pairs": 123303,
+       "false_pairs": 546,
+       "precision": 0.995571883895769,
+       "recall": 0.7968646543330088,
+       "f1": 0.8852040540394371,
+       "largest_group": 32,
+       "groups": 2882,
+       "links": 101315,
+       "unfollowed": 1451
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.3,
+       "pairs": 120306,
+       "false_pairs": 269,
+       "precision": 0.9977640350439712,
+       "recall": 0.7792080493346316,
+       "f1": 0.8750455612415985,
+       "largest_group": 22,
+       "groups": 2926,
+       "links": 101315,
+       "unfollowed": 2021
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.4,
+       "pairs": 115403,
+       "false_pairs": 236,
+       "precision": 0.9979549925045276,
+       "recall": 0.7475949367088608,
+       "f1": 0.85482069229142,
+       "largest_group": 22,
+       "groups": 2999,
+       "links": 101315,
+       "unfollowed": 3268
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.5,
+       "pairs": 109992,
+       "false_pairs": 223,
+       "precision": 0.9979725798239872,
+       "recall": 0.7125543654657579,
+       "f1": 0.8314510570288061,
+       "largest_group": 22,
+       "groups": 3104,
+       "links": 101315,
+       "unfollowed": 5145
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.6,
+       "pairs": 101762,
+       "false_pairs": 198,
+       "precision": 0.9980542835243018,
+       "recall": 0.6592924375202857,
+       "f1": 0.7940518818507342,
+       "largest_group": 22,
+       "groups": 3273,
+       "links": 101315,
+       "unfollowed": 8945
+      },
+      {
+       "min_probability": 0.98,
+       "share": 0.8,
+       "pairs": 83523,
+       "false_pairs": 103,
+       "precision": 0.9987668067478419,
+       "recall": 0.5415124959428756,
+       "f1": 0.7022683554107579,
+       "largest_group": 21,
+       "groups": 3759,
+       "links": 101315,
+       "unfollowed": 20557
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.1,
+       "pairs": 127089,
+       "false_pairs": 795,
+       "precision": 0.9937445412270142,
+       "recall": 0.8198247322297956,
+       "f1": 0.8984452530598743,
+       "largest_group": 36,
+       "groups": 2789,
+       "links": 96737,
+       "unfollowed": 373
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.15,
+       "pairs": 123821,
+       "false_pairs": 580,
+       "precision": 0.9953158188029494,
+       "recall": 0.8000064913988965,
+       "f1": 0.887037510211573,
+       "largest_group": 34,
+       "groups": 2824,
+       "links": 96737,
+       "unfollowed": 725
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.2,
+       "pairs": 121158,
+       "false_pairs": 526,
+       "precision": 0.995658561547731,
+       "recall": 0.7830704316780266,
+       "f1": 0.8766605621929595,
+       "largest_group": 32,
+       "groups": 2879,
+       "links": 96737,
+       "unfollowed": 1094
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.25,
+       "pairs": 118793,
+       "false_pairs": 504,
+       "precision": 0.9957573257683534,
+       "recall": 0.7678610840636158,
+       "f1": 0.8670847337113285,
+       "largest_group": 32,
+       "groups": 2923,
+       "links": 96737,
+       "unfollowed": 1482
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.3,
+       "pairs": 116026,
+       "false_pairs": 229,
+       "precision": 0.9980263044490028,
+       "recall": 0.7516845180136319,
+       "f1": 0.8575141811934418,
+       "largest_group": 22,
+       "groups": 2970,
+       "links": 96737,
+       "unfollowed": 2003
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.4,
+       "pairs": 111124,
+       "false_pairs": 193,
+       "precision": 0.9982632014686297,
+       "recall": 0.720097370983447,
+       "f1": 0.836665736459834,
+       "largest_group": 22,
+       "groups": 3037,
+       "links": 96737,
+       "unfollowed": 3215
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.5,
+       "pairs": 105648,
+       "false_pairs": 203,
+       "precision": 0.9980785249129184,
+       "recall": 0.6844855566374554,
+       "f1": 0.8120586219377893,
+       "largest_group": 22,
+       "groups": 3145,
+       "links": 96737,
+       "unfollowed": 5093
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.6,
+       "pairs": 97002,
+       "false_pairs": 156,
+       "precision": 0.9983917857363765,
+       "recall": 0.628666017526777,
+       "f1": 0.7715214377897806,
+       "largest_group": 22,
+       "groups": 3324,
+       "links": 96737,
+       "unfollowed": 9035
+      },
+      {
+       "min_probability": 0.99,
+       "share": 0.8,
+       "pairs": 78770,
+       "false_pairs": 102,
+       "precision": 0.998705090770598,
+       "recall": 0.5106653683868874,
+       "f1": 0.6757838673653466,
+       "largest_group": 21,
+       "groups": 3851,
+       "links": 96737,
+       "unfollowed": 20607
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.1,
+       "pairs": 122976,
+       "false_pairs": 580,
+       "precision": 0.9952836325787145,
+       "recall": 0.794521259331386,
+       "f1": 0.8836426905777797,
+       "largest_group": 35,
+       "groups": 2827,
+       "links": 92444,
+       "unfollowed": 367
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.15,
+       "pairs": 119348,
+       "false_pairs": 480,
+       "precision": 0.995978147937125,
+       "recall": 0.7716196040246673,
+       "f1": 0.8695601284574138,
+       "largest_group": 33,
+       "groups": 2869,
+       "links": 92444,
+       "unfollowed": 756
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.2,
+       "pairs": 116996,
+       "false_pairs": 417,
+       "precision": 0.9964357755820712,
+       "recall": 0.7567607919506654,
+       "f1": 0.8602156091585931,
+       "largest_group": 31,
+       "groups": 2911,
+       "links": 92444,
+       "unfollowed": 1082
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.25,
+       "pairs": 114587,
+       "false_pairs": 365,
+       "precision": 0.9968146473858291,
+       "recall": 0.741460564751704,
+       "f1": 0.850381741904503,
+       "largest_group": 30,
+       "groups": 2955,
+       "links": 92444,
+       "unfollowed": 1488
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.3,
+       "pairs": 111577,
+       "false_pairs": 166,
+       "precision": 0.9985122381852891,
+       "recall": 0.7232132424537487,
+       "f1": 0.8388529780481653,
+       "largest_group": 21,
+       "groups": 3018,
+       "links": 92444,
+       "unfollowed": 2052
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.4,
+       "pairs": 106248,
+       "false_pairs": 146,
+       "precision": 0.9986258564867103,
+       "recall": 0.6887504057124311,
+       "f1": 0.8152348462147232,
+       "largest_group": 21,
+       "groups": 3097,
+       "links": 92444,
+       "unfollowed": 3382
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.5,
+       "pairs": 100725,
+       "false_pairs": 153,
+       "precision": 0.9984810126582279,
+       "recall": 0.6528529698149951,
+       "f1": 0.789496614659994,
+       "largest_group": 21,
+       "groups": 3211,
+       "links": 92444,
+       "unfollowed": 5270
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.6,
+       "pairs": 92279,
+       "false_pairs": 119,
+       "precision": 0.9987104324927665,
+       "recall": 0.5982473222979552,
+       "f1": 0.7482675608637229,
+       "largest_group": 21,
+       "groups": 3386,
+       "links": 92444,
+       "unfollowed": 9135
+      },
+      {
+       "min_probability": 0.995,
+       "share": 0.8,
+       "pairs": 74025,
+       "false_pairs": 80,
+       "precision": 0.998919284025667,
+       "recall": 0.48000649139889645,
+       "f1": 0.6484270525046586,
+       "largest_group": 19,
+       "groups": 3910,
+       "links": 92444,
+       "unfollowed": 20761
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.1,
+       "pairs": 112187,
+       "false_pairs": 76,
+       "precision": 0.9993225596548619,
+       "recall": 0.7277572216812723,
+       "f1": 0.842189477796099,
+       "largest_group": 21,
+       "groups": 2884,
+       "links": 82100,
+       "unfollowed": 358
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.15,
+       "pairs": 108225,
+       "false_pairs": 57,
+       "precision": 0.9994733194733195,
+       "recall": 0.7021616358325219,
+       "f1": 0.8248441521303975,
+       "largest_group": 21,
+       "groups": 2936,
+       "links": 82100,
+       "unfollowed": 789
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.2,
+       "pairs": 105801,
+       "false_pairs": 57,
+       "precision": 0.9994612527291803,
+       "recall": 0.6864264849074976,
+       "f1": 0.8138818014939331,
+       "largest_group": 21,
+       "groups": 2981,
+       "links": 82100,
+       "unfollowed": 1114
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.25,
+       "pairs": 103130,
+       "false_pairs": 57,
+       "precision": 0.9994472995248715,
+       "recall": 0.6690879584550471,
+       "f1": 0.8015631075511316,
+       "largest_group": 21,
+       "groups": 3033,
+       "links": 82100,
+       "unfollowed": 1523
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.3,
+       "pairs": 100116,
+       "false_pairs": 56,
+       "precision": 0.9994406488473371,
+       "recall": 0.6495293735800065,
+       "f1": 0.7873594422542748,
+       "largest_group": 21,
+       "groups": 3098,
+       "links": 82100,
+       "unfollowed": 2097
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.4,
+       "pairs": 94851,
+       "false_pairs": 49,
+       "precision": 0.9994834002804398,
+       "recall": 0.6153975981824084,
+       "f1": 0.7617647176990048,
+       "largest_group": 21,
+       "groups": 3191,
+       "links": 82100,
+       "unfollowed": 3422
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.5,
+       "pairs": 89694,
+       "false_pairs": 49,
+       "precision": 0.9994536981291948,
+       "recall": 0.5819214540733528,
+       "f1": 0.7355668242090062,
+       "largest_group": 21,
+       "groups": 3298,
+       "links": 82100,
+       "unfollowed": 5167
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.6,
+       "pairs": 81160,
+       "false_pairs": 36,
+       "precision": 0.9995564317397733,
+       "recall": 0.5266082440765985,
+       "f1": 0.6898006037158284,
+       "largest_group": 21,
+       "groups": 3484,
+       "links": 82100,
+       "unfollowed": 9047
+      },
+      {
+       "min_probability": 0.999,
+       "share": 0.8,
+       "pairs": 63894,
+       "false_pairs": 31,
+       "precision": 0.9995148214229818,
+       "recall": 0.4145602077247647,
+       "f1": 0.586049627427229,
+       "largest_group": 18,
+       "groups": 4023,
+       "links": 82100,
+       "unfollowed": 20110
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.1,
+       "pairs": 95421,
+       "false_pairs": 40,
+       "precision": 0.9995808050638748,
+       "recall": 0.6191561181434599,
+       "f1": 0.764666033326519,
+       "largest_group": 21,
+       "groups": 2945,
+       "links": 68356,
+       "unfollowed": 360
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.15,
+       "pairs": 91715,
+       "false_pairs": 40,
+       "precision": 0.9995638663250286,
+       "recall": 0.595098993833171,
+       "f1": 0.7460378817162736,
+       "largest_group": 21,
+       "groups": 2995,
+       "links": 68356,
+       "unfollowed": 760
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.2,
+       "pairs": 88974,
+       "false_pairs": 37,
+       "precision": 0.9995841481781195,
+       "recall": 0.5773255436546576,
+       "f1": 0.7319194812035027,
+       "largest_group": 21,
+       "groups": 3049,
+       "links": 68356,
+       "unfollowed": 1123
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.25,
+       "pairs": 86823,
+       "false_pairs": 35,
+       "precision": 0.999596881010792,
+       "recall": 0.5633755274261604,
+       "f1": 0.720612106794867,
+       "largest_group": 21,
+       "groups": 3086,
+       "links": 68356,
+       "unfollowed": 1475
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.3,
+       "pairs": 84064,
+       "false_pairs": 35,
+       "precision": 0.9995836505519604,
+       "recall": 0.5454657578708212,
+       "f1": 0.7057879839068683,
+       "largest_group": 21,
+       "groups": 3149,
+       "links": 68356,
+       "unfollowed": 1994
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.4,
+       "pairs": 78833,
+       "false_pairs": 33,
+       "precision": 0.9995813935788312,
+       "recall": 0.5115222330412204,
+       "f1": 0.6767346693403983,
+       "largest_group": 21,
+       "groups": 3250,
+       "links": 68356,
+       "unfollowed": 3295
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.5,
+       "pairs": 73855,
+       "false_pairs": 31,
+       "precision": 0.9995802586148534,
+       "recall": 0.47922103213242456,
+       "f1": 0.6478488844035892,
+       "largest_group": 20,
+       "groups": 3362,
+       "links": 68356,
+       "unfollowed": 4990
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.6,
+       "pairs": 66365,
+       "false_pairs": 29,
+       "precision": 0.9995630226776162,
+       "recall": 0.43061343719571565,
+       "f1": 0.6019191071388064,
+       "largest_group": 20,
+       "groups": 3552,
+       "links": 68356,
+       "unfollowed": 8434
+      },
+      {
+       "min_probability": 0.9999,
+       "share": 0.8,
+       "pairs": 52633,
+       "false_pairs": 27,
+       "precision": 0.999487013850626,
+       "recall": 0.3414865303472898,
+       "f1": 0.5090500912024695,
+       "largest_group": 18,
+       "groups": 4033,
+       "links": 68356,
+       "unfollowed": 17164
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 144429,
+       "false_pairs": 3688,
+       "precision": 0.9744649620228625,
+       "recall": 0.9136059720869848,
+       "f1": 0.9430546202580417,
+       "largest_group": 39,
+       "groups": 2667,
+       "links": 116562,
+       "unfollowed": 826
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9430546202580417,
+        "f1_lowest": 0.9430546202580417,
+        "precision_mean": 0.9744649620228625,
+        "recall_mean": 0.9136059720869849,
+        "largest_group": 39,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9430344005302425,
+        "f1_lowest": 0.9429819565698052,
+        "precision_mean": 0.9744217868105345,
+        "recall_mean": 0.9136059720869849,
+        "largest_group": 39,
+        "false_pairs_each": 0.64
+       },
+       "100": {
+        "f1_mean": 0.9427471421851873,
+        "f1_lowest": 0.9425809281750935,
+        "precision_mean": 0.9738543467992541,
+        "recall_mean": 0.9135657254138266,
+        "largest_group": 39,
+        "false_pairs_each": 0.904
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9429773253149065,
+        "f1_lowest": 0.9427008851572888,
+        "precision_mean": 0.9743043943036962,
+        "recall_mean": 0.9136020772476469,
+        "largest_group": 39,
+        "false_pairs_each": 23.8
+       },
+       "10": {
+        "f1_mean": 0.9411960249211525,
+        "f1_lowest": 0.940282896869288,
+        "precision_mean": 0.9707065668405486,
+        "recall_mean": 0.9134281077572217,
+        "largest_group": 39,
+        "false_pairs_each": 55.88
+       },
+       "100": {
+        "f1_mean": 0.9298216083185091,
+        "f1_lowest": 0.9272810050410409,
+        "precision_mean": 0.9478727846833592,
+        "recall_mean": 0.9124505030834145,
+        "largest_group": 46,
+        "false_pairs_each": 40.438
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 140742,
+       "false_pairs": 3250,
+       "precision": 0.9769081013485669,
+       "recall": 0.917157513457985,
+       "f1": 0.946090355165782,
+       "largest_group": 39,
+       "groups": 2564,
+       "links": 113236,
+       "unfollowed": 946
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.946090355165782,
+        "f1_lowest": 0.946090355165782,
+        "precision_mean": 0.976908101348567,
+        "recall_mean": 0.917157513457985,
+        "largest_group": 39,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9460486016722524,
+        "f1_lowest": 0.9460074999139918,
+        "precision_mean": 0.9768342058572251,
+        "recall_mean": 0.9171441722088438,
+        "largest_group": 39,
+        "false_pairs_each": 1.06
+       },
+       "100": {
+        "f1_mean": 0.9456594217219759,
+        "f1_lowest": 0.9455334543853857,
+        "precision_mean": 0.9760455252842339,
+        "recall_mean": 0.9171081508361627,
+        "largest_group": 39,
+        "false_pairs_each": 1.242
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9457942072851713,
+        "f1_lowest": 0.9450377899579806,
+        "precision_mean": 0.976397856198332,
+        "recall_mean": 0.9170507834648557,
+        "largest_group": 39,
+        "false_pairs_each": 73.2
+       },
+       "10": {
+        "f1_mean": 0.9449792319327317,
+        "f1_lowest": 0.9447011733177578,
+        "precision_mean": 0.9746051503404273,
+        "recall_mean": 0.9171014802115922,
+        "largest_group": 39,
+        "false_pairs_each": 33.24
+       },
+       "100": {
+        "f1_mean": 0.9309131108132295,
+        "f1_lowest": 0.929281098409324,
+        "precision_mean": 0.9465079960644391,
+        "recall_mean": 0.91583005916844,
+        "largest_group": 39,
+        "false_pairs_each": 45.112
+       }
+      }
+     }
+    },
+    "evidence": {
+     "chosen": {
+      "clip": 20.0,
+      "absent": 0.5
+     },
+     "validation_grid": [
+      {
+       "clip": 5.0,
+       "absent": 0.5,
+       "pairs": 141114,
+       "false_pairs": 3113,
+       "precision": 0.9779398217044375,
+       "recall": 0.8958195391106784,
+       "f1": 0.9350801588269572,
+       "largest_group": 40,
+       "groups": 2734,
+       "links": 125380,
+       "unfollowed": 4002
+      },
+      {
+       "clip": 5.0,
+       "absent": 1.0,
+       "pairs": 138319,
+       "false_pairs": 2273,
+       "precision": 0.9835669719995084,
+       "recall": 0.8831288542680947,
+       "f1": 0.9306458619073842,
+       "largest_group": 39,
+       "groups": 2780,
+       "links": 125380,
+       "unfollowed": 4583
+      },
+      {
+       "clip": 5.0,
+       "absent": 2.0,
+       "pairs": 134605,
+       "false_pairs": 1598,
+       "precision": 0.988128227034657,
+       "recall": 0.8634014930217462,
+       "f1": 0.921563804541754,
+       "largest_group": 37,
+       "groups": 2839,
+       "links": 125380,
+       "unfollowed": 5780
+      },
+      {
+       "clip": 5.0,
+       "absent": 4.0,
+       "pairs": 129838,
+       "false_pairs": 1145,
+       "precision": 0.991181318258137,
+       "recall": 0.8353975981824083,
+       "f1": 0.9066462830411994,
+       "largest_group": 36,
+       "groups": 2929,
+       "links": 125380,
+       "unfollowed": 7742
+      },
+      {
+       "clip": 5.0,
+       "absent": 8.0,
+       "pairs": 123900,
+       "false_pairs": 848,
+       "precision": 0.9931557707828894,
+       "recall": 0.7987796170074651,
+       "f1": 0.8854254362295377,
+       "largest_group": 36,
+       "groups": 3037,
+       "links": 125380,
+       "unfollowed": 10879
+      },
+      {
+       "clip": 10.0,
+       "absent": 0.5,
+       "pairs": 142841,
+       "false_pairs": 3222,
+       "precision": 0.9774434511099754,
+       "recall": 0.9063226225251542,
+       "f1": 0.94054046771374,
+       "largest_group": 40,
+       "groups": 2711,
+       "links": 125380,
+       "unfollowed": 3657
+      },
+      {
+       "clip": 10.0,
+       "absent": 1.0,
+       "pairs": 140095,
+       "false_pairs": 2511,
+       "precision": 0.9820764481244869,
+       "recall": 0.8931126257708536,
+       "f1": 0.9354841999694028,
+       "largest_group": 39,
+       "groups": 2754,
+       "links": 125380,
+       "unfollowed": 4192
+      },
+      {
+       "clip": 10.0,
+       "absent": 2.0,
+       "pairs": 136463,
+       "false_pairs": 1695,
+       "precision": 0.9875790507317002,
+       "recall": 0.8748328464784161,
+       "f1": 0.9277932484949039,
+       "largest_group": 37,
+       "groups": 2800,
+       "links": 125380,
+       "unfollowed": 5272
+      },
+      {
+       "clip": 10.0,
+       "absent": 4.0,
+       "pairs": 132638,
+       "false_pairs": 1423,
+       "precision": 0.9892715511391909,
+       "recall": 0.8517689061992859,
+       "f1": 0.9153853666703873,
+       "largest_group": 37,
+       "groups": 2874,
+       "links": 125380,
+       "unfollowed": 6694
+      },
+      {
+       "clip": 10.0,
+       "absent": 8.0,
+       "pairs": 127621,
+       "false_pairs": 955,
+       "precision": 0.9925169055249528,
+       "recall": 0.8222395326192794,
+       "f1": 0.8993897135310345,
+       "largest_group": 36,
+       "groups": 2956,
+       "links": 125380,
+       "unfollowed": 9050
+      },
+      {
+       "clip": 20.0,
+       "absent": 0.5,
+       "pairs": 142999,
+       "false_pairs": 3239,
+       "precision": 0.9773494919544892,
+       "recall": 0.9072379097695553,
+       "f1": 0.9409895337132931,
+       "largest_group": 40,
+       "groups": 2710,
+       "links": 125380,
+       "unfollowed": 3641
+      },
+      {
+       "clip": 20.0,
+       "absent": 1.0,
+       "pairs": 140333,
+       "false_pairs": 2511,
+       "precision": 0.9821068458594914,
+       "recall": 0.8946575787082116,
+       "f1": 0.9363448296946496,
+       "largest_group": 39,
+       "groups": 2751,
+       "links": 125380,
+       "unfollowed": 4155
+      },
+      {
+       "clip": 20.0,
+       "absent": 2.0,
+       "pairs": 136798,
+       "false_pairs": 1706,
+       "precision": 0.9875290574423603,
+       "recall": 0.8769360597208699,
+       "f1": 0.9289525800418087,
+       "largest_group": 37,
+       "groups": 2798,
+       "links": 125380,
+       "unfollowed": 5213
+      },
+      {
+       "clip": 20.0,
+       "absent": 4.0,
+       "pairs": 133062,
+       "false_pairs": 1424,
+       "precision": 0.9892982218815289,
+       "recall": 0.8545147679324895,
+       "f1": 0.9169801331884422,
+       "largest_group": 37,
+       "groups": 2868,
+       "links": 125380,
+       "unfollowed": 6564
+      },
+      {
+       "clip": 20.0,
+       "absent": 8.0,
+       "pairs": 128219,
+       "false_pairs": 949,
+       "precision": 0.9925986008313901,
+       "recall": 0.8261603375527427,
+       "f1": 0.901763920232119,
+       "largest_group": 37,
+       "groups": 2945,
+       "links": 125380,
+       "unfollowed": 8824
+      }
+     ],
+     "validation": {
+      "clean": {
+       "pairs": 142999,
+       "false_pairs": 3239,
+       "precision": 0.9773494919544892,
+       "recall": 0.9072379097695553,
+       "f1": 0.9409895337132931,
+       "largest_group": 40,
+       "groups": 2710,
+       "links": 125380,
+       "unfollowed": 3641
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9404887197516312,
+        "f1_lowest": 0.9397272800623974,
+        "precision_mean": 0.9762851689921703,
+        "recall_mean": 0.9072249269717624,
+        "largest_group": 40,
+        "false_pairs_each": 156.0
+       },
+       "10": {
+        "f1_mean": 0.9367999191588382,
+        "f1_lowest": 0.9346795217171598,
+        "precision_mean": 0.9688529495111965,
+        "recall_mean": 0.9068029860434924,
+        "largest_group": 49,
+        "false_pairs_each": 125.3
+       },
+       "100": {
+        "f1_mean": 0.9058880170764099,
+        "f1_lowest": 0.9028909197673248,
+        "precision_mean": 0.9079404390807719,
+        "recall_mean": 0.9038519961051608,
+        "largest_group": 55,
+        "false_pairs_each": 108.814
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.94074927516633,
+        "f1_lowest": 0.9403591170444338,
+        "precision_mean": 0.9768720301365427,
+        "recall_mean": 0.9072028562155146,
+        "largest_group": 40,
+        "false_pairs_each": 69.8
+       },
+       "10": {
+        "f1_mean": 0.9375732069497869,
+        "f1_lowest": 0.9356348251940333,
+        "precision_mean": 0.9704175253212342,
+        "recall_mean": 0.9068821811100293,
+        "largest_group": 40,
+        "false_pairs_each": 102.08
+       },
+       "100": {
+        "f1_mean": 0.9111243403521294,
+        "f1_lowest": 0.9066507934959033,
+        "precision_mean": 0.9172373991156009,
+        "recall_mean": 0.9051113274910744,
+        "largest_group": 54,
+        "false_pairs_each": 93.482
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 138263,
+       "false_pairs": 1837,
+       "precision": 0.9867137267381729,
+       "recall": 0.9100466276657484,
+       "f1": 0.9468307342091932,
+       "largest_group": 36,
+       "groups": 2638,
+       "links": 121995,
+       "unfollowed": 4088
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9462006304351982,
+        "f1_lowest": 0.9454521510705103,
+        "precision_mean": 0.9854545899336726,
+        "recall_mean": 0.9099545730466744,
+        "largest_group": 40,
+        "false_pairs_each": 176.6
+       },
+       "10": {
+        "f1_mean": 0.9435372769927562,
+        "f1_lowest": 0.9421756489783513,
+        "precision_mean": 0.9800289025118941,
+        "recall_mean": 0.9096677361901395,
+        "largest_group": 38,
+        "false_pairs_each": 94.26
+       },
+       "100": {
+        "f1_mean": 0.9106391155299249,
+        "f1_lowest": 0.9066726299347155,
+        "precision_mean": 0.9156076751404101,
+        "recall_mean": 0.9057587501917805,
+        "largest_group": 50,
+        "false_pairs_each": 106.894
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9463276923390384,
+        "f1_lowest": 0.945763522719,
+        "precision_mean": 0.9856641709725549,
+        "recall_mean": 0.9100106062930673,
+        "largest_group": 36,
+        "false_pairs_each": 147.2
+       },
+       "10": {
+        "f1_mean": 0.9441046824551147,
+        "f1_lowest": 0.9431395803151267,
+        "precision_mean": 0.9811427045355539,
+        "recall_mean": 0.9097624590590417,
+        "largest_group": 36,
+        "false_pairs_each": 78.46
+       },
+       "100": {
+        "f1_mean": 0.91499666778204,
+        "f1_lowest": 0.9128164190768798,
+        "precision_mean": 0.9224358904584091,
+        "recall_mean": 0.9076865606926777,
+        "largest_group": 58,
+        "false_pairs_each": 96.08
+       }
+      }
+     }
+    },
+    "share, proposed": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 142048,
+       "false_pairs": 3940,
+       "precision": 0.9722628970488849,
+       "recall": 0.8965141187925998,
+       "f1": 0.9328533120791089,
+       "largest_group": 38,
+       "groups": 2741,
+       "links": 125380,
+       "unfollowed": 3185
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9328533120791089,
+        "f1_lowest": 0.9328533120791089,
+        "precision_mean": 0.9722628970488849,
+        "recall_mean": 0.8965141187925998,
+        "largest_group": 38,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9328388209581295,
+        "f1_lowest": 0.9327808564742115,
+        "precision_mean": 0.9722314169486082,
+        "recall_mean": 0.8965141187925998,
+        "largest_group": 38,
+        "false_pairs_each": 0.46
+       },
+       "100": {
+        "f1_mean": 0.9326751024247333,
+        "f1_lowest": 0.9325163315946726,
+        "precision_mean": 0.971917036625207,
+        "recall_mean": 0.8964790652385588,
+        "largest_group": 38,
+        "false_pairs_each": 0.504
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9328467390649123,
+        "f1_lowest": 0.9328204470081257,
+        "precision_mean": 0.9722531977111941,
+        "recall_mean": 0.896510223953262,
+        "largest_group": 38,
+        "false_pairs_each": 1.4
+       },
+       "10": {
+        "f1_mean": 0.9327837896518686,
+        "f1_lowest": 0.932641717153297,
+        "precision_mean": 0.9721897357660607,
+        "recall_mean": 0.8964479065238559,
+        "largest_group": 38,
+        "false_pairs_each": 1.04
+       },
+       "100": {
+        "f1_mean": 0.9310486914891196,
+        "f1_lowest": 0.9306300867166077,
+        "precision_mean": 0.9690954811512382,
+        "recall_mean": 0.8958766634209672,
+        "largest_group": 39,
+        "false_pairs_each": 4.612
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 137336,
+       "false_pairs": 2530,
+       "precision": 0.9815780276111143,
+       "recall": 0.8992402158614111,
+       "f1": 0.9386068435875745,
+       "largest_group": 28,
+       "groups": 2649,
+       "links": 121995,
+       "unfollowed": 3706
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9386068435875746,
+        "f1_lowest": 0.9386068435875745,
+        "precision_mean": 0.9815780276111143,
+        "recall_mean": 0.899240215861411,
+        "largest_group": 28,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9385876053313865,
+        "f1_lowest": 0.9385512977609446,
+        "precision_mean": 0.9815534374573517,
+        "recall_mean": 0.8992255404873559,
+        "largest_group": 28,
+        "false_pairs_each": 0.34
+       },
+       "100": {
+        "f1_mean": 0.9383767385374229,
+        "f1_lowest": 0.9382083662468812,
+        "precision_mean": 0.9811257038295448,
+        "recall_mean": 0.8991975238641594,
+        "largest_group": 28,
+        "false_pairs_each": 0.632
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.938580931504098,
+        "f1_lowest": 0.9384772831701917,
+        "precision_mean": 0.9815293022985518,
+        "recall_mean": 0.8992335452368405,
+        "largest_group": 28,
+        "false_pairs_each": 6.8
+       },
+       "10": {
+        "f1_mean": 0.9384052792135037,
+        "f1_lowest": 0.9382181457437736,
+        "precision_mean": 0.9812643457579796,
+        "recall_mean": 0.8991334858682819,
+        "largest_group": 28,
+        "false_pairs_each": 4.36
+       },
+       "100": {
+        "f1_mean": 0.9372774621777141,
+        "f1_lowest": 0.9364971751412431,
+        "precision_mean": 0.9794237589616831,
+        "recall_mean": 0.8986091747770344,
+        "largest_group": 29,
+        "false_pairs_each": 3.002
+       }
+      }
+     }
+    },
+    "share, proposed, links by weight only": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 142096,
+       "false_pairs": 3945,
+       "precision": 0.9722370791577525,
+       "recall": 0.8967932489451477,
+       "f1": 0.9329925104509262,
+       "largest_group": 38,
+       "groups": 2738,
+       "links": 125380,
+       "unfollowed": 3191
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9329925104509262,
+        "f1_lowest": 0.9329925104509262,
+        "precision_mean": 0.9722370791577525,
+        "recall_mean": 0.8967932489451476,
+        "largest_group": 38,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9329320051340613,
+        "f1_lowest": 0.9328169475386698,
+        "precision_mean": 0.9721590850699536,
+        "recall_mean": 0.8967478091528724,
+        "largest_group": 38,
+        "false_pairs_each": 1.12
+       },
+       "100": {
+        "f1_mean": 0.932295581423722,
+        "f1_lowest": 0.9319879686861765,
+        "precision_mean": 0.9710169949626648,
+        "recall_mean": 0.8965439792275236,
+        "largest_group": 38,
+        "false_pairs_each": 1.774
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9329859381260626,
+        "f1_lowest": 0.9329596488266082,
+        "precision_mean": 0.9722273832417544,
+        "recall_mean": 0.8967893541058098,
+        "largest_group": 38,
+        "false_pairs_each": 1.4
+       },
+       "10": {
+        "f1_mean": 0.9329223647255531,
+        "f1_lowest": 0.9327809404185489,
+        "precision_mean": 0.9721732439218306,
+        "recall_mean": 0.8967179487179487,
+        "largest_group": 38,
+        "false_pairs_each": 0.9
+       },
+       "100": {
+        "f1_mean": 0.9311103532224158,
+        "f1_lowest": 0.9303822231816404,
+        "precision_mean": 0.9689282649207712,
+        "recall_mean": 0.896133722817267,
+        "largest_group": 39,
+        "false_pairs_each": 4.82
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 137339,
+       "false_pairs": 2538,
+       "precision": 0.9815201799925731,
+       "recall": 0.8992068627385582,
+       "f1": 0.938562228024369,
+       "largest_group": 28,
+       "groups": 2649,
+       "links": 121995,
+       "unfollowed": 3718
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9385430113975751,
+        "f1_lowest": 0.9384661448903993,
+        "precision_mean": 0.9815194801676181,
+        "recall_mean": 0.8991721754907912,
+        "largest_group": 28,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9384803217839794,
+        "f1_lowest": 0.938394697265081,
+        "precision_mean": 0.9813331153557024,
+        "recall_mean": 0.8992135333631287,
+        "largest_group": 28,
+        "false_pairs_each": 2.62
+       },
+       "100": {
+        "f1_mean": 0.937693945526077,
+        "f1_lowest": 0.9370487764993233,
+        "precision_mean": 0.9804626388543136,
+        "recall_mean": 0.8985011106589911,
+        "largest_group": 29,
+        "false_pairs_each": 1.462
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9385363171122503,
+        "f1_lowest": 0.9384326734637757,
+        "precision_mean": 0.9814714581865924,
+        "recall_mean": 0.8992001921139876,
+        "largest_group": 28,
+        "false_pairs_each": 6.8
+       },
+       "10": {
+        "f1_mean": 0.9383557861718298,
+        "f1_lowest": 0.9381735401409039,
+        "precision_mean": 0.9811894823027559,
+        "recall_mean": 0.8991054692450854,
+        "largest_group": 28,
+        "false_pairs_each": 4.6
+       },
+       "100": {
+        "f1_mean": 0.937106578565289,
+        "f1_lowest": 0.9364258301351577,
+        "precision_mean": 0.9793232836286366,
+        "recall_mean": 0.8983797052918063,
+        "largest_group": 28,
+        "false_pairs_each": 3.056
+       }
+      }
+     }
+    },
+    "share, proposed, without cores": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 140116,
+       "false_pairs": 3815,
+       "precision": 0.9727725598789574,
+       "recall": 0.8847841609866927,
+       "f1": 0.9266944514321845,
+       "largest_group": 39,
+       "groups": 2752,
+       "links": 125380,
+       "unfollowed": 3504
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9266944514321847,
+        "f1_lowest": 0.9266944514321845,
+        "precision_mean": 0.9727725598789574,
+        "recall_mean": 0.8847841609866925,
+        "largest_group": 39,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9266799614462347,
+        "f1_lowest": 0.9266220015024356,
+        "precision_mean": 0.9727406290547368,
+        "recall_mean": 0.8847841609866925,
+        "largest_group": 39,
+        "false_pairs_each": 0.46
+       },
+       "100": {
+        "f1_mean": 0.9265157135070167,
+        "f1_lowest": 0.9263606459330145,
+        "precision_mean": 0.9724258140932985,
+        "recall_mean": 0.8847452125933138,
+        "largest_group": 39,
+        "false_pairs_each": 0.498
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9266878519979759,
+        "f1_lowest": 0.9266614542611413,
+        "precision_mean": 0.9727627238951728,
+        "recall_mean": 0.8847802661473547,
+        "largest_group": 39,
+        "false_pairs_each": 1.4
+       },
+       "10": {
+        "f1_mean": 0.9265239659534306,
+        "f1_lowest": 0.9262899596919458,
+        "precision_mean": 0.9724628062826429,
+        "recall_mean": 0.8847296332359624,
+        "largest_group": 39,
+        "false_pairs_each": 4.44
+       },
+       "100": {
+        "f1_mean": 0.9240159227718314,
+        "f1_lowest": 0.9230539734201247,
+        "precision_mean": 0.9676839349546429,
+        "recall_mean": 0.8841194417396949,
+        "largest_group": 39,
+        "false_pairs_each": 7.336
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 135181,
+       "false_pairs": 2322,
+       "precision": 0.9828230298636643,
+       "recall": 0.8862525098224947,
+       "f1": 0.9320429896314173,
+       "largest_group": 27,
+       "groups": 2655,
+       "links": 121995,
+       "unfollowed": 4064
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9320429896314174,
+        "f1_lowest": 0.9320429896314173,
+        "precision_mean": 0.9828230298636644,
+        "recall_mean": 0.8862525098224946,
+        "largest_group": 27,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9320236335750973,
+        "f1_lowest": 0.9319874153393966,
+        "precision_mean": 0.9827980367544032,
+        "recall_mean": 0.8862378344484394,
+        "largest_group": 27,
+        "false_pairs_each": 0.34
+       },
+       "100": {
+        "f1_mean": 0.9317838032753663,
+        "f1_lowest": 0.9316513214638832,
+        "precision_mean": 0.9823533956348148,
+        "recall_mean": 0.8861657917030772,
+        "largest_group": 27,
+        "false_pairs_each": 0.644
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9320170152228684,
+        "f1_lowest": 0.931913117588673,
+        "precision_mean": 0.9827734745528648,
+        "recall_mean": 0.8862458391979242,
+        "largest_group": 27,
+        "false_pairs_each": 6.8
+       },
+       "10": {
+        "f1_mean": 0.9318312138266212,
+        "f1_lowest": 0.9317238936563436,
+        "precision_mean": 0.9824079476665493,
+        "recall_mean": 0.8862071495754147,
+        "largest_group": 27,
+        "false_pairs_each": 5.7
+       },
+       "100": {
+        "f1_mean": 0.9296662416137271,
+        "f1_lowest": 0.9275882579335923,
+        "precision_mean": 0.9784263493466863,
+        "recall_mean": 0.8855360847436146,
+        "largest_group": 28,
+        "false_pairs_each": 6.054
+       }
+      }
+     }
+    },
+    "share, proposed, without places": {
+     "chosen": {
+      "min_probability": 0.5,
+      "share": 0.3
+     },
+     "validation": {
+      "clean": {
+       "pairs": 140592,
+       "false_pairs": 3352,
+       "precision": 0.9761579606236486,
+       "recall": 0.8908795845504707,
+       "f1": 0.931571194873779,
+       "largest_group": 38,
+       "groups": 2783,
+       "links": 125380,
+       "unfollowed": 3877
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.931571194873779,
+        "f1_lowest": 0.931571194873779,
+        "precision_mean": 0.9761579606236486,
+        "recall_mean": 0.8908795845504706,
+        "largest_group": 38,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9315566521642736,
+        "f1_lowest": 0.9314984813262518,
+        "precision_mean": 0.9761260271413112,
+        "recall_mean": 0.8908795845504706,
+        "largest_group": 38,
+        "false_pairs_each": 0.46
+       },
+       "100": {
+        "f1_mean": 0.9313791516909667,
+        "f1_lowest": 0.9312330152095513,
+        "precision_mean": 0.9758080129883862,
+        "recall_mean": 0.8908198636806232,
+        "largest_group": 38,
+        "false_pairs_each": 0.502
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9315027575684413,
+        "f1_lowest": 0.9314670504222216,
+        "precision_mean": 0.9760949601381188,
+        "recall_mean": 0.8908068808828302,
+        "largest_group": 38,
+        "false_pairs_each": 8.8
+       },
+       "10": {
+        "f1_mean": 0.9307715483437843,
+        "f1_lowest": 0.9303938803629971,
+        "precision_mean": 0.9754151295863261,
+        "recall_mean": 0.8900357026939305,
+        "largest_group": 38,
+        "false_pairs_each": 10.38
+       },
+       "100": {
+        "f1_mean": 0.9244822017518045,
+        "f1_lowest": 0.9239099845046401,
+        "precision_mean": 0.9677452707547867,
+        "recall_mean": 0.8849217786432977,
+        "largest_group": 40,
+        "false_pairs_each": 11.916
+       }
+      }
+     },
+     "test": {
+      "clean": {
+       "pairs": 135786,
+       "false_pairs": 2021,
+       "precision": 0.9851162859204925,
+       "recall": 0.8922960956834388,
+       "f1": 0.9364116529050007,
+       "largest_group": 27,
+       "groups": 2713,
+       "links": 121995,
+       "unfollowed": 4419
+      },
+      "wrong_pairs": {
+       "1": {
+        "f1_mean": 0.9364116529050006,
+        "f1_lowest": 0.9364116529050007,
+        "precision_mean": 0.9851162859204925,
+        "recall_mean": 0.8922960956834387,
+        "largest_group": 27,
+        "false_pairs_each": 0.0
+       },
+       "10": {
+        "f1_mean": 0.9363964310205279,
+        "f1_lowest": 0.9363559363559364,
+        "precision_mean": 0.9850972328110567,
+        "recall_mean": 0.8922840885592118,
+        "largest_group": 27,
+        "false_pairs_each": 0.26
+       },
+       "100": {
+        "f1_mean": 0.9361595605038838,
+        "f1_lowest": 0.9359421141761487,
+        "precision_mean": 0.9846380809560618,
+        "recall_mean": 0.8922307235626471,
+        "largest_group": 27,
+        "false_pairs_each": 0.658
+       }
+      },
+      "wrong_ties": {
+       "1": {
+        "f1_mean": 0.9363002710374602,
+        "f1_lowest": 0.9362221949981624,
+        "precision_mean": 0.98498845907481,
+        "recall_mean": 0.8921987045647084,
+        "largest_group": 27,
+        "false_pairs_each": 17.4
+       },
+       "10": {
+        "f1_mean": 0.9357648796897532,
+        "f1_lowest": 0.9355204490890128,
+        "precision_mean": 0.9843758361132903,
+        "recall_mean": 0.8917290925949397,
+        "largest_group": 27,
+        "false_pairs_each": 10.08
+       },
+       "100": {
+        "f1_mean": 0.9290127324942474,
+        "f1_lowest": 0.9280464961574147,
+        "precision_mean": 0.9772948182166832,
+        "recall_mean": 0.885277264510276,
+        "largest_group": 27,
+        "false_pairs_each": 10.624
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

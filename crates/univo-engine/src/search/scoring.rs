@@ -5,11 +5,22 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use univo_core::{
-    Comparison, Error, PreparedRecord, RecordId, Result, Schema, Signal, compare_with_vectors,
-    has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
+    Comparison, Error, PARTIAL_SIMILARITY, PreparedRecord, RecordId, Result, Schema, Signal,
+    compare_with_vectors, has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
 };
 
 use super::{Query, SearchIndex, SearchMatch, SearchOptions, SearchResult, check_options};
+use crate::vectors::RecordVectors;
+
+/// A record searched for that the index need not store, with its
+/// embeddings: what [`SearchIndex::probe`] checked.
+pub(crate) struct Probe<'a>(Query<'a>);
+
+impl Probe<'_> {
+    pub(crate) fn record(&self) -> &PreparedRecord {
+        self.0.record
+    }
+}
 
 /// Which records [`SearchIndex::visit_candidates`] hands over.
 #[derive(Debug, Clone, Copy)]
@@ -201,6 +212,103 @@ impl SearchIndex {
             proposed
         };
         Ok((result, Proposed { proposed, kept }))
+    }
+
+    /// A record to search for, checked once: of this schema, with
+    /// embeddings of the index's model exactly when it stores some.
+    ///
+    /// # Errors
+    ///
+    /// Returns `state.schema_mismatch` and `state.model_mismatch` as
+    /// [`SearchIndex::search_encoded`].
+    pub(crate) fn probe<'a>(
+        &'a self,
+        record: &'a PreparedRecord,
+        vectors: Option<&'a RecordVectors>,
+    ) -> Result<Probe<'a>> {
+        if !record.is_prepared_with(self.schema()) {
+            return Err(Error::schema_mismatch());
+        }
+        self.check_encoded(vectors, 1)?;
+        Ok(Probe(Query {
+            record,
+            vectors: vectors.map_or_else(Vec::new, |vectors| vectors.record(0)),
+            slot: None,
+            min_slot: 0,
+            dense: None,
+            lanes: None,
+        }))
+    }
+
+    /// [`Self::visit_candidates`] for a record that need not be stored:
+    /// every record a lane proposes for it, or every record of its
+    /// partition when `exhaustive`, with its score, whatever that score.
+    pub(crate) fn visit_probe(
+        &self,
+        probe: &Probe<'_>,
+        (max_entries, exhaustive): (usize, bool),
+        lanes: Option<&[f32]>,
+        visit: &mut dyn FnMut(usize, f32) -> Result<()>,
+    ) -> Result<SearchResult> {
+        let options = SearchOptions {
+            min_score: PARTIAL_SIMILARITY,
+            limit: usize::MAX,
+            max_entries,
+        };
+        let query = Query {
+            record: probe.0.record,
+            vectors: probe.0.vectors.clone(),
+            slot: None,
+            min_slot: 0,
+            dense: None,
+            lanes,
+        };
+        let mut result = SearchResult::default();
+        if exhaustive {
+            let partition = self.partition(query.record);
+            let others = partition.iter().map(|&slot| slot as usize);
+            self.score_each(&query, others, 0.0, &mut result, visit)?;
+        } else {
+            let candidates = self.candidates(&query, options, &mut result)?;
+            self.score_each(&query, candidates.into_iter(), 0.0, &mut result, visit)?;
+        }
+        Ok(result)
+    }
+
+    /// [`Self::similarities`] between the record searched for and the
+    /// stored record at `right`.
+    pub(crate) fn probe_similarities(
+        &self,
+        probe: &Probe<'_>,
+        right: usize,
+        read: &mut dyn FnMut(usize, Option<f32>),
+    ) -> Result<()> {
+        let vectors = self
+            .vectors
+            .as_ref()
+            .map_or_else(Vec::new, |vectors| vectors.record(right));
+        let found = similarities_with_vectors(
+            self.schema(),
+            probe.0.record,
+            &probe.0.vectors,
+            &self.store().records()[right],
+            &vectors,
+        )?;
+        for (field, similarity) in found.into_iter().flatten().enumerate() {
+            read(field, similarity);
+        }
+        Ok(())
+    }
+
+    /// The explanation of the match of the record searched for and the
+    /// stored record at `right`, which [`Self::visit_probe`] scored.
+    pub(crate) fn explain_probe(
+        &self,
+        probe: &Probe<'_>,
+        right: usize,
+        score: f32,
+    ) -> Result<Comparison> {
+        self.explain(&probe.0, right, score)
     }
 
     /// Hands `read` the similarity of each field of stored records `left`

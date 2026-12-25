@@ -16,6 +16,7 @@ mod blocks;
 pub use ann::AnnOptions;
 pub mod dense;
 pub mod embedding_cache;
+pub mod entities;
 pub mod exact;
 pub mod groups;
 pub mod lexical;
@@ -29,6 +30,7 @@ pub mod weighted;
 
 pub use dense::{Neighbor, top_k, within};
 pub use embedding_cache::{CacheStats, EmbeddingCache};
+pub use entities::{Entity, EntityOptions, EntityReport};
 pub use exact::{ExactHit, ExactIndex, ExactSearch};
 pub use groups::{Group, GroupOptions, GroupReport};
 pub use lexical::{LexicalIndex, LexicalMatch, LexicalSearch};
@@ -38,7 +40,10 @@ pub use search::{
 };
 pub use store::RecordStore;
 pub use vectors::{FieldVectors, RecordVectors, embed_records, embed_records_cached, is_embedded};
-pub use weighted::{WeightedMatch, WeightedOptions, WeightedReport};
+pub use weighted::{
+    Fitted, WeightedCheck, WeightedHit, WeightedMatch, WeightedOptions, WeightedReport,
+    WeightedSearch,
+};
 
 mod report;
 pub use report::{PairMatch, PairReport};

@@ -120,6 +120,9 @@ error_codes! {
     GroupPairLimit => "limit.group_pairs", ResourceLimit,
         "Grouping found more qualifying pairs than allowed",
         "Raise max_pairs if the memory is available, raise min_score, or partition the records into smaller groups of comparison.";
+    EntityPairLimit => "limit.entity_pairs", ResourceLimit,
+        "Resolving found more pairs to follow than allowed",
+        "Raise max_pairs if the memory is available, raise min_probability, or partition the records into smaller groups of comparison.";
     PairLimit => "limit.pair_count", ResourceLimit,
         "An exhaustive report exceeds its pair budget",
         "Use candidate search, partition the records, or explicitly raise max_exhaustive_pairs.";
@@ -231,6 +234,9 @@ error_codes! {
     InvalidThreshold => "parameter.threshold", InvalidParameter,
         "A similarity threshold is outside its valid range",
         "Pass a threshold greater than 0 and at most 1.";
+    NotFitted => "state.not_fitted", IndexCompatibility,
+        "A probability was asked of an index that holds no learned weights",
+        "Call fit once the index holds records, then ask again; a decision by min_score needs no weights.";
 }
 
 /// Base URL of the error catalog; each code has an anchor there.
@@ -348,6 +354,19 @@ impl Error {
         Self::new(
             ErrorCode::GroupPairLimit,
             format!("grouping found at least {found} qualifying pairs, above the limit of {limit}"),
+        )
+        .count("found", found)
+        .count("limit", limit)
+    }
+
+    /// Resolving stops once more than `limit` pairs reach the minimum
+    /// probability; `found` is the count when it stopped, a lower bound.
+    pub fn entity_pair_limit(found: usize, limit: usize) -> Self {
+        Self::new(
+            ErrorCode::EntityPairLimit,
+            format!(
+                "resolving found at least {found} pairs reaching the minimum probability, above the limit of {limit}"
+            ),
         )
         .count("found", found)
         .count("limit", limit)
@@ -801,6 +820,15 @@ impl Error {
             format!("threshold {threshold} is not in (0, 1]"),
         )
         .detail("threshold", Detail::Number(f64::from(threshold)))
+    }
+
+    /// A decision by probability on an index whose weights were never
+    /// learned: there is nothing to turn its similarities into a probability.
+    pub fn not_fitted() -> Self {
+        Self::new(
+            ErrorCode::NotFitted,
+            "the index holds no learned weights to give a probability with".to_owned(),
+        )
     }
 
     pub fn index_capacity(requested: usize, limit: usize) -> Self {

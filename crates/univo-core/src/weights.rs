@@ -23,6 +23,12 @@
 //! Fields are assumed independent given the class, as in the original
 //! model: two fields that always agree together are counted twice.
 
+/// Version of the learned weights: how a similarity is read as a level, how
+/// `m`, `u` and the prior are learned, and how they and the frequency of a
+/// value give the bits of a pair. Any change in these increments it: weights
+/// kept with an index are only read by the version that learned them.
+pub const WEIGHTS_VERSION: u32 = 1;
+
 /// Levels of a field similarity.
 pub const LEVELS: usize = 4;
 
