@@ -19,9 +19,9 @@ SCHEMA = Schema(
 )
 
 
-def people(persons: int) -> tuple[list[dict[str, object]], dict[str | int, int]]:
+def people(persons: int, seed: int = 7) -> tuple[list[dict[str, object]], dict[str | int, int]]:
     """Persons with one to three records each: typos, missing values."""
-    rng = random.Random(7)
+    rng = random.Random(seed)
     records: list[dict[str, object]] = []
     person_of: dict[str | int, int] = {}
 
@@ -124,3 +124,53 @@ def test_too_few_records_give_a_report_and_a_warning() -> None:
     assert report.weights is not None
     assert list(report.weights.fields) == ["<record>"]
     assert any("too few" in warning.lower() for warning in report.warnings)
+
+
+def tenants() -> tuple[list[dict[str, object]], Schema]:
+    """A large tenant with persons of six cities, and a small one of a single city."""
+    large, _ = people(400)
+    small, _ = people(60, seed=11)
+    records: list[dict[str, object]] = [dict(record, tenant="large") for record in large]
+    for record in small:
+        city = None if record["city"] is None else "metz"
+        records.append(dict(record, id=len(records), city=city, tenant="small"))
+    schema = Schema(id_field="id", partition_by=("tenant",), fields=dict(SCHEMA.fields))
+    return records, schema
+
+
+def test_a_value_weighs_by_how_common_it_is_in_its_partition() -> None:
+    records, schema = tenants()
+    tenant = {record["id"]: record["tenant"] for record in records}
+    city = {record["id"]: record["city"] for record in records}
+    report = Finder(schema=schema).find(records, min_probability=0.5, limit=100_000)
+    bits: dict[str, list[float]] = {"large": [], "small": []}
+    for match in report.matches:
+        assert tenant[match.left_id] == tenant[match.right_id]
+        assert match.field_weights is not None
+        weight = match.field_weights["city"]
+        if weight is not None and city[match.left_id] == city[match.right_id]:
+            bits[str(tenant[match.left_id])].append(weight)
+    assert len(bits["large"]) > 100
+    assert len(bits["small"]) > 10
+    # One record in six is of each city of the large tenant: sharing one says
+    # something. Every record of the small tenant is of metz, which one record
+    # in eight holds over the two tenants: there, sharing it says next to
+    # nothing, whatever it would say elsewhere.
+    assert min(bits["large"]) > 1.5
+    assert max(bits["small"]) < 1.0
+
+
+def test_one_partition_weighs_as_no_partition() -> None:
+    records, _ = people(300)
+    plain = Finder(schema=SCHEMA).find(records, min_probability=0.2, limit=100_000)
+    schema = Schema(id_field="id", partition_by=("tenant",), fields=dict(SCHEMA.fields))
+    one = Finder(schema=schema).find(
+        [dict(record, tenant="all") for record in records], min_probability=0.2, limit=100_000
+    )
+    assert plain.total_matches == one.total_matches > 100
+    assert plain.weights == one.weights
+    for left, right in zip(plain.matches, one.matches, strict=True):
+        assert (left.left_id, left.right_id) == (right.left_id, right.right_id)
+        # The same bits, to the last one.
+        assert (left.weight, left.probability) == (right.weight, right.probability)
+        assert left.field_weights == right.field_weights

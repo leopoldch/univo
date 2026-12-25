@@ -13,7 +13,8 @@
 //!    each, with a fixed seed: the order of the records does not choose
 //!    which pairs are learned from.
 //! 2. **Decide.** Every candidate gets the bits of its fields, an equal
-//!    value weighing by how common it is among the active records, and a
+//!    value weighing by how common it is among the active records, or in
+//!    the partition of the pair when it is more common there, and a
 //!    probability. The pairs reaching the minimum probability are counted
 //!    and the heaviest are kept, so memory follows the limit, not the
 //!    candidates.
@@ -35,7 +36,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use rayon::prelude::*;
 use univo_core::{
     CLOSE_SIMILARITY, Comparison, Error, FieldKind, FieldState, FieldWeights, Fit, LEVELS, Level,
-    NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
+    NormalizedValue, PARTIAL_SIMILARITY, Result, Weights, partition_fingerprint,
 };
 
 use crate::SearchIndex;
@@ -64,6 +65,11 @@ const FIT_SEED: u64 = 0xF175_EED0_F7E5_7A11;
 
 /// Seed of the pairs taken at random, one sequence per batch.
 const CHANCE_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// Other holders of a value that its share of a partition does not count:
+/// they may be records of the same entity, which hold it without that being
+/// chance, and are a larger share of a partition than of the index.
+const SET_ASIDE: u32 = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeightedOptions {
@@ -185,6 +191,11 @@ struct Scale {
     weights: Weights,
     counts: Vec<HashMap<u64, u32>>,
     valued: Vec<u32>,
+    /// By field, the share of the values more common in a partition than
+    /// overall, by partition and value.
+    raised: Vec<HashMap<(u64, u64), f64>>,
+    /// The partition of each slot, as `raised` names it.
+    partitions: Vec<u64>,
     /// Fields compared by equality.
     exact: Vec<bool>,
     /// Bits the fields of a pair can add while all different.
@@ -193,15 +204,21 @@ struct Scale {
 
 impl Scale {
     /// How many active records hold the value of `field` in the record at
-    /// `slot`, and the share of the other records it is; `None` without a
-    /// value.
+    /// `slot`, and the share of the other records it is, in the index or in
+    /// the partition of the record when it is more common there; `None`
+    /// without a value.
     fn common(&self, index: &SearchIndex, field: usize, slot: usize) -> Option<(u32, f64)> {
         let key = index.store().records()[slot].fields()[field].value_key()?;
         let (count, valued) = (*self.counts[field].get(&key)?, self.valued[field]);
         let others = f64::from(valued.saturating_sub(1).max(1));
         let share =
             (f64::from(count.saturating_sub(1)) / others).max(1.0 / f64::from(valued.max(1)));
-        Some((count, share))
+        let raised = &self.raised[field];
+        if raised.is_empty() {
+            return Some((count, share));
+        }
+        let there = raised.get(&(self.partitions[slot], key));
+        Some((count, there.copied().unwrap_or(share)))
     }
 
     /// The bits `field` adds to the pair at `similarity`. An equal value
@@ -254,6 +271,11 @@ impl Scale {
     /// likenesses are left out first, the lightest first, then whole
     /// fields, the most common values first, as long as that sum stays
     /// below `needed`.
+    ///
+    /// The share of a value depends on the field, the value and the
+    /// partition only. A record equal to this one on a field has all three
+    /// in common with it, so the bits bounded here from one record are the
+    /// very bits the pair gets, however [`Self::common`] counts the share.
     fn lanes(&self, index: &SearchIndex, slot: usize, needed: f64, lanes: &mut Vec<f32>) {
         let fields = self.weights.fields.len();
         lanes.clear();
@@ -612,6 +634,8 @@ impl SearchIndex {
             weights,
             counts: vec![HashMap::new(); fields],
             valued: vec![0; fields],
+            raised: vec![HashMap::new(); fields],
+            partitions: Vec::new(),
             exact: self
                 .schema()
                 .fields()
@@ -629,7 +653,47 @@ impl SearchIndex {
                 }
             }
         }
+        if self.partitions.len() > 1 {
+            scale.partitions = records.iter().map(partition_fingerprint).collect();
+            scale.raised = (0..fields)
+                .map(|field| self.raised(&scale, field))
+                .collect();
+        }
         scale
+    }
+
+    /// The share of each value of `field` in each partition where it is
+    /// more common than overall, [`SET_ASIDE`] of its other holders counted
+    /// as the index would have them: at the overall share.
+    ///
+    /// Only values with more holders than that can be, so what is kept is
+    /// at most one share for 34 records. When the values of the field are
+    /// all in one partition, setting holders aside leaves less than the
+    /// overall share, and nothing is kept.
+    fn raised(&self, scale: &Scale, field: usize) -> HashMap<(u64, u64), f64> {
+        let mut valued = HashMap::<u64, u32>::new();
+        let mut held = HashMap::<(u64, u64), (u32, usize)>::new();
+        for slot in self.store().active_slots() {
+            let Some(key) = self.store().records()[slot].fields()[field].value_key() else {
+                continue;
+            };
+            let partition = scale.partitions[slot];
+            *valued.entry(partition).or_default() += 1;
+            if scale.counts[field][&key] > SET_ASIDE + 1 {
+                held.entry((partition, key)).or_insert((0, slot)).0 += 1;
+            }
+        }
+        held.into_iter()
+            .filter(|&(_, (count, _))| count > SET_ASIDE + 1)
+            .filter_map(|(value, (count, slot))| {
+                // Nothing is raised yet: this is the overall share.
+                let (_, overall) = scale.common(self, field, slot)?;
+                let others = f64::from(valued[&value.0] - 1);
+                let there =
+                    (f64::from(count - 1) - f64::from(SET_ASIDE) * (1.0 - overall)) / others;
+                (there > overall).then_some((value, there))
+            })
+            .collect()
     }
 }
 
@@ -837,6 +901,134 @@ mod tests {
             "{}",
             report.weights.prior
         );
+    }
+
+    /// Records with a city each, given as `(tenant, city, how many)`.
+    fn cities(groups: &[(&str, &str, usize)]) -> SearchIndex {
+        let schema = Schema::builder()
+            .partition_by(path("tenant"))
+            .exact(path("city"), Exact::default())
+            .build()
+            .unwrap();
+        let prepared = groups
+            .iter()
+            .flat_map(|&(tenant, city, records)| {
+                let entries = vec![
+                    ("tenant".to_owned(), Value::Str(tenant.into())),
+                    ("city".to_owned(), Value::Str(city.into())),
+                ];
+                let record = prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap();
+                vec![record; records]
+            })
+            .collect();
+        let mut index = SearchIndex::new(schema, 200_000, None).unwrap();
+        index.add(prepared).unwrap();
+        index
+    }
+
+    /// The share the city of the record at `slot` is given.
+    fn share(index: &SearchIndex, slot: usize) -> f64 {
+        let field = FieldWeights {
+            m: [0.9, 0.05, 0.03, 0.02],
+            u: [0.01, 0.01, 0.08, 0.9],
+            bits: [6.0, 2.0, -1.0, -5.0],
+        };
+        let scale = index.scale(Weights {
+            fields: vec![field],
+            prior: -10.0,
+        });
+        scale.common(index, 0, slot).unwrap().1
+    }
+
+    #[test]
+    fn a_value_common_in_its_partition_weighs_less_than_overall() {
+        // One record in ten of the small tenant is of lyon, one in a
+        // thousand of the index: counted over the index, sharing it weighed
+        // 6.6 bits more than its share of the tenant gives. Setting 32 of
+        // its 99 other holders aside leaves 0.6 of them.
+        let index = cities(&[
+            ("small", "lyon", 100),
+            ("small", "nice", 900),
+            ("large", "paris", 9_900),
+            ("large", "nice", 89_100),
+        ]);
+        let (own, overall) = (99.0f64 / 999.0, 99.0f64 / 99_999.0);
+        assert!(((own / overall).log2() - 6.64).abs() < 0.01);
+        let lyon = share(&index, 0);
+        assert!(((own / lyon).log2() - 0.56).abs() < 0.01, "{lyon}");
+        // As common in both tenants: the overall share, to the bit.
+        let nice: f64 = 89_999.0 / 99_999.0;
+        assert_eq!(share(&index, 100).to_bits(), nice.to_bits());
+        // Counts, so the order of the records changes nothing.
+        let reversed = cities(&[
+            ("large", "nice", 89_100),
+            ("large", "paris", 9_900),
+            ("small", "nice", 900),
+            ("small", "lyon", 100),
+        ]);
+        assert_eq!(share(&reversed, 99_999).to_bits(), lyon.to_bits());
+    }
+
+    #[test]
+    fn a_value_rarer_in_its_partition_keeps_the_overall_share() {
+        let index = cities(&[
+            ("small", "paris", 40),
+            ("small", "nice", 9_960),
+            ("large", "paris", 30_000),
+            ("large", "nice", 60_000),
+        ]);
+        assert_eq!(
+            share(&index, 0).to_bits(),
+            (30_039.0f64 / 99_999.0).to_bits()
+        );
+    }
+
+    #[test]
+    fn holders_that_may_be_one_entity_do_not_make_a_value_common() {
+        // 33 records of a tenant of 100, one record and 32 others: they may
+        // be one entity. The next one counts.
+        for (holders, raised) in [(2, false), (33, false), (34, true)] {
+            let index = cities(&[
+                ("small", "lyon", holders),
+                ("small", "nice", 100 - holders),
+                ("large", "paris", 9_900),
+            ]);
+            #[allow(clippy::cast_precision_loss)]
+            let overall = (holders - 1) as f64 / 9_999.0;
+            let found = share(&index, 0);
+            assert_eq!(found > overall, raised, "{holders} {found}");
+            assert!(found < 0.02, "{holders} {found}");
+        }
+    }
+
+    #[test]
+    fn values_all_in_one_partition_keep_the_overall_share() {
+        // Everything in one tenant; then another tenant left behind once
+        // its records are removed, whose partition the index still knows.
+        for others in [0, 50] {
+            let schema = Schema::builder()
+                .id_field(path("id"))
+                .partition_by(path("tenant"))
+                .exact(path("city"), Exact::default())
+                .build()
+                .unwrap();
+            let prepared = (0..400 + others)
+                .map(|id: i64| {
+                    let entries = vec![
+                        ("id".to_owned(), Value::Int(id)),
+                        ("tenant".to_owned(), Value::Bool(id < 400)),
+                        ("city".to_owned(), Value::Bool(id % 5 == 0)),
+                    ];
+                    prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+                })
+                .collect();
+            let mut index = SearchIndex::new(schema, 1_000, None).unwrap();
+            index.add(prepared).unwrap();
+            let gone: Vec<_> = (400..400 + others).map(univo_core::RecordId::Int).collect();
+            index.remove(&gone).unwrap();
+            assert_eq!(share(&index, 0).to_bits(), (79.0f64 / 399.0).to_bits());
+            assert_eq!(share(&index, 1).to_bits(), (319.0f64 / 399.0).to_bits());
+        }
     }
 
     #[test]

@@ -254,7 +254,7 @@ What each field's similarity weighs, learned from the records of one report ([le
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
-| `fields` | `dict[str, dict[str, float]]` | For each field, the bits its similarity adds when the two values are `equal`, `close`, `partial` or `different`. An equal value then weighs more or less by how common it is. |
+| `fields` | `dict[str, dict[str, float]]` | For each field, the bits its similarity adds when the two values are `equal`, `close`, `partial` or `different`. An equal value then weighs more or less by how common it is, in the index or in its partition. |
 | `prior` | `float` | Bits before any evidence: how unlikely two records taken at random are one entity. |
 
 ### Groups

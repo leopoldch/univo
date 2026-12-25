@@ -208,7 +208,7 @@ for match in report.matches:
 
 Three records are far too few to learn from: use this on a real table.
 
-- **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city ([learned weights](reference/scoring.md#learned-weights)).
+- **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city, and a value common in one partition weighs little there ([learned weights](reference/scoring.md#learned-weights)).
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
 - **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
 - **What stays.** Partitions and vetoes apply as before.

@@ -94,15 +94,31 @@ When no field gives evidence the score is absent, never 1. Coverage tells how mu
 The score is a mean: every field counts the same whatever its values, and a difference only lowers it a little. With `min_probability`, `find` instead weighs each field's similarity by what it says in these records, as probabilistic record linkage does ([Fellegi and Sunter, 1969](https://doi.org/10.1080/01621459.1969.10501049)). Nothing is labelled: the weights come from the records of the report.
 
 - **Levels.** Two values are `equal` when they are the same value, `close` at a similarity of at least 0.88, `partial` at 0.7 or more, and `different` below. Two objects whose shared keys agree, or two texts a model cannot tell apart, are close, not equal: a pair then weighs the same whichever record comes first. A field without evidence adds nothing, as in the score.
-- **Chance, `u`.** How often a level occurs between two different entities: counted over a million pairs of one partition taken at random, every pair when there are fewer.
-- **Common values.** For equal values, the share of the other records holding that value replaces `u`: sharing a rare surname weighs more than sharing a common one.
+- **Chance, `u`.** How often a level occurs between two different entities: counted over a million pairs taken at random, each inside one partition, or over every such pair when there are fewer. It is learned once for the index, as `m` and the prior are, not per partition.
+- **Common values.** For equal values, the share of the other records holding that value replaces `u`: sharing a rare surname weighs more than sharing a common one. The share is counted over the whole index, or [in the partition](#common-values-in-a-partition) of the pair when the value is more common there.
 - **Inside an entity, `m`.** How often a level occurs between two records of one entity. The candidates of at most 1,024 records, at most 1,024 each, are counted by combination of levels, whatever their number, and split in two classes by expectation maximisation: the class that agrees gives `m`. Above these limits the records and their candidates are drawn with a fixed seed, each with the same chance: the same records give the same weights, and the order they are stored in does not choose which pairs are learned from.
 - **Bits.** A level of a field adds `log2(m / u)` bits to a pair: positive when it is more common inside an entity than by chance. A level seen fewer than five times in the agreeing class takes the bits of the level below it.
 - **Probability.** The weight of a pair is the sum of its fields' bits. With the prior, the bits against two records taken at random being one entity, it gives the probability `1 / (1 + 2^-(weight + prior))`.
 
 **What it assumes.** Fields are taken as independent given that two records are, or are not, one entity. Two fields that always agree together, such as a name and a full name, are counted twice: compare one of them. The probability is the model's own, not a guarantee. Against labels on the 50,000 persons of the [record benchmark](../benchmarks.md#record-datasets), pairs given 0.9 to 0.99 are true 96.0 times in 100, and pairs given 0.5 to 0.9, 0.73 on average, are true 79 times in 100.
 
-**Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out: the partial likenesses of some fields, and its most common values, as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything.
+### Common values in a partition
+
+Records are only compared inside a partition, and a value can be common there and rare overall, such as the city of most customers of one agency. Counted over the whole index, a value held by 10% of a tenant and by 0.1% of all records would weigh 6.6 bits too much, a hundred times the odds. The share of a value is therefore the larger of two:
+
+```text
+overall = (holders in the index - 1) / (records with a value in the index - 1)
+there   = (holders in the partition - 1 - 32 × (1 - overall)) / (records with a value in the partition - 1)
+```
+
+- **32 holders are set aside**, counted at the overall share. They may be records of the entity itself, which hold its values without that being chance, and are a far larger share of a partition than of the index. So a value never becomes common in a partition through 33 records or fewer, and a small partition keeps the overall shares. In a partition of 1,000 records, a value that 100 hold is corrected by 6.1 of the 6.6 bits above; in one of 10,000, by nearly all of them.
+- **The share only grows.** A value rarer in its partition than overall keeps the overall share, and weighs less than its share of the partition would give. No pair weighs more than the whole index gives it.
+- **One partition changes nothing**, to the last bit: the share is the overall one.
+- **Entities of more than 33 records** in one partition can make their own values look common there, and weigh less.
+
+The [record benchmark](../../benchmarks/records/README.md#partitioned-records) compares this with the share of the partition alone, which loses many true pairs, and with other estimates.
+
+**Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out: the partial likenesses of some fields, and its most common values, as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything, with and without partitions of uneven sizes. The two records of a pair that agree on a value hold it in one partition, so its share, whichever way it is counted, is the same read from either.
 
 **Hard rules stay.** Partitions and vetoes apply before any weight: a vetoed pair is never returned.
 

@@ -68,6 +68,54 @@ The spike [field-weights](../spikes/field-weights/results.md) is the prototype t
 - **Splink.** The comparisons, blocking rules and training steps of its own example notebooks for these three datasets, at commit `f319070e` ([record_pairs_splink.py](record_pairs_splink.py)). It learns its parameters from the records it scores, without labels, so each half is trained and scored on its own. Pairs are ranked by match weight.
 - **True pairs.** For deduplication, every pair of records of one entity. For linking, the pairs of the published mapping.
 
+## Partitioned records
+
+These datasets have no partition. [record_partitions.py](record_partitions.py) gives each record one: a field whose values are skewed across the partitions it makes, or a tenant drawn by a hash of the entity, unrelated to the values. A true pair counts when its two records are in one partition. The partition field is not compared; in one split the postcode is read as its area, common in the place it belongs to and rare elsewhere.
+
+Every number is in [partitions-before.json](partitions-before.json) and [partitions-after.json](partitions-after.json). They measure one change: before, at `e315368`, the share of a common value was counted over the whole index; after, [in its partition](../../docs/reference/scoring.md#common-values-in-a-partition) when it is more common there. Test half of `historical_50k`, threshold of best F1 from the validation half, precision / recall in brackets; then precision / recall at a probability of 0.9:
+
+| Split | Partitions | True pairs | Best F1 before | Best F1 after | At 0.9, before | At 0.9, after |
+| --- | --- | --- | --- | --- | --- | --- |
+| one partition | 1 | 149,911 | 0.8790 (92.4% / 83.9%) | 0.8790 (92.4% / 83.9%) | 99.4% / 71.8% | 99.4% / 71.8% |
+| `gender` | 6 | 90,477 | 0.8921 (92.5% / 86.1%) | 0.8926 (92.3% / 86.4%) | 99.4% / 75.8% | 99.4% / 75.7% |
+| `occupation` | 335 | 94,061 | 0.8967 (95.7% / 84.4%) | 0.8982 (96.1% / 84.3%) | 99.4% / 75.8% | 99.4% / 75.7% |
+| `birth_place` | 1,467 | 90,438 | 0.9135 (95.8% / 87.3%) | 0.9135 (95.8% / 87.3%) | 99.6% / 76.0% | 99.6% / 76.0% |
+| `birth_place`, area of the postcode | 1,467 | 90,438 | 0.9017 (94.7% / 86.0%) | 0.9041 (94.4% / 86.7%) | 99.2% / 77.3% | 99.3% / 77.0% |
+| 16 tenants | 16 | 149,911 | 0.9300 (95.0% / 91.1%) | 0.9306 (95.1% / 91.1%) | 99.7% / 80.1% | 99.7% / 80.0% |
+| 1,024 tenants | 940 | 149,911 | 0.9704 (98.7% / 95.4%) | 0.9704 (98.7% / 95.4%) | 99.9% / 90.6% | 99.9% / 90.6% |
+
+Probabilities against labels, same half: mean given, share true (pairs). The splits by `birth_place` alone and into 1,024 tenants give the same figures before and after.
+
+| Split | Build | 0.05 to 0.5 | 0.5 to 0.9 | 0.9 to 0.99 | 0.99 to 0.999 | 0.999 and more |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gender` | before | 0.166, 0.292 (23,233) | 0.725, 0.730 (7,964) | 0.962, 0.958 (8,146) | 0.996, 0.996 (8,139) | 1.000, 1.000 (52,678) |
+|  | after | 0.169, 0.306 (22,397) | 0.722, 0.738 (7,859) | 0.962, 0.959 (8,184) | 0.996, 0.996 (8,220) | 1.000, 1.000 (52,443) |
+| `occupation` | before | 0.166, 0.224 (35,570) | 0.717, 0.751 (7,970) | 0.962, 0.954 (8,402) | 0.996, 0.996 (9,210) | 1.000, 1.000 (54,083) |
+|  | after | 0.165, 0.237 (33,637) | 0.718, 0.780 (7,708) | 0.962, 0.958 (8,411) | 0.996, 0.996 (9,227) | 1.000, 1.000 (53,952) |
+| `birth_place`, area of the postcode | before | 0.174, 0.214 (26,411) | 0.740, 0.691 (11,197) | 0.957, 0.947 (8,359) | 0.996, 0.993 (8,845) | 1.000, 0.999 (53,255) |
+|  | after | 0.175, 0.229 (25,055) | 0.747, 0.731 (10,660) | 0.957, 0.952 (8,394) | 0.996, 0.993 (8,884) | 1.000, 0.999 (52,882) |
+| 16 tenants | before | 0.189, 0.373 (25,074) | 0.727, 0.874 (11,929) | 0.962, 0.981 (11,942) | 0.996, 0.992 (13,893) | 1.000, 1.000 (94,548) |
+|  | after | 0.189, 0.377 (24,830) | 0.727, 0.877 (11,940) | 0.962, 0.982 (11,947) | 0.996, 0.992 (13,944) | 1.000, 1.000 (94,409) |
+
+- **A small effect here.** Best F1 rises by 0.001 to 0.002 on `occupation` and on the area of the postcode, by less than 0.001 on `gender` and 16 tenants, and never falls. At a fixed probability of 0.9, recall falls by up to 0.3 points for at most 0.1 of precision: pairs only lose weight.
+- **Fewer wrong pairs given a middling probability.** On the area of the postcode, pairs given 0.5 to 0.9, 0.74 on average, were true 69 times in 100, and are now true 73 times for 0.75. Where probabilities were already understated, as on `occupation`, they are a little more so.
+- **`febrl3`**, by state and into 16 tenants: the same figures before and after. Few values there are common enough.
+- **No dataset here has the case the change is for**, a value that most of one tenant holds and few others do; a test builds it.
+
+The estimate was chosen on the validation half alone, among some twenty variants in a prototype; the test half was read only with the choice made. Best F1 on pairs, validation half:
+
+| Share of a value | `gender` | `occupation` | `birth_place` | `birth_place`, area of the postcode | 16 tenants | 1,024 tenants |
+| --- | --- | --- | --- | --- | --- | --- |
+| Overall, as before | 0.9003 | 0.8991 | 0.9119 | 0.9002 | 0.9347 | 0.9717 |
+| Of the partition alone | 0.8964 | 0.8234 | 0.7058 | 0.7090 | 0.9218 | 0.9495 |
+| Of the partition, 4,096 records added at the overall share | 0.8983 | 0.8904 | 0.9026 | 0.8991 | 0.9293 | 0.9720 |
+| 8 holders set aside | 0.8996 | 0.8907 | 0.8785 | 0.8750 | 0.9311 | 0.9722 |
+| 32 set aside | 0.8998 | 0.8985 | 0.9103 | 0.9027 | 0.9344 | 0.9717 |
+| **32 set aside, never below overall** | 0.9004 | 0.8996 | 0.9119 | 0.9033 | 0.9346 | 0.9717 |
+| Twice an entity's other records set aside, never below overall | 0.9003 | 0.8995 | 0.9125 | 0.9063 | 0.9350 | 0.9722 |
+
+The share of the partition alone is the natural choice and the worst: with about ten records per person, those of one person make their own values common in a small partition, and true pairs lose the weight of what they share. Lowering shares too, below overall, helps no split. Setting aside twice the records an entity has beside one of its own on average, by the learned prior, does better on four splits, by 0.003 at most, and ties the shares to the fit: a constant was preferred as simpler.
+
 ## Reproduce
 
 Splink is installed in its own environment; it is not a dependency of Univo. `historical_50k` needs `pyarrow` to be read once, which that environment has.
@@ -92,6 +140,13 @@ done
 python -I benchmarks/records/record_quality.py --cache $DATA --pairs $PAIRS --output benchmarks/records/results.json
 ```
 
+Partitioned records, once per build, then the tables:
+
+```bash
+python -I benchmarks/records/record_partitions.py --dataset historical_50k --dataset febrl3 --cache $DATA --label after --output after.json
+python -I benchmarks/records/record_partitions.py --compare benchmarks/records/partitions-before.json after.json
+```
+
 ## Limits
 
 - **Splink only where it publishes settings.** For `dblp_acm` and `abt_buy` there is no Splink example, and settings written here would not be a fair reference.
@@ -101,3 +156,4 @@ python -I benchmarks/records/record_quality.py --cache $DATA --pairs $PAIRS --ou
 - **The validation half chose schemas and thresholds**, for Univo by score among 6 to 8 variants per dataset, by probability among 3 or 4, for Splink the threshold only.
 - **Linking by probability** calls `find` on both sources together and keeps the pairs across them: chance agreement is then counted inside each source too.
 - **The probability table is one dataset**, and a synthetic one.
+- **The partitions are made up**, from fields and hashes of the same synthetic dataset: no real multi-tenant records were measured. The other estimates come from a prototype that was not kept.

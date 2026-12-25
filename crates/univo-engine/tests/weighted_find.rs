@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 
 use univo_core::{
-    Conflict, Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, Value, prepare,
+    Conflict, Exact, FieldPath, FieldState, Map, PreparedRecord, RecordId, Schema, Text, Value,
+    prepare,
 };
 use univo_engine::{SearchIndex, WeightedOptions, WeightedReport};
 
@@ -39,9 +40,18 @@ fn path(dotted: &str) -> FieldPath {
 /// one, a contact object whose keys come and go, and a sex that never
 /// differs inside a person.
 fn schema() -> Schema {
-    Schema::builder()
-        .id_field(path("id"))
-        .partition_by(path("country"))
+    schema_of(true)
+}
+
+/// The schema, or the same fields in one partition whatever the country.
+fn schema_of(partitioned: bool) -> Schema {
+    let builder = Schema::builder().id_field(path("id"));
+    let builder = if partitioned {
+        builder.partition_by(path("country"))
+    } else {
+        builder
+    };
+    builder
         .text(path("name"), Text::default())
         .text(path("birth"), Text::default())
         .text(path("city"), Text::default())
@@ -62,6 +72,24 @@ fn schema() -> Schema {
 /// typo in the name or the date now and then, values missing, the city or
 /// the trade sometimes another. Returns the records and the person of each.
 fn records(schema: &Schema, persons: usize, seed: u64) -> (Vec<PreparedRecord>, Vec<usize>) {
+    records_in(schema, persons, seed, None)
+}
+
+/// The partition of `person` among `tenants` of very different sizes: the
+/// first holds one person in the square root of `tenants`, the last a few.
+fn tenant_of(person: usize, persons: usize, tenants: usize) -> usize {
+    person * person * tenants / (persons * persons)
+}
+
+/// The records of [`records`], in two countries or, with `tenants`, in
+/// that many partitions, where nine persons in ten are of the city of
+/// their tenant: a value common there and rare among all the records.
+fn records_in(
+    schema: &Schema,
+    persons: usize,
+    seed: u64,
+    tenants: Option<usize>,
+) -> (Vec<PreparedRecord>, Vec<usize>) {
     const CITIES: &[&str] = &["lyon", "paris", "lille", "nantes", "brest", "nice", "metz"];
     const TRADES: &[&str] = &["baker", "smith", "clerk"];
     let mut rng = Rng(seed);
@@ -76,6 +104,16 @@ fn records(schema: &Schema, persons: usize, seed: u64) -> (Vec<PreparedRecord>, 
         );
         let (city, trade) = (CITIES[rng.below(CITIES.len())], TRADES[rng.below(3)]);
         let (country, sex) = (["fr", "be"][person % 2], ["f", "m"][rng.below(2)]);
+        let tenant = tenants.map(|tenants| tenant_of(person, persons, tenants));
+        let (own_country, own_city) = (
+            tenant.map(|tenant| format!("tenant {tenant}")),
+            tenant.map(|tenant| format!("city of {tenant}")),
+        );
+        let country = own_country.as_deref().unwrap_or(country);
+        let city = match &own_city {
+            Some(own) if person % 10 != 0 => own.as_str(),
+            _ => city,
+        };
         for _ in 0..=rng.below(3) {
             let typo = |text: &str, rng: &mut Rng| {
                 let mut letters: Vec<char> = text.chars().collect();
@@ -137,6 +175,16 @@ fn records(schema: &Schema, persons: usize, seed: u64) -> (Vec<PreparedRecord>, 
 fn index(persons: usize, seed: u64) -> (SearchIndex, Vec<usize>) {
     let schema = schema();
     let (prepared, person_of) = records(&schema, persons, seed);
+    let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
+    index.add(prepared).unwrap();
+    (index, person_of)
+}
+
+/// Persons in `tenants` partitions of very different sizes, each with a
+/// city most of its records share.
+fn tenant_index(persons: usize, tenants: usize, seed: u64) -> (SearchIndex, Vec<usize>) {
+    let schema = schema();
+    let (prepared, person_of) = records_in(&schema, persons, seed, Some(tenants));
     let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
     index.add(prepared).unwrap();
     (index, person_of)
@@ -234,13 +282,110 @@ fn leaving_lanes_out_loses_no_pair() {
 }
 
 #[test]
+fn leaving_lanes_out_loses_no_pair_in_partitions_of_any_size() {
+    // A few large partitions, then many small ones: the share of a value
+    // is counted in its partition, and bounds what a lane left out can add.
+    for (tenants, seed) in [(6, 17), (400, 19)] {
+        let (index, _) = tenant_index(900, tenants, seed);
+        let mut saved = 0;
+        for min_probability in [0.01, 0.9, 1.0] {
+            let report = on(4, || find(&index, options(min_probability)));
+            let every = on(4, || {
+                find(
+                    &index,
+                    WeightedOptions {
+                        every_lane: true,
+                        ..options(min_probability)
+                    },
+                )
+            });
+            assert_eq!(report.matches, every.matches, "{tenants} {min_probability}");
+            assert_eq!(report.total_matches, every.total_matches);
+            assert_eq!(report.weights, every.weights);
+            assert!(report.candidates <= every.candidates);
+            saved += every.candidates - report.candidates;
+        }
+        assert!(
+            saved > 1_000,
+            "{tenants}: lanes must also be left out: {saved}"
+        );
+    }
+}
+
+#[test]
+fn a_city_common_in_its_tenant_weighs_little_there() {
+    // Nine persons in ten are of the city of their tenant, which one
+    // record in four holds over the index for the largest tenant and one in
+    // thirty for the smallest. Counted over the index, sharing it weighed
+    // 2 to 5 bits: up to thirty times the odds, between records that share
+    // it with most of the records they are compared with.
+    let (index, person_of) = tenant_index(1500, 12, 23);
+    let report = on(4, || find(&index, options(0.5)));
+    let records = index.store().records();
+    let city = |slot: usize| match &records[slot].fields()[2].state {
+        FieldState::Text(city) => Some(city.to_string()),
+        _ => None,
+    };
+    let (mut own, mut other) = (Vec::new(), Vec::new());
+    for found in &report.matches {
+        let (Some(left), Some(right)) = (city(found.left), city(found.right)) else {
+            continue;
+        };
+        if left == right {
+            let bits = found.bits[2].unwrap();
+            if left.starts_with("city of") {
+                own.push(bits);
+            } else {
+                other.push(bits);
+            }
+        }
+    }
+    assert!(
+        own.len() > 500 && other.len() > 50,
+        "{} {}",
+        own.len(),
+        other.len()
+    );
+    let most = |bits: &[f64]| bits.iter().copied().fold(f64::MIN, f64::max);
+    let least = |bits: &[f64]| bits.iter().copied().fold(f64::MAX, f64::min);
+    assert!(most(&own) < 1.0, "{}", most(&own));
+    // A city of the short list is as rare in a tenant as anywhere.
+    assert!(least(&other) > 3.0, "{}", least(&other));
+    let correct = report
+        .matches
+        .iter()
+        .filter(|found| person_of[found.left] == person_of[found.right])
+        .count();
+    assert!(correct * 100 >= report.matches.len() * 97);
+}
+
+#[test]
+fn one_partition_gives_the_report_of_no_partition() {
+    // The same records with a partition key that never varies, and with
+    // none: the same pairs, bits and probabilities, to the last bit.
+    let report_of = |partitioned: bool| {
+        let schema = schema_of(partitioned);
+        let (prepared, _) = records_in(&schema, 700, 29, Some(1));
+        let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
+        index.add(prepared).unwrap();
+        on(4, || find(&index, options(0.3)))
+    };
+    let (one, none) = (report_of(true), report_of(false));
+    assert!(none.total_matches > 300, "{}", none.total_matches);
+    assert_eq!(one, none);
+}
+
+#[test]
 fn the_report_does_not_depend_on_the_threads() {
-    let (index, _) = index(900, 5);
-    let alone = find(&index, options(0.5));
-    assert!(alone.total_matches > 300, "{}", alone.total_matches);
-    for threads in [1, 3, 8] {
-        let report = on(threads, || find(&index, options(0.5)));
-        assert_eq!(report, alone, "{threads}");
+    let (countries, _) = index(900, 5);
+    let (tenants, _) = tenant_index(900, 60, 7);
+    for index in [countries, tenants] {
+        let alone = find(&index, options(0.5));
+        assert!(alone.total_matches > 300, "{}", alone.total_matches);
+        for threads in [1, 3, 8] {
+            let report = on(threads, || find(&index, options(0.5)));
+            assert_eq!(report, alone, "{threads}");
+        }
     }
 }
 
