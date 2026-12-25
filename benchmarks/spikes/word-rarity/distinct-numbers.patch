@@ -1,0 +1,369 @@
+diff --git a/crates/univo-core/src/compare.rs b/crates/univo-core/src/compare.rs
+index cd3e0de..ba30954 100644
+--- a/crates/univo-core/src/compare.rs
++++ b/crates/univo-core/src/compare.rs
+@@ -9,6 +9,7 @@ use crate::distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
+ use crate::error::{Error, Result};
+ use crate::lexical;
+ use crate::normalize::NormalizedValue;
++use crate::numbers::{DISTINCT_NUMBERS_FACTOR, distinct_numbers_by_bits};
+ use crate::prepare::{FieldState, PreparedField, PreparedRecord};
+ use crate::schema::{Conflict, ExactNormalizer, Field, FieldKind, Schema, TextMode};
+ use crate::semantic::semantic_similarity;
+@@ -21,7 +22,9 @@ use crate::semantic::semantic_similarity;
+ /// [`ACRONYM_SIMILARITY`], in every text mode.
+ /// 4: names with distinct words score [`DISTINCT_WORDS_FACTOR`] of their
+ /// similarity, and contradict.
+-pub const SCORING_VERSION: u32 = 4;
++/// 5: names with distinct numbers score [`DISTINCT_NUMBERS_FACTOR`] of their
++/// similarity, and contradict.
++pub const SCORING_VERSION: u32 = 5;
+ 
+ /// What produced a field's similarity.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -336,12 +339,20 @@ fn compare_text(
+     // Hybrid fields are scored lexically: on the critical corpus, adding
+     // their cosine lowered the ranking quality.
+     let mut best = lexical.or(semantic);
+-    let distinct = best.is_some_and(|(similarity, _)| similarity > 0.0)
+-        && left_field.word_bits & right_field.word_bits != 0
+-        && distinct_words(left, right);
+-    if distinct {
++    let alike = best.is_some_and(|(similarity, _)| similarity > 0.0);
++    let words =
++        alike && left_field.word_bits & right_field.word_bits != 0 && distinct_words(left, right);
++    if words {
+         best = best.map(|(similarity, signal)| (similarity * DISTINCT_WORDS_FACTOR, signal));
+     }
++    let numbers = alike
++        && distinct_numbers_by_bits(
++            (left, left_field.number_bits),
++            (right, right_field.number_bits),
++        );
++    if numbers {
++        best = best.map(|(similarity, signal)| (similarity * DISTINCT_NUMBERS_FACTOR, signal));
++    }
+     if best.is_none_or(|(similarity, _)| similarity < ACRONYM_SIMILARITY)
+         && left_field.acronyms.may_match(&right_field.acronyms)
+         && let Some(acronym) = acronym_similarity(left, right)
+@@ -355,8 +366,9 @@ fn compare_text(
+     FieldComparison {
+         similarity,
+         signal,
+-        // Acronym evidence, when it wins, outweighs the distinct words.
+-        contradiction: distinct && signal != Signal::Acronym,
++        // Acronym evidence, when it wins, outweighs the distinct words and
++        // numbers.
++        contradiction: (words || numbers) && signal != Signal::Acronym,
+         veto: false,
+         incomplete: false,
+         evidence,
+diff --git a/crates/univo-core/src/lib.rs b/crates/univo-core/src/lib.rs
+index 5b97988..308e182 100644
+--- a/crates/univo-core/src/lib.rs
++++ b/crates/univo-core/src/lib.rs
+@@ -12,6 +12,7 @@ mod exact;
+ mod fingerprint;
+ mod lexical;
+ mod normalize;
++mod numbers;
+ mod path;
+ mod prepare;
+ mod schema;
+@@ -39,6 +40,7 @@ pub use normalize::{
+     InvalidHostname, KeyCollision, NORMALIZER_VERSION, NormalizedValue, Transforms,
+     normalize_hostname, normalize_text, normalize_value,
+ };
++pub use numbers::{DISTINCT_NUMBERS_FACTOR, distinct_numbers};
+ pub use path::FieldPath;
+ pub use prepare::{FieldState, PreparedField, PreparedRecord, RecordId, prepare};
+ pub use schema::{
+diff --git a/crates/univo-core/src/numbers.rs b/crates/univo-core/src/numbers.rs
+new file mode 100644
+index 0000000..f52a75f
+--- /dev/null
++++ b/crates/univo-core/src/numbers.rs
+@@ -0,0 +1,202 @@
++//! Distinct numbers: two names that each hold a number the other does not,
++//! such as "iPhone 14" and "iPhone 15", or "Lot 17" and "Lot 71". A digit is
++//! one character among many for trigrams, edits and embeddings, which rate
++//! such pairs highly, yet a number is not a spelling of another.
++
++use std::hash::Hasher;
++
++use rustc_hash::FxHasher;
++
++use crate::acronym::{is_skippable, words};
++
++/// Factor applied to the similarity of two names with distinct numbers.
++pub const DISTINCT_NUMBERS_FACTOR: f32 = 0.8;
++/// Numbers compared per text, which bounds a comparison to `MAX_NUMBERS²`
++/// number pairs: a text with more is a table, and has none.
++const MAX_NUMBERS: usize = 16;
++
++/// Whether two names each hold a number the other does not. A number is a
++/// run of ASCII digits, wherever it is written, without its leading zeros:
++/// "kdl40v4100" holds 40 and 4100, "2026-0001" holds 2026 and 1. A name
++/// holds a content word without a digit, which a date, a postcode or an
++/// identifier does not: there a digit may be a typo. A text with more than
++/// [`MAX_NUMBERS`] numbers has none.
++pub fn distinct_numbers(left: &str, right: &str) -> bool {
++    is_name(left) && is_name(right) && each_has_its_own(left, right)
++}
++
++/// 64 bits summarizing the numbers of a name, the bit of each number's
++/// hash. Zero for a text without numbers, with more than [`MAX_NUMBERS`], or
++/// that is not a name: it never has distinct numbers.
++pub(crate) fn number_bits(text: &str) -> u64 {
++    let mut buffer = [""; MAX_NUMBERS];
++    match numbers(text, &mut buffer) {
++        Some(numbers) if !numbers.is_empty() && is_name(text) => {
++            numbers.iter().fold(0, |bits, number| {
++                let mut hasher = FxHasher::default();
++                hasher.write(number.as_bytes());
++                bits | 1 << (hasher.finish() >> 58)
++            })
++        }
++        _ => 0,
++    }
++}
++
++/// [`distinct_numbers`] of two texts, with their [`number_bits`]. The texts
++/// are read only when the bits do not settle it: a bit of one summary
++/// absent from the other is a number of its own.
++pub(crate) fn distinct_numbers_by_bits(left: (&str, u64), right: (&str, u64)) -> bool {
++    let ((left, left_bits), (right, right_bits)) = (left, right);
++    left_bits != 0
++        && right_bits != 0
++        && ((left_bits & !right_bits != 0 && right_bits & !left_bits != 0)
++            || each_has_its_own(left, right))
++}
++
++/// Whether the text has a content word without a digit.
++fn is_name(text: &str) -> bool {
++    words(text).any(|word| !is_skippable(word) && !word.bytes().any(|byte| byte.is_ascii_digit()))
++}
++
++fn each_has_its_own(left: &str, right: &str) -> bool {
++    let (mut left_buffer, mut right_buffer) = ([""; MAX_NUMBERS], [""; MAX_NUMBERS]);
++    let (Some(left), Some(right)) = (
++        numbers(left, &mut left_buffer),
++        numbers(right, &mut right_buffer),
++    ) else {
++        return false;
++    };
++    left.iter().any(|number| !right.contains(number))
++        && right.iter().any(|number| !left.contains(number))
++}
++
++/// The numbers of a text, or `None` when it has more than [`MAX_NUMBERS`].
++fn numbers<'a, 'b>(text: &'a str, buffer: &'b mut [&'a str; MAX_NUMBERS]) -> Option<&'b [&'a str]> {
++    let mut len = 0;
++    for run in text.split(|character: char| !character.is_ascii_digit()) {
++        if run.is_empty() {
++            continue;
++        }
++        let number = run.trim_start_matches('0');
++        *buffer.get_mut(len)? = if number.is_empty() { "0" } else { number };
++        len += 1;
++    }
++    Some(&buffer[..len])
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names_that_each_hold_a_number_of_their_own_are_distinct() {
++        for (a, b) in [
++            ("iphone 14", "iphone 15"),
++            ("windows 10 pro", "windows 11 pro"),
++            ("lot 17", "lot 71"),
++            ("invoice 2026-0001", "invoice 2026-0002"),
++            // Inside a word, where an edit would make them one word.
++            ("geforce rtx4090", "geforce rtx4080"),
++            ("sony bravia kdl40v4100", "sony bravia kdl46v4100"),
++        ] {
++            assert!(distinct_numbers(a, b), "{a} / {b}");
++            assert!(distinct_numbers(b, a), "{b} / {a}");
++        }
++    }
++
++    #[test]
++    fn equal_or_one_sided_numbers_are_not_distinct() {
++        for (a, b) in [
++            ("iphone 15", "iphone 15"),
++            ("iphone 15", "apple iphone 15 128 gb"),
++            ("iphone", "iphone 15"),
++            ("iphone", "telephone"),
++            // Leading zeros and the place of a number do not count.
++            ("lot 0017", "17 lot"),
++            ("room 0", "room 000"),
++            ("kdl-40v4100", "kdl 40 v 4100"),
++            ("", "iphone 15"),
++        ] {
++            assert!(!distinct_numbers(a, b), "{a} / {b}");
++            assert!(!distinct_numbers(b, a), "{b} / {a}");
++        }
++    }
++
++    #[test]
++    fn dates_postcodes_and_identifiers_are_not_names() {
++        for (a, b) in [
++            ("1987-03-12", "1987-03-21"),
++            ("75011", "75012"),
++            ("ab12 3cd", "ab21 3cd"),
++            // Articles and prepositions alone do not make a name.
++            ("12 of 20", "13 of 20"),
++            // One name is not enough.
++            ("lot 17", "71"),
++        ] {
++            assert!(!distinct_numbers(a, b), "{a} / {b}");
++            assert!(!distinct_numbers(b, a), "{b} / {a}");
++            assert_eq!(number_bits(a) & number_bits(b), 0, "{a} / {b}");
++        }
++    }
++
++    #[test]
++    fn a_text_with_many_numbers_has_none() {
++        let series = |count: usize, first: usize| {
++            let numbers: Vec<String> = (first..first + count).map(|n| n.to_string()).collect();
++            format!("sizes {}", numbers.join(" "))
++        };
++        assert!(distinct_numbers(
++            &series(MAX_NUMBERS, 0),
++            &series(MAX_NUMBERS, 100)
++        ));
++        assert!(!distinct_numbers(
++            &series(MAX_NUMBERS + 1, 0),
++            &series(MAX_NUMBERS, 100)
++        ));
++        assert_ne!(number_bits(&series(MAX_NUMBERS, 0)), 0);
++        assert_eq!(number_bits(&series(MAX_NUMBERS + 1, 0)), 0);
++    }
++
++    #[test]
++    fn number_bits_decide_as_the_texts_do() {
++        let mut texts: Vec<String> = [
++            "",
++            "iphone",
++            "iphone 14",
++            "iphone 15",
++            "iphone 15 128 gb",
++            "lot 0017",
++            "17 lot",
++            "lot 71",
++            "invoice 2026-0001",
++            "invoice 2026-0002",
++            "1987-03-12",
++            "75011",
++            "12 of 20",
++            "geforce rtx4090",
++            "geforce rtx4080",
++        ]
++        .map(str::to_owned)
++        .into();
++        // More numbers than bits: some share a bit.
++        texts.extend((0..200).map(|number| format!("room {number}")));
++        texts.extend((0..50).map(|number| format!("hall {number} {}", number + 64)));
++        let (mut distinct, mut read) = (0, 0);
++        for a in &texts {
++            for b in &texts {
++                let expected = distinct_numbers(a, b);
++                let (a_bits, b_bits) = (number_bits(a), number_bits(b));
++                assert_eq!(
++                    distinct_numbers_by_bits((a, a_bits), (b, b_bits)),
++                    expected,
++                    "{a} / {b}"
++                );
++                distinct += usize::from(expected);
++                // Distinct numbers the bits alone do not show.
++                read += usize::from(expected && (a_bits & !b_bits == 0 || b_bits & !a_bits == 0));
++            }
++        }
++        assert!(distinct >= 10_000, "{distinct}");
++        assert!(read >= 100, "{read}");
++    }
++}
+diff --git a/crates/univo-core/src/prepare.rs b/crates/univo-core/src/prepare.rs
+index df84130..5d98e52 100644
+--- a/crates/univo-core/src/prepare.rs
++++ b/crates/univo-core/src/prepare.rs
+@@ -11,6 +11,7 @@ use crate::normalize::{
+     NormalizedValue, Transforms, normalize_hostname, normalize_text_observed, normalize_value,
+     push_nfc,
+ };
++use crate::numbers::number_bits;
+ use crate::path::FieldPath;
+ use crate::schema::{ExactNormalizer, FieldKind, Schema, Text, TextMode};
+ use crate::value::{Lookup, Value};
+@@ -47,6 +48,8 @@ pub struct PreparedField {
+     pub(crate) acronyms: AcronymKeys,
+     /// [`word_bits`] of normalized text, zero for other values.
+     pub(crate) word_bits: u64,
++    /// [`number_bits`] of normalized text, zero for other values.
++    pub(crate) number_bits: u64,
+ }
+ 
+ impl PreparedField {
+@@ -169,6 +172,7 @@ pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
+                     trigrams: None,
+                     acronyms: AcronymKeys::default(),
+                     word_bits: 0,
++                    number_bits: 0,
+                 });
+                 continue;
+             }
+@@ -260,6 +264,7 @@ fn prepare_text(input: &str, options: Text) -> PreparedField {
+     PreparedField {
+         acronyms: AcronymKeys::of(&out),
+         word_bits: word_bits(&out),
++        number_bits: number_bits(&out),
+         state: FieldState::Text(out.into_boxed_str()),
+         transforms,
+         stages,
+@@ -291,6 +296,7 @@ fn prepare_exact(
+             trigrams: None,
+             acronyms: AcronymKeys::default(),
+             word_bits: 0,
++            number_bits: 0,
+         });
+     }
+ 
+@@ -310,6 +316,7 @@ fn prepare_exact(
+         trigrams: None,
+         acronyms: AcronymKeys::default(),
+         word_bits: 0,
++        number_bits: 0,
+     })
+ }
+ 
+diff --git a/crates/univo-core/src/snapshot.rs b/crates/univo-core/src/snapshot.rs
+index 5acea73..0daff2d 100644
+--- a/crates/univo-core/src/snapshot.rs
++++ b/crates/univo-core/src/snapshot.rs
+@@ -271,12 +271,13 @@ impl<R: Read> Reader<'_, R> {
+             }
+             _ => None,
+         };
+-        let (acronyms, word_bits) = match &state {
++        let (acronyms, word_bits, number_bits) = match &state {
+             FieldState::Text(text) => (
+                 crate::AcronymKeys::of(text),
+                 crate::distinct::word_bits(text),
++                crate::numbers::number_bits(text),
+             ),
+-            _ => (crate::AcronymKeys::default(), 0),
++            _ => (crate::AcronymKeys::default(), 0, 0),
+         };
+         Ok(PreparedField {
+             state,
+@@ -285,6 +286,7 @@ impl<R: Read> Reader<'_, R> {
+             trigrams,
+             acronyms,
+             word_bits,
++            number_bits,
+         })
+     }
+     fn normalized(&mut self) -> Result<NormalizedValue> {

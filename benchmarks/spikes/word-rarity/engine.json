@@ -1,0 +1,1478 @@
+[
+  {
+    "rule": "today",
+    "dataset": "abt_buy",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "name by meaning",
+      "validation": {
+        "threshold": 8.758168714757545,
+        "pairs": 234,
+        "precision": 0.7435897435897436,
+        "recall": 0.32892249527410206,
+        "f1": 0.45609436435124506
+      },
+      "test": {
+        "threshold": 8.758168714757545,
+        "pairs": 259,
+        "precision": 0.7297297297297297,
+        "recall": 0.33274647887323944,
+        "f1": 0.45707376058041116
+      },
+      "test_seconds": 0.6142001319676638,
+      "test_pairs_written": 259,
+      "test_recall_of_pairs_written": 0.33274647887323944
+    },
+    "precise": {
+      "variant": "name and description by meaning",
+      "validation": {
+        "threshold": 10.94101545649887,
+        "pairs": 16,
+        "precision": 1.0,
+        "recall": 0.030245746691871456,
+        "f1": 0.058715596330275226
+      },
+      "test": {
+        "threshold": 10.94101545649887,
+        "pairs": 0,
+        "precision": 1.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "test_seconds": 0.6876823430065997,
+      "test_pairs_written": 259,
+      "test_recall_of_pairs_written": 0.33274647887323944
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "abt_buy",
+    "tool": "univo",
+    "f1": {
+      "variant": "name by meaning, by coverage",
+      "validation": {
+        "threshold": 0.638498,
+        "pairs": 486,
+        "precision": 0.5987654320987654,
+        "recall": 0.5500945179584121,
+        "f1": 0.5733990147783251
+      },
+      "test": {
+        "threshold": 0.638498,
+        "pairs": 513,
+        "precision": 0.5750487329434698,
+        "recall": 0.5193661971830986,
+        "f1": 0.5457909343200741
+      },
+      "test_seconds": 0.05980304896365851,
+      "test_pairs_written": 2288,
+      "test_recall_of_pairs_written": 0.8785211267605634
+    },
+    "precise": {
+      "variant": "name by meaning, by coverage",
+      "validation": {
+        "threshold": 0.853045,
+        "pairs": 76,
+        "precision": 0.9605263157894737,
+        "recall": 0.13799621928166353,
+        "f1": 0.24132231404958682
+      },
+      "test": {
+        "threshold": 0.853045,
+        "pairs": 109,
+        "precision": 0.8348623853211009,
+        "recall": 0.1602112676056338,
+        "f1": 0.2688330871491876
+      },
+      "test_seconds": 0.05980304896365851,
+      "test_pairs_written": 2288,
+      "test_recall_of_pairs_written": 0.8785211267605634
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "dblp_acm",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "title, authors",
+      "validation": {
+        "threshold": 9.673301255021554,
+        "pairs": 1115,
+        "precision": 0.9757847533632287,
+        "recall": 0.9662522202486679,
+        "f1": 0.9709950914770192
+      },
+      "test": {
+        "threshold": 9.673301255021554,
+        "pairs": 1122,
+        "precision": 0.9518716577540107,
+        "recall": 0.9726775956284153,
+        "f1": 0.9621621621621621
+      },
+      "test_seconds": 0.8094614529982209,
+      "test_pairs_written": 1136,
+      "test_recall_of_pairs_written": 0.9744990892531876
+    },
+    "precise": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 10.455105870232787,
+        "pairs": 1150,
+        "precision": 0.9565217391304348,
+        "recall": 0.9769094138543517,
+        "f1": 0.9666080843585237
+      },
+      "test": {
+        "threshold": 10.455105870232787,
+        "pairs": 1147,
+        "precision": 0.9433304272013949,
+        "recall": 0.9854280510018215,
+        "f1": 0.9639198218262807
+      },
+      "test_seconds": 0.9058877530042082,
+      "test_pairs_written": 1365,
+      "test_recall_of_pairs_written": 0.9927140255009107
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "dblp_acm",
+    "tool": "univo",
+    "f1": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 0.746032,
+        "pairs": 1130,
+        "precision": 0.9707964601769912,
+        "recall": 0.9742451154529307,
+        "f1": 0.972517730496454
+      },
+      "test": {
+        "threshold": 0.746032,
+        "pairs": 1094,
+        "precision": 0.9817184643510055,
+        "recall": 0.9781420765027322,
+        "f1": 0.9799270072992701
+      },
+      "test_seconds": 0.7473730809870176,
+      "test_pairs_written": 4255,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 0.703008,
+        "pairs": 1170,
+        "precision": 0.9512820512820512,
+        "recall": 0.9884547069271759,
+        "f1": 0.9695121951219512
+      },
+      "test": {
+        "threshold": 0.703008,
+        "pairs": 1138,
+        "precision": 0.9560632688927944,
+        "recall": 0.9908925318761385,
+        "f1": 0.9731663685152058
+      },
+      "test_seconds": 0.7473730809870176,
+      "test_pairs_written": 4255,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "febrl3",
+    "tool": "univo group",
+    "f1": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799
+      },
+      "test_seconds": 0.7722676039556973,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    },
+    "precise": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799
+      },
+      "test_seconds": 0.7722676039556973,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    },
+    "entities": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799,
+        "largest_group": 6
+      },
+      "test_seconds": 0.7722676039556973,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "febrl3",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 9.05616330872475,
+        "pairs": 3376,
+        "precision": 1.0,
+        "recall": 0.9985211475894705,
+        "f1": 0.9992600266390409
+      },
+      "test": {
+        "threshold": 9.05616330872475,
+        "pairs": 3155,
+        "precision": 1.0,
+        "recall": 0.9993664871713652,
+        "f1": 0.9996831432192649
+      },
+      "test_seconds": 1.4963591099949554,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "precise": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 9.05616330872475,
+        "pairs": 3376,
+        "precision": 1.0,
+        "recall": 0.9985211475894705,
+        "f1": 0.9992600266390409
+      },
+      "test": {
+        "threshold": 9.05616330872475,
+        "pairs": 3155,
+        "precision": 1.0,
+        "recall": 0.9993664871713652,
+        "f1": 0.9996831432192649
+      },
+      "test_seconds": 1.4963591099949554,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "entities": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 9.05616330872475,
+        "pairs": 3381,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 9.05616330872475,
+        "pairs": 3157,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test_seconds": 1.4963591099949554,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "febrl3",
+    "tool": "univo",
+    "f1": {
+      "variant": "every column as text",
+      "validation": {
+        "threshold": 0.549265,
+        "pairs": 3365,
+        "precision": 1.0,
+        "recall": 0.9952676722863059,
+        "f1": 0.9976282241328195
+      },
+      "test": {
+        "threshold": 0.549265,
+        "pairs": 3146,
+        "precision": 1.0,
+        "recall": 0.9965156794425087,
+        "f1": 0.9982547993019197
+      },
+      "test_seconds": 1.2602141160168685,
+      "test_pairs_written": 3187,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "precise": {
+      "variant": "every column as text, by coverage",
+      "validation": {
+        "threshold": 0.391667,
+        "pairs": 3384,
+        "precision": 0.9961583924349882,
+        "recall": 0.9970422951789412,
+        "f1": 0.9966001478196601
+      },
+      "test": {
+        "threshold": 0.391667,
+        "pairs": 3176,
+        "precision": 0.9937027707808564,
+        "recall": 0.9996832435856826,
+        "f1": 0.9966840360018948
+      },
+      "test_seconds": 1.2602141160168685,
+      "test_pairs_written": 3187,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "entities": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 0.564815,
+        "pairs": 3378,
+        "precision": 1.0,
+        "recall": 0.9991126885536823,
+        "f1": 0.9995561473590767,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 0.564815,
+        "pairs": 3151,
+        "precision": 1.0,
+        "recall": 0.9980994615140957,
+        "f1": 0.9990488268864933,
+        "largest_group": 6
+      },
+      "test_seconds": 1.1007345389807597,
+      "test_pairs_written": 3185,
+      "test_recall_of_pairs_written": 0.9993664871713652
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "febrl4",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 19.154885676123254,
+        "pairs": 2533,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 19.154885676123254,
+        "pairs": 2467,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": 1.8925018339650705,
+      "test_pairs_written": 2467,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 19.154885676123254,
+        "pairs": 2533,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 19.154885676123254,
+        "pairs": 2467,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": 1.8925018339650705,
+      "test_pairs_written": 2467,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "febrl4",
+    "tool": "univo",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 0.559341,
+        "pairs": 2534,
+        "precision": 0.9988161010260458,
+        "recall": 0.9992104224240032,
+        "f1": 0.9990132228142886
+      },
+      "test": {
+        "threshold": 0.559341,
+        "pairs": 2470,
+        "precision": 0.9987854251012146,
+        "recall": 1.0,
+        "f1": 0.9993923435284586
+      },
+      "test_seconds": 7.858507358992938,
+      "test_pairs_written": 2550,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "text, state exact, by coverage",
+      "validation": {
+        "threshold": 0.4875,
+        "pairs": 2545,
+        "precision": 0.9952848722986247,
+        "recall": 1.0,
+        "f1": 0.9976368649074439
+      },
+      "test": {
+        "threshold": 0.4875,
+        "pairs": 2477,
+        "precision": 0.9955591441259588,
+        "recall": 0.9995946493717065,
+        "f1": 0.9975728155339806
+      },
+      "test_seconds": 7.858507358992938,
+      "test_pairs_written": 2550,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "historical_50k",
+    "tool": "univo group",
+    "f1": {
+      "variant": "names, birth, postcode, occupation, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 93685,
+        "precision": 0.9465335966269948,
+        "recall": 0.575631288542681,
+        "f1": 0.7158939996367085
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 91569,
+        "precision": 0.9395319376644934,
+        "recall": 0.5738871730560132,
+        "f1": 0.7125393407321517
+      },
+      "test_seconds": 21.63190214795759,
+      "test_pairs_written": 91569,
+      "test_recall_of_pairs_written": 0.5738871730560132
+    },
+    "precise": {
+      "variant": "full name, birth, postcode, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 87258,
+        "precision": 0.9781108895459442,
+        "recall": 0.5540279130152548,
+        "f1": 0.707378122565352
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 83733,
+        "precision": 0.9771655141939259,
+        "recall": 0.545797172989307,
+        "f1": 0.7003903374364417
+      },
+      "test_seconds": 24.885301617032383,
+      "test_pairs_written": 83733,
+      "test_recall_of_pairs_written": 0.545797172989307
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 93685,
+        "precision": 0.9465335966269948,
+        "recall": 0.575631288542681,
+        "f1": 0.7158939996367085,
+        "largest_group": 46
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 91569,
+        "precision": 0.9395319376644934,
+        "recall": 0.5738871730560132,
+        "f1": 0.7125393407321517,
+        "largest_group": 59
+      },
+      "test_seconds": 21.63190214795759,
+      "test_pairs_written": 91569,
+      "test_recall_of_pairs_written": 0.5738871730560132
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "historical_50k",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 8.880856800812728,
+        "pairs": 139119,
+        "precision": 0.9280400232894142,
+        "recall": 0.8380915287244401,
+        "f1": 0.8807752524994116
+      },
+      "test": {
+        "threshold": 8.880856800812728,
+        "pairs": 136088,
+        "precision": 0.9236817353477161,
+        "recall": 0.8385108497708641,
+        "f1": 0.8790380385945405
+      },
+      "test_seconds": 7.391000503033865,
+      "test_pairs_written": 165064,
+      "test_recall_of_pairs_written": 0.876339961710615
+    },
+    "precise": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 9.790817969221905,
+        "pairs": 132022,
+        "precision": 0.9501749708381937,
+        "recall": 0.8143070431678027,
+        "f1": 0.8770099835006572
+      },
+      "test": {
+        "threshold": 9.790817969221905,
+        "pairs": 129312,
+        "precision": 0.9438644518683494,
+        "recall": 0.8141697407128229,
+        "f1": 0.8742331398201437
+      },
+      "test_seconds": 7.391000503033865,
+      "test_pairs_written": 165064,
+      "test_recall_of_pairs_written": 0.876339961710615
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 16.37695006311204,
+        "pairs": 142410,
+        "precision": 0.9577347096411769,
+        "recall": 0.8853683868873742,
+        "f1": 0.9201308776900763,
+        "largest_group": 54
+      },
+      "test": {
+        "threshold": 16.37695006311204,
+        "pairs": 137477,
+        "precision": 0.9639503335103327,
+        "recall": 0.8839978387176392,
+        "f1": 0.9222444917672276,
+        "largest_group": 39
+      },
+      "test_seconds": 7.391000503033865,
+      "test_pairs_written": 165064,
+      "test_recall_of_pairs_written": 0.876339961710615
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "historical_50k",
+    "tool": "univo",
+    "f1": {
+      "variant": "full name, birth, postcode",
+      "validation": {
+        "threshold": 0.666842,
+        "pairs": 128987,
+        "precision": 0.8745997658678781,
+        "recall": 0.7323076923076923,
+        "f1": 0.7971537290177609
+      },
+      "test": {
+        "threshold": 0.666842,
+        "pairs": 125486,
+        "precision": 0.867690419648407,
+        "recall": 0.7263176151183035,
+        "f1": 0.7907348300816639
+      },
+      "test_seconds": 25.568303447042126,
+      "test_pairs_written": 302060,
+      "test_recall_of_pairs_written": 0.8156773018657737
+    },
+    "precise": {
+      "variant": "full name, birth, postcode",
+      "validation": {
+        "threshold": 0.720143,
+        "pairs": 103588,
+        "precision": 0.954483144765803,
+        "recall": 0.6418240830899059,
+        "f1": 0.7675342923016015
+      },
+      "test": {
+        "threshold": 0.720143,
+        "pairs": 99637,
+        "precision": 0.9556690787558838,
+        "recall": 0.6351768716104889,
+        "f1": 0.7631397566800776
+      },
+      "test_seconds": 25.568303447042126,
+      "test_pairs_written": 302060,
+      "test_recall_of_pairs_written": 0.8156773018657737
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation, by coverage",
+      "validation": {
+        "threshold": 0.572619,
+        "pairs": 125208,
+        "precision": 0.7570602517411028,
+        "recall": 0.6153197013956507,
+        "f1": 0.6788704352247742,
+        "largest_group": 195
+      },
+      "test": {
+        "threshold": 0.572619,
+        "pairs": 164824,
+        "precision": 0.5545794301800708,
+        "recall": 0.6097484507474434,
+        "f1": 0.5808569113698826,
+        "largest_group": 274
+      },
+      "test_seconds": 29.350556533026975,
+      "test_pairs_written": 375262,
+      "test_recall_of_pairs_written": 0.854893903716205
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "ror-alias-v2",
+    "tool": "lexical",
+    "threshold": 0.5904762148857117,
+    "validation": {
+      "pairs": 2710,
+      "positives": 1348,
+      "tp": 193,
+      "fp": 3,
+      "fn": 1155,
+      "tn": 1359,
+      "precision": 0.9846938775510204,
+      "recall": 0.14317507418397626,
+      "f1": 0.25,
+      "no_returned_score": 207,
+      "precision_lower_95": 0.9559725478180302
+    },
+    "test": {
+      "pairs": 2721,
+      "positives": 1341,
+      "tp": 195,
+      "fp": 9,
+      "fn": 1146,
+      "tn": 1371,
+      "precision": 0.9558823529411765,
+      "recall": 0.14541387024608501,
+      "f1": 0.2524271844660194,
+      "no_returned_score": 178,
+      "precision_lower_95": 0.9182942672305487,
+      "auc": 0.46110543721427877
+    }
+  },
+  {
+    "rule": "today",
+    "dataset": "ror-alias-v2",
+    "tool": "semantic",
+    "threshold": 0.5567350387573242,
+    "validation": {
+      "pairs": 2710,
+      "positives": 1348,
+      "tp": 579,
+      "fp": 10,
+      "fn": 769,
+      "tn": 1352,
+      "precision": 0.9830220713073005,
+      "recall": 0.42952522255192876,
+      "f1": 0.5978316985028395,
+      "no_returned_score": 281,
+      "precision_lower_95": 0.9690321585587628
+    },
+    "test": {
+      "pairs": 2721,
+      "positives": 1341,
+      "tp": 547,
+      "fp": 23,
+      "fn": 794,
+      "tn": 1357,
+      "precision": 0.9596491228070175,
+      "recall": 0.4079045488441462,
+      "f1": 0.5724751439037153,
+      "no_returned_score": 273,
+      "precision_lower_95": 0.9401803708922332,
+      "auc": 0.7295985582898334
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "abt_buy",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "name by meaning",
+      "validation": {
+        "threshold": 9.184080179914687,
+        "pairs": 169,
+        "precision": 0.9349112426035503,
+        "recall": 0.29867674858223064,
+        "f1": 0.45272206303724927
+      },
+      "test": {
+        "threshold": 9.184080179914687,
+        "pairs": 218,
+        "precision": 0.8302752293577982,
+        "recall": 0.31866197183098594,
+        "f1": 0.46055979643765904
+      },
+      "test_seconds": 0.33205596898915246,
+      "test_pairs_written": 218,
+      "test_recall_of_pairs_written": 0.31866197183098594
+    },
+    "precise": {
+      "variant": "name by meaning",
+      "validation": {
+        "threshold": 10.811013767826928,
+        "pairs": 52,
+        "precision": 0.9807692307692307,
+        "recall": 0.09640831758034027,
+        "f1": 0.1755593803786575
+      },
+      "test": {
+        "threshold": 10.811013767826928,
+        "pairs": 78,
+        "precision": 0.9230769230769231,
+        "recall": 0.1267605633802817,
+        "f1": 0.22291021671826625
+      },
+      "test_seconds": 0.33205596898915246,
+      "test_pairs_written": 218,
+      "test_recall_of_pairs_written": 0.31866197183098594
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "abt_buy",
+    "tool": "univo",
+    "f1": {
+      "variant": "name by meaning, by coverage",
+      "validation": {
+        "threshold": 0.551061,
+        "pairs": 556,
+        "precision": 0.7248201438848921,
+        "recall": 0.7618147448015122,
+        "f1": 0.7428571428571428
+      },
+      "test": {
+        "threshold": 0.551061,
+        "pairs": 628,
+        "precision": 0.6592356687898089,
+        "recall": 0.7288732394366197,
+        "f1": 0.6923076923076923
+      },
+      "test_seconds": 0.08144332095980644,
+      "test_pairs_written": 957,
+      "test_recall_of_pairs_written": 0.8309859154929577
+    },
+    "precise": {
+      "variant": "name by meaning, by coverage",
+      "validation": {
+        "threshold": 0.725844,
+        "pairs": 140,
+        "precision": 0.95,
+        "recall": 0.2514177693761815,
+        "f1": 0.3976083707025411
+      },
+      "test": {
+        "threshold": 0.725844,
+        "pairs": 169,
+        "precision": 0.8520710059171598,
+        "recall": 0.2535211267605634,
+        "f1": 0.39077340569877883
+      },
+      "test_seconds": 0.08144332095980644,
+      "test_pairs_written": 957,
+      "test_recall_of_pairs_written": 0.8309859154929577
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "dblp_acm",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "title, authors",
+      "validation": {
+        "threshold": 9.663304481014885,
+        "pairs": 1113,
+        "precision": 0.977538185085355,
+        "recall": 0.9662522202486679,
+        "f1": 0.9718624385886557
+      },
+      "test": {
+        "threshold": 9.663304481014885,
+        "pairs": 1121,
+        "precision": 0.951828724353256,
+        "recall": 0.9717668488160291,
+        "f1": 0.9616944569625958
+      },
+      "test_seconds": 1.1056516109965742,
+      "test_pairs_written": 1135,
+      "test_recall_of_pairs_written": 0.9735883424408015
+    },
+    "precise": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 10.453386575406567,
+        "pairs": 1148,
+        "precision": 0.9581881533101045,
+        "recall": 0.9769094138543517,
+        "f1": 0.967458223394899
+      },
+      "test": {
+        "threshold": 10.453386575406567,
+        "pairs": 1146,
+        "precision": 0.9432809773123909,
+        "recall": 0.9845173041894353,
+        "f1": 0.963458110516934
+      },
+      "test_seconds": 0.8780094760004431,
+      "test_pairs_written": 1364,
+      "test_recall_of_pairs_written": 0.9918032786885246
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "dblp_acm",
+    "tool": "univo",
+    "f1": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 0.746032,
+        "pairs": 1130,
+        "precision": 0.9707964601769912,
+        "recall": 0.9742451154529307,
+        "f1": 0.972517730496454
+      },
+      "test": {
+        "threshold": 0.746032,
+        "pairs": 1094,
+        "precision": 0.9817184643510055,
+        "recall": 0.9781420765027322,
+        "f1": 0.9799270072992701
+      },
+      "test_seconds": 0.8424563190201297,
+      "test_pairs_written": 4253,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "title, authors, year",
+      "validation": {
+        "threshold": 0.703008,
+        "pairs": 1170,
+        "precision": 0.9512820512820512,
+        "recall": 0.9884547069271759,
+        "f1": 0.9695121951219512
+      },
+      "test": {
+        "threshold": 0.703008,
+        "pairs": 1138,
+        "precision": 0.9560632688927944,
+        "recall": 0.9908925318761385,
+        "f1": 0.9731663685152058
+      },
+      "test_seconds": 0.8424563190201297,
+      "test_pairs_written": 4253,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "febrl3",
+    "tool": "univo group",
+    "f1": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799
+      },
+      "test_seconds": 0.8894888780196197,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    },
+    "precise": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799
+      },
+      "test_seconds": 0.8894888780196197,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    },
+    "entities": {
+      "variant": "every column as text, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 3253,
+        "precision": 1.0,
+        "recall": 0.9621413782904467,
+        "f1": 0.9807054567380163,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 3068,
+        "precision": 1.0,
+        "recall": 0.9718086791257523,
+        "f1": 0.9857028112449799,
+        "largest_group": 6
+      },
+      "test_seconds": 0.8894888780196197,
+      "test_pairs_written": 3068,
+      "test_recall_of_pairs_written": 0.9718086791257523
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "febrl3",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 6.591878906529519,
+        "pairs": 3376,
+        "precision": 1.0,
+        "recall": 0.9985211475894705,
+        "f1": 0.9992600266390409
+      },
+      "test": {
+        "threshold": 6.591878906529519,
+        "pairs": 3156,
+        "precision": 1.0,
+        "recall": 0.9996832435856826,
+        "f1": 0.9998415967052114
+      },
+      "test_seconds": 1.4062029389897361,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "precise": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 6.591878906529519,
+        "pairs": 3376,
+        "precision": 1.0,
+        "recall": 0.9985211475894705,
+        "f1": 0.9992600266390409
+      },
+      "test": {
+        "threshold": 6.591878906529519,
+        "pairs": 3156,
+        "precision": 1.0,
+        "recall": 0.9996832435856826,
+        "f1": 0.9998415967052114
+      },
+      "test_seconds": 1.4062029389897361,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "entities": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 6.591878906529519,
+        "pairs": 3381,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 6.591878906529519,
+        "pairs": 3157,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      },
+      "test_seconds": 1.4062029389897361,
+      "test_pairs_written": 3156,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "febrl3",
+    "tool": "univo",
+    "f1": {
+      "variant": "every column as text",
+      "validation": {
+        "threshold": 0.549265,
+        "pairs": 3365,
+        "precision": 1.0,
+        "recall": 0.9952676722863059,
+        "f1": 0.9976282241328195
+      },
+      "test": {
+        "threshold": 0.549265,
+        "pairs": 3146,
+        "precision": 1.0,
+        "recall": 0.9965156794425087,
+        "f1": 0.9982547993019197
+      },
+      "test_seconds": 1.86907659197459,
+      "test_pairs_written": 3187,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "precise": {
+      "variant": "every column as text, by coverage",
+      "validation": {
+        "threshold": 0.391667,
+        "pairs": 3384,
+        "precision": 0.9961583924349882,
+        "recall": 0.9970422951789412,
+        "f1": 0.9966001478196601
+      },
+      "test": {
+        "threshold": 0.391667,
+        "pairs": 3176,
+        "precision": 0.9937027707808564,
+        "recall": 0.9996832435856826,
+        "f1": 0.9966840360018948
+      },
+      "test_seconds": 1.86907659197459,
+      "test_pairs_written": 3187,
+      "test_recall_of_pairs_written": 0.9996832435856826
+    },
+    "entities": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 0.564815,
+        "pairs": 3378,
+        "precision": 1.0,
+        "recall": 0.9991126885536823,
+        "f1": 0.9995561473590767,
+        "largest_group": 6
+      },
+      "test": {
+        "threshold": 0.564815,
+        "pairs": 3151,
+        "precision": 1.0,
+        "recall": 0.9980994615140957,
+        "f1": 0.9990488268864933,
+        "largest_group": 6
+      },
+      "test_seconds": 1.674823983979877,
+      "test_pairs_written": 3185,
+      "test_recall_of_pairs_written": 0.9993664871713652
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "febrl4",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 19.15486062586294,
+        "pairs": 2533,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 19.15486062586294,
+        "pairs": 2467,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": 2.4761422669980675,
+      "test_pairs_written": 2467,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 19.15486062586294,
+        "pairs": 2533,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test": {
+        "threshold": 19.15486062586294,
+        "pairs": 2467,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "test_seconds": 2.4761422669980675,
+      "test_pairs_written": 2467,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "febrl4",
+    "tool": "univo",
+    "f1": {
+      "variant": "text, state exact",
+      "validation": {
+        "threshold": 0.559341,
+        "pairs": 2534,
+        "precision": 0.9988161010260458,
+        "recall": 0.9992104224240032,
+        "f1": 0.9990132228142886
+      },
+      "test": {
+        "threshold": 0.559341,
+        "pairs": 2470,
+        "precision": 0.9987854251012146,
+        "recall": 1.0,
+        "f1": 0.9993923435284586
+      },
+      "test_seconds": 8.63581281102961,
+      "test_pairs_written": 2550,
+      "test_recall_of_pairs_written": 1.0
+    },
+    "precise": {
+      "variant": "text, state exact, by coverage",
+      "validation": {
+        "threshold": 0.4875,
+        "pairs": 2545,
+        "precision": 0.9952848722986247,
+        "recall": 1.0,
+        "f1": 0.9976368649074439
+      },
+      "test": {
+        "threshold": 0.4875,
+        "pairs": 2477,
+        "precision": 0.9955591441259588,
+        "recall": 0.9995946493717065,
+        "f1": 0.9975728155339806
+      },
+      "test_seconds": 8.63581281102961,
+      "test_pairs_written": 2550,
+      "test_recall_of_pairs_written": 1.0
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "historical_50k",
+    "tool": "univo group",
+    "f1": {
+      "variant": "names, birth, postcode, occupation, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 93685,
+        "precision": 0.9465335966269948,
+        "recall": 0.575631288542681,
+        "f1": 0.7158939996367085
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 91567,
+        "precision": 0.939519695960335,
+        "recall": 0.5738671611823015,
+        "f1": 0.712520395232692
+      },
+      "test_seconds": 18.290571749967057,
+      "test_pairs_written": 91567,
+      "test_recall_of_pairs_written": 0.5738671611823015
+    },
+    "precise": {
+      "variant": "full name, birth, postcode, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 87253,
+        "precision": 0.97809817427481,
+        "recall": 0.553988964621876,
+        "f1": 0.7073430500242434
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 83715,
+        "precision": 0.9770769873977184,
+        "recall": 0.5456304073750425,
+        "f1": 0.7002302825884105
+      },
+      "test_seconds": 17.573505278036464,
+      "test_pairs_written": 83715,
+      "test_recall_of_pairs_written": 0.5456304073750425
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation, at 0.6",
+      "validation": {
+        "threshold": 1.0,
+        "pairs": 93685,
+        "precision": 0.9465335966269948,
+        "recall": 0.575631288542681,
+        "f1": 0.7158939996367085,
+        "largest_group": 46
+      },
+      "test": {
+        "threshold": 1.0,
+        "pairs": 91567,
+        "precision": 0.939519695960335,
+        "recall": 0.5738671611823015,
+        "f1": 0.712520395232692,
+        "largest_group": 59
+      },
+      "test_seconds": 18.290571749967057,
+      "test_pairs_written": 91567,
+      "test_recall_of_pairs_written": 0.5738671611823015
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "historical_50k",
+    "tool": "univo by probability",
+    "f1": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 8.878135004757663,
+        "pairs": 139155,
+        "precision": 0.9279077287916352,
+        "recall": 0.838188899707887,
+        "f1": 0.8807694275336367
+      },
+      "test": {
+        "threshold": 8.878135004757663,
+        "pairs": 136157,
+        "precision": 0.9234780437289306,
+        "recall": 0.8387509922554048,
+        "f1": 0.8790777018051651
+      },
+      "test_seconds": 5.673847248021048,
+      "test_pairs_written": 165062,
+      "test_recall_of_pairs_written": 0.8763266204614738
+    },
+    "precise": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 9.790672163507324,
+        "pairs": 132027,
+        "precision": 0.9501692835556363,
+        "recall": 0.8143330087633885,
+        "f1": 0.877022619784184
+      },
+      "test": {
+        "threshold": 9.790672163507324,
+        "pairs": 129311,
+        "precision": 0.9438640177556433,
+        "recall": 0.8141630700882524,
+        "f1": 0.8742291080215743
+      },
+      "test_seconds": 5.673847248021048,
+      "test_pairs_written": 165062,
+      "test_recall_of_pairs_written": 0.8763266204614738
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 16.371622895751592,
+        "pairs": 142447,
+        "precision": 0.9577456878698745,
+        "recall": 0.8856085686465434,
+        "f1": 0.9202656350654476,
+        "largest_group": 54
+      },
+      "test": {
+        "threshold": 16.371622895751592,
+        "pairs": 137496,
+        "precision": 0.9639553150637109,
+        "recall": 0.8841245805844802,
+        "f1": 0.9223157403960238,
+        "largest_group": 39
+      },
+      "test_seconds": 5.673847248021048,
+      "test_pairs_written": 165062,
+      "test_recall_of_pairs_written": 0.8763266204614738
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "historical_50k",
+    "tool": "univo",
+    "f1": {
+      "variant": "full name, birth, postcode",
+      "validation": {
+        "threshold": 0.666842,
+        "pairs": 128962,
+        "precision": 0.8747150323351065,
+        "recall": 0.7322622525154171,
+        "f1": 0.797174678105522
+      },
+      "test": {
+        "threshold": 0.666842,
+        "pairs": 125463,
+        "precision": 0.8677777512095199,
+        "recall": 0.7262575794971683,
+        "f1": 0.7907355087989426
+      },
+      "test_seconds": 38.829328253050335,
+      "test_pairs_written": 301918,
+      "test_recall_of_pairs_written": 0.8156306074937797
+    },
+    "precise": {
+      "variant": "full name, birth, postcode",
+      "validation": {
+        "threshold": 0.720143,
+        "pairs": 103568,
+        "precision": 0.9544936659972192,
+        "recall": 0.6417072379097696,
+        "f1": 0.7674541375214464
+      },
+      "test": {
+        "threshold": 0.720143,
+        "pairs": 99628,
+        "precision": 0.9556650740755611,
+        "recall": 0.6351168359893536,
+        "f1": 0.7630951474519012
+      },
+      "test_seconds": 38.829328253050335,
+      "test_pairs_written": 301918,
+      "test_recall_of_pairs_written": 0.8156306074937797
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation, by coverage",
+      "validation": {
+        "threshold": 0.5725,
+        "pairs": 125208,
+        "precision": 0.7570602517411028,
+        "recall": 0.6153197013956507,
+        "f1": 0.6788704352247742,
+        "largest_group": 195
+      },
+      "test": {
+        "threshold": 0.5725,
+        "pairs": 164889,
+        "precision": 0.5543608124253285,
+        "recall": 0.6097484507474434,
+        "f1": 0.5807369758576875,
+        "largest_group": 274
+      },
+      "test_seconds": 45.36588793597184,
+      "test_pairs_written": 375260,
+      "test_recall_of_pairs_written": 0.8548872330916344
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "ror-alias-v2",
+    "tool": "lexical",
+    "threshold": 0.5904762148857117,
+    "validation": {
+      "pairs": 2710,
+      "positives": 1348,
+      "tp": 193,
+      "fp": 3,
+      "fn": 1155,
+      "tn": 1359,
+      "precision": 0.9846938775510204,
+      "recall": 0.14317507418397626,
+      "f1": 0.25,
+      "no_returned_score": 207,
+      "precision_lower_95": 0.9559725478180302
+    },
+    "test": {
+      "pairs": 2721,
+      "positives": 1341,
+      "tp": 195,
+      "fp": 9,
+      "fn": 1146,
+      "tn": 1371,
+      "precision": 0.9558823529411765,
+      "recall": 0.14541387024608501,
+      "f1": 0.2524271844660194,
+      "no_returned_score": 178,
+      "precision_lower_95": 0.9182942672305487,
+      "auc": 0.46110543721427877
+    }
+  },
+  {
+    "rule": "distinct numbers",
+    "dataset": "ror-alias-v2",
+    "tool": "semantic",
+    "threshold": 0.5567350387573242,
+    "validation": {
+      "pairs": 2710,
+      "positives": 1348,
+      "tp": 579,
+      "fp": 10,
+      "fn": 769,
+      "tn": 1352,
+      "precision": 0.9830220713073005,
+      "recall": 0.42952522255192876,
+      "f1": 0.5978316985028395,
+      "no_returned_score": 281,
+      "precision_lower_95": 0.9690321585587628
+    },
+    "test": {
+      "pairs": 2721,
+      "positives": 1341,
+      "tp": 547,
+      "fp": 23,
+      "fn": 794,
+      "tn": 1357,
+      "precision": 0.9596491228070175,
+      "recall": 0.4079045488441462,
+      "f1": 0.5724751439037153,
+      "no_returned_score": 273,
+      "precision_lower_95": 0.9401803708922332,
+      "auc": 0.7295985582898334
+    }
+  }
+]
