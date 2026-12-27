@@ -115,7 +115,7 @@ print([(match.left_id, match.right_id, round(match.score, 2)) for match in repor
 ```
 
 - **The score** is 1 minus the characters to insert, remove or replace, divided by the length of the longer text. At 0.85, a text of 20 characters may have three edits.
-- **Threshold.** 0.85 gave the best balance on names, places and news texts ([benchmarks](benchmarks.md#larger-sizes-on-linux)). For many long texts, 0.9 is faster: five times at 1,000,000 news texts. Cost also grows with the length of the texts, and below 0.8 quickly: 5,000 texts of 1,000 characters take 0.5 s at 0.85 and 5,000 of 2,000 take 5 s, as do 20,000 news texts at 0.75, against 0.1 s at 0.85 ([measurements](development/performance.md#longer-texts)). For articles, start at 0.9.
+- **Threshold.** 0.85 gave the best balance on names, places and news texts ([benchmarks](benchmarks.md)). For many long texts, 0.9 is faster: five times at 1,000,000 news texts. Cost also grows with the length of the texts, and below 0.8 quickly: 5,000 texts of 1,000 characters take 0.5 s at 0.85 and 5,000 of 2,000 take 5 s, as do 20,000 news texts at 0.75, against 0.1 s at 0.85 ([measurements](development/performance.md#longer-texts)). For articles, start at 0.9.
 - **Other fields.** A pair whose `Exact` field is equal is compared in full, however far apart its texts: put a language or a category in `partition_by` instead.
 - **What it gives up.** Acronyms, words in another order and distinct words mean nothing to it: "Air Max size 42" and "Air Max size 43" are 0.93 alike, where the default gives 0.75. In both modes, one changed digit in a number of five digits or more is a typo: "Invoice 10482" and "Invoice 10483" are 0.92 alike. Compare numbers that identify a record with `Exact(conflict="reject")`.
 
