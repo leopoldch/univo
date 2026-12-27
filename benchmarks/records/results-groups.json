@@ -1,0 +1,680 @@
+{
+  "machine": "Ryzen 7 5800X3D, Linux x86-64, 16 threads, 2026-12-26",
+  "seconds": "single runs, several at once: an order of magnitude. Timed alone, test half of historical_50k, medians of three runs: Univo 0.63, GoldenMatch 5.54 with its probabilistic configuration (same groups as its zero configuration, 18.9 in a single run)",
+  "results": [
+    {
+      "tool": "univo",
+      "version": "1.0.2, after commit 2f01723",
+      "dataset": "febrl3",
+      "validation": [
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.3
+          },
+          "seconds": 0.29,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.5
+          },
+          "seconds": 0.28,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.7
+          },
+          "seconds": 0.39,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.8
+          },
+          "seconds": 0.33,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.9
+          },
+          "seconds": 0.28,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.95
+          },
+          "seconds": 0.39,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.99
+          },
+          "seconds": 0.33,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.999
+          },
+          "seconds": 0.29,
+          "precision": 1.0,
+          "recall": 0.9991,
+          "f1": 0.9996,
+          "largest_group": 6
+        }
+      ],
+      "test": {
+        "half": "test",
+        "setting": {
+          "columns": "every column",
+          "min_probability": 0.3
+        },
+        "seconds": 0.4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      }
+    },
+    {
+      "tool": "goldenmatch",
+      "version": "3.28.0",
+      "dataset": "febrl3",
+      "validation": [
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "zero-config"
+          },
+          "seconds": 0.71,
+          "precision": 1.0,
+          "recall": 0.987,
+          "f1": 0.9935,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": null
+          },
+          "seconds": 5.07,
+          "precision": 1.0,
+          "recall": 0.9994,
+          "f1": 0.9997,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.2
+          },
+          "seconds": 4.77,
+          "precision": 0.9843,
+          "recall": 1.0,
+          "f1": 0.9921,
+          "largest_group": 11
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.3
+          },
+          "seconds": 4.66,
+          "precision": 0.9843,
+          "recall": 1.0,
+          "f1": 0.9921,
+          "largest_group": 11
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.4
+          },
+          "seconds": 4.74,
+          "precision": 0.9997,
+          "recall": 1.0,
+          "f1": 0.9999,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.5
+          },
+          "seconds": 4.63,
+          "precision": 1.0,
+          "recall": 0.9938,
+          "f1": 0.9969,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.6
+          },
+          "seconds": 4.71,
+          "precision": 1.0,
+          "recall": 0.961,
+          "f1": 0.9801,
+          "largest_group": 6
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.7
+          },
+          "seconds": 4.66,
+          "precision": 1.0,
+          "recall": 0.8515,
+          "f1": 0.9198,
+          "largest_group": 6
+        }
+      ],
+      "test": {
+        "half": "test",
+        "setting": {
+          "columns": "every column",
+          "mode": "probabilistic",
+          "link_threshold": 0.4
+        },
+        "seconds": 4.32,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "largest_group": 6
+      }
+    },
+    {
+      "tool": "univo",
+      "version": "1.0.2, after commit 2f01723",
+      "dataset": "historical_50k",
+      "validation": [
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.3
+          },
+          "seconds": 0.95,
+          "precision": 0.9764,
+          "recall": 0.9147,
+          "f1": 0.9445,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.5
+          },
+          "seconds": 0.94,
+          "precision": 0.9768,
+          "recall": 0.9121,
+          "f1": 0.9433,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.7
+          },
+          "seconds": 0.72,
+          "precision": 0.9778,
+          "recall": 0.9073,
+          "f1": 0.9413,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.8
+          },
+          "seconds": 0.58,
+          "precision": 0.9786,
+          "recall": 0.9018,
+          "f1": 0.9386,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.9
+          },
+          "seconds": 0.53,
+          "precision": 0.9796,
+          "recall": 0.8892,
+          "f1": 0.9322,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.95
+          },
+          "seconds": 0.51,
+          "precision": 0.9846,
+          "recall": 0.875,
+          "f1": 0.9266,
+          "largest_group": 36
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.99
+          },
+          "seconds": 0.52,
+          "precision": 0.9897,
+          "recall": 0.8346,
+          "f1": 0.9055,
+          "largest_group": 36
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "min_probability": 0.999
+          },
+          "seconds": 0.48,
+          "precision": 0.9958,
+          "recall": 0.7481,
+          "f1": 0.8544,
+          "largest_group": 34
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.3
+          },
+          "seconds": 1.32,
+          "precision": 0.9404,
+          "recall": 0.9127,
+          "f1": 0.9264,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.5
+          },
+          "seconds": 1.24,
+          "precision": 0.9406,
+          "recall": 0.9117,
+          "f1": 0.926,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.7
+          },
+          "seconds": 1.14,
+          "precision": 0.9413,
+          "recall": 0.909,
+          "f1": 0.9248,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.8
+          },
+          "seconds": 1.08,
+          "precision": 0.9417,
+          "recall": 0.9067,
+          "f1": 0.9239,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.9
+          },
+          "seconds": 1.0,
+          "precision": 0.9435,
+          "recall": 0.902,
+          "f1": 0.9223,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.95
+          },
+          "seconds": 0.94,
+          "precision": 0.9458,
+          "recall": 0.8957,
+          "f1": 0.9201,
+          "largest_group": 39
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.99
+          },
+          "seconds": 0.87,
+          "precision": 0.9548,
+          "recall": 0.8728,
+          "f1": 0.9119,
+          "largest_group": 37
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "min_probability": 0.999
+          },
+          "seconds": 0.86,
+          "precision": 0.963,
+          "recall": 0.8345,
+          "f1": 0.8942,
+          "largest_group": 37
+        }
+      ],
+      "test": {
+        "half": "test",
+        "setting": {
+          "columns": "names, birth, postcode, occupation",
+          "min_probability": 0.3
+        },
+        "seconds": 0.59,
+        "precision": 0.9808,
+        "recall": 0.9158,
+        "f1": 0.9472,
+        "largest_group": 37
+      }
+    },
+    {
+      "tool": "goldenmatch",
+      "version": "3.28.0",
+      "dataset": "historical_50k",
+      "validation": [
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "zero-config"
+          },
+          "seconds": 16.47,
+          "precision": 0.9747,
+          "recall": 0.5952,
+          "f1": 0.7391,
+          "largest_group": 31
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "zero-config"
+          },
+          "seconds": 19.95,
+          "precision": 0.9803,
+          "recall": 0.7503,
+          "f1": 0.85,
+          "largest_group": 36
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": null
+          },
+          "seconds": 5.9,
+          "precision": 0.9747,
+          "recall": 0.5952,
+          "f1": 0.7391,
+          "largest_group": 31
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.2
+          },
+          "seconds": 5.42,
+          "precision": 0.5218,
+          "recall": 0.8323,
+          "f1": 0.6414,
+          "largest_group": 100
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.3
+          },
+          "seconds": 5.45,
+          "precision": 0.5218,
+          "recall": 0.8323,
+          "f1": 0.6414,
+          "largest_group": 100
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.4
+          },
+          "seconds": 5.33,
+          "precision": 0.7557,
+          "recall": 0.7753,
+          "f1": 0.7654,
+          "largest_group": 84
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.5
+          },
+          "seconds": 5.35,
+          "precision": 0.9747,
+          "recall": 0.5952,
+          "f1": 0.7391,
+          "largest_group": 31
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.6
+          },
+          "seconds": 5.68,
+          "precision": 0.9979,
+          "recall": 0.4493,
+          "f1": 0.6196,
+          "largest_group": 20
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "names, birth, postcode, occupation",
+            "mode": "probabilistic",
+            "link_threshold": 0.7
+          },
+          "seconds": 5.42,
+          "precision": 0.9995,
+          "recall": 0.3105,
+          "f1": 0.4738,
+          "largest_group": 17
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": null
+          },
+          "seconds": 5.73,
+          "precision": 0.9803,
+          "recall": 0.7503,
+          "f1": 0.85,
+          "largest_group": 36
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.2
+          },
+          "seconds": 14.28,
+          "precision": 0.4981,
+          "recall": 0.9102,
+          "f1": 0.6438,
+          "largest_group": 98
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.3
+          },
+          "seconds": 6.21,
+          "precision": 0.5091,
+          "recall": 0.9042,
+          "f1": 0.6514,
+          "largest_group": 98
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.4
+          },
+          "seconds": 5.57,
+          "precision": 0.8095,
+          "recall": 0.8556,
+          "f1": 0.8319,
+          "largest_group": 84
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.5
+          },
+          "seconds": 5.35,
+          "precision": 0.9803,
+          "recall": 0.7503,
+          "f1": 0.85,
+          "largest_group": 36
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.6
+          },
+          "seconds": 5.41,
+          "precision": 0.997,
+          "recall": 0.5716,
+          "f1": 0.7266,
+          "largest_group": 30
+        },
+        {
+          "half": "validation",
+          "setting": {
+            "columns": "every column",
+            "mode": "probabilistic",
+            "link_threshold": 0.7
+          },
+          "seconds": 5.5,
+          "precision": 0.9995,
+          "recall": 0.3696,
+          "f1": 0.5396,
+          "largest_group": 19
+        }
+      ],
+      "test": {
+        "half": "test",
+        "setting": {
+          "columns": "every column",
+          "mode": "zero-config"
+        },
+        "seconds": 18.88,
+        "precision": 0.9613,
+        "recall": 0.7455,
+        "f1": 0.8397,
+        "largest_group": 66
+      }
+    }
+  ]
+}

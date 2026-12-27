@@ -6,13 +6,14 @@ use std::cmp::Ordering;
 
 use crate::acronym::{ACRONYM_SIMILARITY, acronym_similarity};
 use crate::distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
-use crate::edits::full_edit_similarity;
+use crate::edits::{edit_similarity_from, full_edit_similarity};
 use crate::error::{Error, Result};
 use crate::lexical::{self, Trigrams};
 use crate::normalize::NormalizedValue;
 use crate::prepare::{FieldState, PreparedField, PreparedRecord};
 use crate::schema::{Conflict, ExactNormalizer, Field, FieldKind, Schema, TextMode};
 use crate::semantic::semantic_similarity;
+use crate::weights::PARTIAL_SIMILARITY;
 
 /// Version of the comparison rules. Any change in a similarity, a signal or
 /// the score for some pair must increment it.
@@ -210,8 +211,17 @@ pub fn similarities_with_vectors<'a>(
 }
 
 /// The similarity of two prepared values of `field` without embeddings: what
-/// [`compare`] gives as [`FieldComparison::similarity`] for this field alone.
+/// [`compare`] gives as [`FieldComparison::similarity`] for this field alone,
+/// or 0 for texts compared by edit distance below [`PARTIAL_SIMILARITY`],
+/// which all have one level.
 pub fn field_similarity(field: &Field, left: &PreparedField, right: &PreparedField) -> Option<f32> {
+    if let (FieldKind::Text(text), FieldState::Text(a), FieldState::Text(b)) =
+        (&field.kind, &left.state, &right.state)
+        && text.mode == TextMode::Edit
+    {
+        return (has_value(field, left) && has_value(field, right))
+            .then(|| edit_similarity_from(a, b, PARTIAL_SIMILARITY));
+    }
     compare_field(field, left, right, None).similarity
 }
 

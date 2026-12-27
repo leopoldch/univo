@@ -399,6 +399,9 @@ pub(crate) fn record(
 /// the copies reach [`WINDOW_BYTES`] first.
 const WINDOW: usize = 8192;
 const WINDOW_BYTES: usize = 16 << 20;
+/// Records of a batch from which their repeated texts are shared: records
+/// added one by one do not pay for the tables that find them.
+const SHARING: usize = 512;
 
 /// The prepared records of a Python iterable, a window at a time: values are
 /// copied with the interpreter held, then prepared without it, in parallel
@@ -417,7 +420,7 @@ pub(crate) fn batch(
         return crate::table::batch(py, schema, stream, max, workers);
     }
     let selection = Selection::new(py, schema);
-    let repeated = RepeatedTexts::new(schema);
+    let mut repeated = None;
     let mut inputs = inputs.try_iter()?;
     let mut records: Vec<PreparedRecord> = Vec::new();
     loop {
@@ -461,8 +464,11 @@ pub(crate) fn batch(
         }
         // The records before an invalid one may hold an earlier error.
         let start = records.len();
+        if values.len() >= SHARING {
+            repeated.get_or_insert_with(|| RepeatedTexts::new(schema));
+        }
         let prepared = py
-            .detach(|| prepare_all(schema, &values, &repeated, &workers))
+            .detach(|| prepare_all(schema, &values, repeated.as_ref(), &workers))
             .map_err(|e| to_py_err(py, &e))?;
         for (offset, record) in prepared.into_iter().enumerate() {
             records.push(record.map_err(|e| to_py_err(py, &e.with_record(start + offset, None)))?);
@@ -476,12 +482,15 @@ pub(crate) fn batch(
 fn prepare_all(
     schema: &Schema,
     values: &[Value],
-    repeated: &RepeatedTexts,
+    repeated: Option<&RepeatedTexts>,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>>,
 ) -> univo_core::Result<Vec<univo_core::Result<PreparedRecord>>> {
     // The caller drops the values, which it allocated: freed by the workers,
     // they would contend for the lock of its heap.
-    let one = |value: &Value| prepare_repeated(schema, value, repeated);
+    let one = |value: &Value| match repeated {
+        Some(repeated) => prepare_repeated(schema, value, repeated),
+        None => prepare(schema, value),
+    };
     Ok(match workers(values.len())? {
         Some(pool) => run(Some(&pool), || {
             values.par_iter().with_min_len(64).map(one).collect()

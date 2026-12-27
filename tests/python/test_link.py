@@ -128,8 +128,9 @@ def test_tables_are_linked_with_each_other_and_with_dicts() -> None:
     tables = [table(len(source), {"name": texts(source, "u")}) for source in (names, others)]
     assert finder.link(Producer(tables[0]), Producer(tables[1])) == expected
     assert finder.link(rows[0], Producer(tables[1])) == expected
-    with pytest.raises(InvalidParameterError):
+    with pytest.raises(InvalidParameterError) as refused:
         finder.link(rows[0], {"name": "Contoso"})
+    assert refused.value.__notes__ == ["In the records of right."]
 
 
 def test_budgets_count_the_pairs_across_the_sources() -> None:

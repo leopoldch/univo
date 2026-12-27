@@ -42,7 +42,10 @@ use univo_core::{
     field_similarity, partition_fingerprint,
 };
 
+mod entities;
 mod pairs;
+
+pub use entities::Learned;
 
 use crate::SearchIndex;
 use crate::search::{Candidates, Draws, lane_threshold, one_in};
@@ -356,6 +359,24 @@ impl SearchIndex {
         max_exhaustive_pairs: usize,
         max_semantic_comparisons: usize,
     ) -> Result<WeightedReport> {
+        let (kept, scale, learned) = self.weigh(
+            options,
+            exhaustive,
+            max_exhaustive_pairs,
+            max_semantic_comparisons,
+        )?;
+        self.weighted_report(kept, &scale, learned)
+    }
+
+    /// The pairs of [`Self::find_weighted`], before they are explained, with
+    /// what weighed them.
+    fn weigh(
+        &self,
+        options: WeightedOptions,
+        exhaustive: bool,
+        max_exhaustive_pairs: usize,
+        max_semantic_comparisons: usize,
+    ) -> Result<(Kept, Scale, Learned)> {
         if !(options.min_probability > 0.0 && options.min_probability <= 1.0) {
             #[allow(clippy::cast_possible_truncation)]
             return Err(Error::invalid_threshold(options.min_probability as f32));
@@ -384,10 +405,12 @@ impl SearchIndex {
             }
             self.pairs_by_search(&scale, needed, options, exhaustive, &queries)?
         };
-        let unlike_left_out = !exhaustive && needed <= scale.different;
-        let mut report = self.weighted_report(kept, scale, fit)?;
-        report.unlike_left_out = unlike_left_out;
-        Ok(report)
+        let learned = Learned {
+            weights: scale.weights.clone(),
+            fit,
+            unlike_left_out: !exhaustive && needed <= scale.different,
+        };
+        Ok((kept, scale, learned))
     }
 
     /// The records whose candidates the weights are learned from: all, or the
@@ -469,7 +492,12 @@ impl SearchIndex {
     }
 
     /// Explains the pairs kept.
-    fn weighted_report(&self, kept: Kept, scale: Scale, fit: Fit) -> Result<WeightedReport> {
+    fn weighted_report(
+        &self,
+        kept: Kept,
+        scale: &Scale,
+        learned: Learned,
+    ) -> Result<WeightedReport> {
         let explain = |ranked: &Ranked| {
             Ok(WeightedMatch {
                 left: ranked.left,
@@ -492,9 +520,9 @@ impl SearchIndex {
             candidates: kept.scored,
             candidate_truncated: kept.truncated,
             approximate: kept.approximate,
-            unlike_left_out: false,
-            weights: scale.weights,
-            fit,
+            unlike_left_out: learned.unlike_left_out,
+            weights: learned.weights,
+            fit: learned.fit,
         })
     }
 
@@ -734,11 +762,23 @@ impl SearchIndex {
         let batch = |number: usize| -> Result<Vec<[u64; LEVELS]>> {
             let mut counts = vec![[0u64; LEVELS]; fields];
             if pairs <= CHANCE_PAIRS {
-                // Few pairs: each partition in turn, every pair of it.
-                for slots in partitions.iter().skip(number).step_by(CHANCE_BATCHES) {
+                // Few pairs: every one. A batch takes whole partitions when
+                // there are many, else one record in as many of each.
+                let whole = partitions.len() > 16 * CHANCE_BATCHES;
+                let (from, every) = if whole {
+                    (number, CHANCE_BATCHES)
+                } else {
+                    (0, 1)
+                };
+                for slots in partitions.iter().skip(from).step_by(every) {
                     let first = first(slots);
                     let lefts = &slots[..first.unwrap_or(slots.len())];
-                    for (position, &left) in lefts.iter().enumerate() {
+                    let (from, every) = if whole {
+                        (0, 1)
+                    } else {
+                        (number, CHANCE_BATCHES)
+                    };
+                    for (position, &left) in lefts.iter().enumerate().skip(from).step_by(every) {
                         for &right in &slots[first.unwrap_or(position + 1)..] {
                             self.count_levels(&mut counts, &lexical, (left, right))?;
                         }

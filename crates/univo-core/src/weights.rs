@@ -19,6 +19,10 @@
 //!   maximisation ([`Weights::fit`]): the class that agrees gives `m`. The
 //!   other class is discarded, because candidates were selected for
 //!   agreeing and do not describe unrelated records.
+//! - When that class agrees on hardly more than one field, the two classes
+//!   told a common value, such as one of few cities, from the rest. The
+//!   candidates are then split again beside every pair they were drawn from,
+//!   the class that differs being held at `u`.
 //!
 //! Fields are assumed independent given the class, as in the original
 //! model: two fields that always agree together are counted twice.
@@ -51,6 +55,10 @@ const RARE: f64 = 0.001;
 /// The same when nothing tells two classes apart, with one field or one
 /// combination of levels: the rounds then hardly move from where they start.
 const UNKNOWN: f64 = 0.3;
+/// Fields on which the pairs of one entity agree at least, on average, for
+/// the two classes to be those sought. A pair that agrees on one field only
+/// is what any shared value gives.
+const AGREED: f64 = 1.25;
 /// Largest change of a parameter at which the rounds stop.
 const CONVERGED: f64 = 1e-6;
 
@@ -159,6 +167,9 @@ pub struct Fit {
     /// Share of the candidates in the class that agrees.
     pub share: f64,
     pub rounds: usize,
+    /// Whether the class that agrees does so on hardly more than one field:
+    /// the weights then describe records that share a value, not entities.
+    pub one_field: bool,
 }
 
 impl Weights {
@@ -186,7 +197,13 @@ impl Weights {
             "rows of {fields} codes, one count each"
         );
         let rows: u64 = counts.iter().sum();
-        let classes = Classes::split(fields, candidates, counts);
+        let mut classes = Classes::split(fields, candidates, counts);
+        if classes.one_field() {
+            let again = Classes::beside_chance(chance, candidates, counts, pairs);
+            if !again.one_field() {
+                classes = again;
+            }
+        }
         let fields = classes
             .agreeing
             .iter()
@@ -222,6 +239,7 @@ impl Weights {
                 rows: usize::try_from(rows).unwrap_or(usize::MAX),
                 share: classes.share,
                 rounds: classes.rounds,
+                one_field: classes.one_field(),
             },
         )
     }
@@ -245,12 +263,77 @@ struct Classes {
 
 impl Classes {
     fn split(fields: usize, candidates: &[u8], counts: &[u64]) -> Self {
-        let rows: u64 = counts.iter().sum();
-        let mut m = vec![[0.6, 0.2, 0.12, 0.08]; fields];
-        let mut other = vec![[0.15, 0.05, 0.2, 0.6]; fields];
-        let mut observed = vec![[0.0f64; LEVELS]; fields];
         let apart = fields > 1 && counts.len() > 1;
-        let (mut share, mut rounds) = (if apart { RARE } else { UNKNOWN }, 0);
+        let start = if apart { RARE } else { UNKNOWN };
+        let mut other = vec![[0.15, 0.05, 0.2, 0.6]; fields];
+        let mut classes = Self::rounds(candidates, counts, start, &mut other, true);
+        // The class that agrees is the one that differs less.
+        let differs = |class: &[[f64; LEVELS]]| -> f64 {
+            class
+                .iter()
+                .map(|levels| levels[Level::Different as usize])
+                .sum()
+        };
+        if differs(&classes.agreeing) > differs(&other) {
+            classes.agreeing = other;
+            classes.share = 1.0 - classes.share;
+            classes.observed = vec![[SUPPORT; LEVELS]; fields];
+        }
+        classes
+    }
+
+    /// The same, with the class that differs held at `chance`. The candidates
+    /// were chosen for agreeing, which chance does not describe: the other
+    /// `pairs`, all different as far as the lanes tell, are counted with them.
+    fn beside_chance(
+        chance: &[[f64; LEVELS]],
+        candidates: &[u8],
+        counts: &[u64],
+        pairs: f64,
+    ) -> Self {
+        let rows: u64 = counts.iter().sum();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let unread = (pairs - exact(rows)).max(0.0) as u64;
+        let mut every = candidates.to_vec();
+        every.resize(
+            candidates.len() + chance.len(),
+            Level::code(Some(Level::Different)),
+        );
+        let mut each = counts.to_vec();
+        each.push(unread);
+        let among = exact(rows) / exact(rows + unread).max(1.0);
+        let mut other = chance.to_vec();
+        let mut classes = Self::rounds(&every, &each, RARE * among, &mut other, false);
+        // Its pairs are among the candidates.
+        classes.share = (classes.share / among).min(1.0);
+        classes
+    }
+
+    /// Whether the class that agrees does so on hardly more than one field,
+    /// where a pair has more.
+    fn one_field(&self) -> bool {
+        let agreed = |levels: &[f64; LEVELS]| 1.0 - levels[Level::Different as usize];
+        self.rounds > 0
+            && self.agreeing.len() > 1
+            && self.agreeing.iter().map(agreed).sum::<f64>() < AGREED
+    }
+
+    /// Rounds from `share` until nothing moves. `other`, the class that
+    /// differs, is learned too when `free`.
+    fn rounds(
+        candidates: &[u8],
+        counts: &[u64],
+        mut share: f64,
+        other: &mut [[f64; LEVELS]],
+        free: bool,
+    ) -> Self {
+        let fields = other.len();
+        let rows: u64 = counts.iter().sum();
+        // Below one pair in a million of all of them, a class is lost.
+        let least = share.min(1e-3) * 1e-3;
+        let mut m = vec![[0.6, 0.2, 0.12, 0.08]; fields];
+        let mut observed = vec![[0.0f64; LEVELS]; fields];
+        let mut rounds = 0;
         while rows > 0 && rounds < ROUNDS {
             rounds += 1;
             let mut agree = vec![[0.0f64; LEVELS]; fields];
@@ -279,11 +362,12 @@ impl Classes {
                 }
             }
             let previous = (share, m.clone());
-            share = (matched / exact(rows)).clamp(1e-6, 1.0 - 1e-6);
+            share = (matched / exact(rows)).clamp(least, 1.0 - 1e-6);
+            let learned = if free { fields } else { 0 };
             for (table, counts) in m
                 .iter_mut()
                 .zip(&agree)
-                .chain(other.iter_mut().zip(&differ))
+                .chain(other.iter_mut().zip(&differ).take(learned))
             {
                 let evidence: f64 = counts.iter().sum();
                 if evidence > 0.0 {
@@ -302,18 +386,6 @@ impl Classes {
             if moved < CONVERGED {
                 break;
             }
-        }
-        // The class that agrees is the one that differs less.
-        let differs = |class: &[[f64; LEVELS]]| -> f64 {
-            class
-                .iter()
-                .map(|levels| levels[Level::Different as usize])
-                .sum()
-        };
-        if differs(&m) > differs(&other) {
-            m = other;
-            share = 1.0 - share;
-            observed = vec![[SUPPORT; LEVELS]; fields];
         }
         Self {
             agreeing: m,
@@ -497,6 +569,73 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The candidates of 1,003 records of a table of 14,000 customers with a
+    /// name, a nearly unique phone and one of seven cities: about 620 pairs
+    /// are one person. A second class made of "another city" explains them
+    /// better than one made of persons.
+    #[test]
+    fn sharing_one_of_few_cities_is_not_being_one_person() {
+        let chance = [
+            [1.45e-5, 1.65e-5, 5.35e-5, 0.999_915_5],
+            [2.23e-5, 6.4e-7, 6.659e-4, 0.999_311],
+            [0.142_773, 5e-7, 5e-7, 0.857_226],
+        ];
+        let combinations: [([u8; 3], u64); 28] = [
+            ([1, 0, 1], 74),
+            ([1, 0, 4], 14),
+            ([1, 1, 1], 90),
+            ([1, 1, 4], 24),
+            ([1, 4, 1], 6),
+            ([1, 4, 4], 16),
+            ([2, 0, 1], 75),
+            ([2, 0, 4], 30),
+            ([2, 1, 1], 126),
+            ([2, 1, 4], 23),
+            ([2, 4, 1], 1),
+            ([2, 4, 4], 2),
+            ([3, 0, 1], 36),
+            ([3, 0, 4], 137),
+            ([3, 1, 1], 40),
+            ([3, 1, 4], 10),
+            ([3, 4, 1], 69),
+            ([3, 4, 4], 389),
+            ([4, 0, 1], 399_154),
+            ([4, 0, 4], 528),
+            ([4, 1, 1], 39),
+            ([4, 1, 4], 6),
+            ([4, 2, 1], 1),
+            ([4, 2, 4], 6),
+            ([4, 3, 1], 872),
+            ([4, 3, 4], 5157),
+            ([4, 4, 1], 1_611_457),
+            ([4, 4, 4], 3267),
+        ];
+        let rows: Vec<u8> = combinations.iter().flat_map(|row| row.0).collect();
+        let counts: Vec<u64> = combinations.iter().map(|row| row.1).collect();
+        assert!(Classes::split(3, &rows, &counts).one_field());
+        let (weights, fit) = Weights::fit(&chance, &rows, &counts, 14_078_108.0);
+        #[allow(clippy::cast_precision_loss)]
+        let found = fit.share * fit.rows as f64;
+        assert!((400.0..700.0).contains(&found), "{found}");
+        assert!(!fit.one_field && weights.prior < -13.0, "{weights:?}");
+        let [name, phone, city] = &weights.fields[..] else {
+            unreachable!()
+        };
+        assert!(name.bits[0] > 10.0 && phone.bits[0] > 10.0);
+        assert!((1.0..4.0).contains(&city.bits[0]), "{city:?}");
+        assert!(name.bits[3] < 0.0 && phone.bits[3] < 0.0 && city.bits[3] < 0.0);
+    }
+
+    #[test]
+    fn weights_of_one_shared_field_are_told() {
+        // Two fields that never agree together: no pair looks like a person.
+        let (rows, counts) = ([1, 4, 4, 1], [5_000, 4_000]);
+        let (_, fit) = Weights::fit(&[CHANCE; 2], &rows, &counts, 1e9);
+        assert!(fit.one_field, "{fit:?}");
+        let (codes, _) = candidates(20_000, 5, 0.3, 7);
+        assert!(!fit_rows(&[CHANCE; 5], &codes, 1e9).1.one_field);
     }
 
     #[test]

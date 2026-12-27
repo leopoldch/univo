@@ -85,7 +85,7 @@ Every pair of a record of `left` and one of `right` scoring at least `min_score`
 
 - **IDs.** `left_id` is an ID of `left` and `right_id` one of `right`. The same ID in both names two records, which may match. An ID repeated inside one source raises `DuplicateIdError`. Without `id_field`, each source counts its positions from 0.
 - **Every match.** A record may be in several pairs: keeping the best one is up to your code ([guide](../guide.md#link-two-lists)).
-- **Limits.** `max_records` bounds both sources together.
+- **Limits.** `max_records` bounds both sources together. With `min_probability` and `max_entries`, give the smaller source first: the entries of `left` count in what each of its records reads.
 - **Probabilities.** With `min_probability`, weights are learned from pairs across the sources only.
 - **Errors.** An error in a record gives its position in its source, and a note says which source it is.
 
@@ -95,7 +95,7 @@ Every pair of a record of `left` and one of `right` scoring at least `min_score`
 
 ```python
 finder.group(records, *, min_score=0.8, max_group_size=100, max_pairs=1_000_000,
-             max_entries=None, exhaustive=False) -> Groups
+             max_entries=None, exhaustive=False, min_probability=None) -> Groups
 ```
 
 Groups of records to review together. A record joins a group only if it reaches `min_score` with **every** member, so chains of near matches stay apart ([groups](../design/groups.md)). The Finder's own index is unchanged.
@@ -104,6 +104,7 @@ Groups of records to review together. A record joins a group only if it reaches 
 | --- | --- | --- |
 | `max_group_size` | `100` | Largest group. |
 | `max_pairs` | `1_000_000` | Qualifying pairs held in memory. Above it: `ResourceLimitError`. |
+| `min_probability` | `None` | Propose [entities](../design/groups.md#entities) instead, by weights learned from the records as in `find`. `min_score` is then not used. New after 1.0.2. |
 
 `records`, `min_score`, `max_entries` and `exhaustive` are as in `find`.
 
@@ -310,10 +311,10 @@ What `group` returns.
 | Attribute | Type | Meaning |
 | --- | --- | --- |
 | `exact` | `tuple[tuple[RecordId, ...], ...]` | Records equal on every compared field after normalization. |
-| `groups` | `tuple[Group, ...]` | Records every pair of which reaches `min_score`. An exact group usually appears here too. |
-| `qualifying_pairs` | `int` | Pairs reaching `min_score`. |
+| `groups` | `tuple[Group, ...]` | Records every pair of which reaches `min_score`, or with `min_probability`, proposed entities. An exact group usually appears here too. |
+| `qualifying_pairs` | `int` | Pairs reaching the minimum. |
 | `split_pairs` | `int` | Qualifying pairs whose records ended in different groups. |
-| `processed`, `candidates`, `config_fingerprint`, `search_profile`, `candidate_truncated`, `warnings` | | As in `Report`. |
+| `processed`, `candidates`, `config_fingerprint`, `search_profile`, `candidate_truncated`, `warnings`, `weights` | | As in `Report`. |
 
 ### Group
 
@@ -321,6 +322,7 @@ What `group` returns.
 | --- | --- | --- |
 | `members` | `tuple[RecordId, ...]` | In input order. |
 | `min_score` | `float` | The lowest score among its pairs. |
+| `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. |
 
 ### Decision
 

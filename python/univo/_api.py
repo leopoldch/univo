@@ -172,10 +172,14 @@ class Group:
 
     A group proposes records to review together; it is not a proof that they
     describe one entity. ``min_score`` is the lowest score among its pairs.
+
+    With ``min_probability``, a group may hold pairs below the minimum, and
+    ``probability`` is the mean over all its pairs.
     """
 
     members: tuple[RecordId, ...]
     min_score: float
+    probability: float | None = None
 
 
 @dataclass(frozen=True)
@@ -187,7 +191,8 @@ class Groups:
     when every pair with the members qualifies, so records linked only
     through others stay apart (``split_pairs`` counts such pairs). Groups
     depend on the order in which pairs are considered: strongest first, then
-    input position.
+    input position. With ``min_probability``, ``groups`` holds proposed
+    entities instead, and ``weights`` what was learned.
     """
 
     exact: tuple[tuple[RecordId, ...], ...]
@@ -200,6 +205,7 @@ class Groups:
     search_profile: Literal["exhaustive", "bounded", "approximate"]
     candidate_truncated: bool
     warnings: tuple[str, ...]
+    weights: Weights | None = None
 
 
 @dataclass(frozen=True)
@@ -463,13 +469,15 @@ class Finder:
         min_probability: float | None,
     ) -> Report:
         """The report of one source, or of two to link."""
-        for records in sources:
-            _check_records(records)
+        for name, records in zip(("left", "right"), sources, strict=False):
+            try:
+                _check_records(records)
+            except UnivoError as error:
+                if len(sources) == 2:
+                    error.add_note(f"In the records of {name}.")
+                raise
         min_score = self._validate_options(min_score, limit, max_entries)
-        if min_probability is not None and (
-            type(min_probability) not in (int, float) or not 0 < min_probability <= 1
-        ):
-            raise _univo.invalid_option("min_probability", "a number in (0, 1]")
+        self._check_probability(min_probability)
         with self._lock:
             index = self._new_index(exhaustive=exhaustive, temporary=True)
             stored = self._index
@@ -504,6 +512,7 @@ class Finder:
         max_pairs: int = 1_000_000,
         max_entries: int | None = None,
         exhaustive: bool = False,
+        min_probability: float | None = None,
     ) -> Groups:
         """Group a temporary dataset, without storing it.
 
@@ -511,8 +520,14 @@ class Finder:
         Conservative groups only join records whose every pair reaches
         ``min_score`` without a veto, up to ``max_group_size`` records; they
         never close a chain A-B-C into one group unless A-C qualifies too.
+
+        With ``min_probability``, groups are proposed entities, by weights
+        learned from ``records`` as in ``find``; ``min_score`` is not used.
+        A pair reaching the minimum joins the groups of its records, unless
+        the pairs across them are unlikely on average or one is vetoed.
         """
         _check_records(records)
+        self._check_probability(min_probability)
         min_score = self._validate_options(min_score, 0, max_entries)
         for name, value in (("max_group_size", max_group_size), ("max_pairs", max_pairs)):
             if type(value) is not int or not 0 <= value <= 2**63 - 1:
@@ -528,6 +543,7 @@ class Finder:
             max_group_size,
             max_pairs,
             (self._max_exhaustive_pairs, self._max_semantic_comparisons),
+            None if min_probability is None else float(min_probability),
         )
         warnings = []
         if raw["approximate"]:
@@ -537,12 +553,21 @@ class Finder:
         if raw["split_pairs"]:
             warnings.append(
                 f"{raw['split_pairs']} qualifying pairs link records left in different "
-                "groups: similarity is not transitive."
+                "groups: "
+                + (
+                    "similarity is not transitive."
+                    if min_probability is None
+                    else "the other pairs between the groups are too unlikely, one is vetoed, "
+                    "or max_group_size is reached."
+                )
             )
+        warnings += self._learning_warnings(raw)
+        weights = raw.get("weights")
         return Groups(
             exact=tuple(tuple(group) for group in raw["exact"]),
             groups=tuple(
-                Group(members=tuple(members), min_score=score) for members, score in raw["groups"]
+                Group(members=tuple(members), min_score=score, probability=probability)
+                for members, score, probability in raw["groups"]
             ),
             processed=raw["processed"],
             qualifying_pairs=raw["qualifying_pairs"],
@@ -556,6 +581,7 @@ class Finder:
             else ("approximate" if raw["approximate"] else "bounded"),
             candidate_truncated=raw["candidate_truncated"],
             warnings=tuple(warnings),
+            weights=None if weights is None else Weights(**weights),
         )
 
     def search(
@@ -583,8 +609,36 @@ class Finder:
         return _univo.validate_threshold(min_score)
 
     @staticmethod
+    def _check_probability(value: float | None) -> None:
+        # NumPy numbers are read as min_score reads them.
+        if value is not None and (
+            isinstance(value, (bool, str)) or not hasattr(value, "__float__") or not 0 < value <= 1
+        ):
+            raise _univo.invalid_option("min_probability", "a number in (0, 1]")
+
+    @staticmethod
     def _entries(value: int | None) -> int:
         return 2**32 - 1 if value is None else value
+
+    @staticmethod
+    def _learning_warnings(result: _univo.RawReport | _univo.RawGroups) -> list[str]:
+        """What to know about a result by learned weights; nothing by score."""
+        warnings = []
+        if "weights" in result and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
+            warnings.append(
+                "Too few candidate pairs to learn weights from; probabilities are unreliable."
+            )
+        elif result.get("one_field"):
+            warnings.append(
+                "The learned weights tell records that share one field, not entities: "
+                "probabilities are unreliable. Add fields, or decide by min_score."
+            )
+        if result.get("unlike_left_out"):
+            warnings.append(
+                "min_probability is low enough for pairs that agree on no field, which are "
+                "left out: raise it, or use exhaustive=True."
+            )
+        return warnings
 
     def _report(self, result: _univo.RawReport, exhaustive: bool) -> Report:
         warnings = []
@@ -597,15 +651,7 @@ class Finder:
         if result["output_truncated"]:
             warnings.append("Output limit reached; total_matches includes omitted matches.")
         weights = result.get("weights")
-        if weights is not None and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
-            warnings.append(
-                "Too few candidate pairs to learn weights from; probabilities are unreliable."
-            )
-        if result.get("unlike_left_out"):
-            warnings.append(
-                "min_probability is low enough for pairs that agree on no field, which are "
-                "left out: raise it, or use exhaustive=True."
-            )
+        warnings += self._learning_warnings(result)
         report = Report(
             weights=None if weights is None else Weights(**weights),
             matches=(),

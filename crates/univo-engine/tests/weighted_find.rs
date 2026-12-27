@@ -9,7 +9,7 @@ use univo_core::{
     Conflict, Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, TextMode, Value,
     prepare,
 };
-use univo_engine::{SearchIndex, WeightedOptions, WeightedReport};
+use univo_engine::{GroupOptions, SearchIndex, WeightedOptions, WeightedReport};
 
 struct Rng(u64);
 
@@ -657,4 +657,220 @@ fn an_empty_index_gives_an_empty_report() {
     let report = find(&index, options(0.5));
     assert!(report.matches.is_empty() && report.total_matches == 0);
     assert_eq!(report.weights.fields.len(), 6);
+}
+
+fn grouping(max_group_size: usize) -> GroupOptions {
+    GroupOptions {
+        min_score: 0.0,
+        max_entries: usize::MAX,
+        exhaustive: false,
+        max_group_size,
+        max_pairs: usize::MAX,
+        max_exhaustive_pairs: usize::MAX,
+        max_semantic_comparisons: usize::MAX,
+    }
+}
+
+/// Persons of up to nine records, from few names, dates and towns: fields
+/// missing often, and a sex missing or wrong now and then, so that chains of
+/// pairs cross persons, vetoes and size limits. A first name is never
+/// missing: any two records have evidence.
+fn families(persons: usize, seed: u64) -> (Schema, SearchIndex) {
+    let reject = Exact {
+        conflict: Conflict::Reject,
+        ..Exact::default()
+    };
+    let schema = Schema::builder()
+        .text(path("first"), Text::default())
+        .text(path("last"), Text::default())
+        .text(path("born"), Text::default())
+        .text(path("town"), Text::default())
+        .exact(path("sex"), reject)
+        .build()
+        .unwrap();
+    let mut rng = Rng(seed);
+    let firsts: Vec<String> = (0..12).map(|_| rng.word(2)).collect();
+    let lasts: Vec<String> = (0..25).map(|_| rng.word(3)).collect();
+    let towns: Vec<String> = (0..8).map(|_| rng.word(4)).collect();
+    let mut prepared = Vec::new();
+    for _ in 0..persons {
+        let first = &firsts[rng.below(firsts.len())];
+        let last = &lasts[rng.below(lasts.len())];
+        let town = &towns[rng.below(towns.len())];
+        let born = format!(
+            "19{}-0{}-1{}",
+            10 + rng.below(80),
+            1 + rng.below(9),
+            rng.below(9)
+        );
+        let sex = rng.below(2);
+        for _ in 0..=rng.below(9) {
+            let mut entries = vec![("first".to_owned(), Value::Str(first.clone()))];
+            for (name, value) in [("last", last), ("born", &born), ("town", town)] {
+                if rng.below(5) > 1 {
+                    let typo = if rng.below(4) == 0 { "x" } else { "" };
+                    entries.push((name.to_owned(), Value::Str(format!("{value}{typo}"))));
+                }
+            }
+            if rng.below(2) == 0 {
+                let sex = if rng.below(10) == 0 { 1 - sex } else { sex };
+                entries.push(("sex".to_owned(), Value::Str(["f", "m"][sex].into())));
+            }
+            prepared.push(prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap());
+        }
+    }
+    let mut index = SearchIndex::new(schema.clone(), 10_000, None).unwrap();
+    index.add(prepared).unwrap();
+    (schema, index)
+}
+
+/// The rule of [`SearchIndex::entities`] written plainly over the
+/// probability of every pair, `None` for a pair that must stay apart.
+fn plain_entities(
+    pairs: &[(usize, usize, f64)],
+    probability: &dyn Fn(usize, usize) -> Option<f64>,
+    cohesion: f64,
+    max_group_size: usize,
+) -> Vec<(Vec<usize>, f64)> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &(left, right, _) in pairs {
+        let mut take = |slot: usize| {
+            let at = groups.iter().position(|group| group.contains(&slot));
+            at.map_or_else(|| vec![slot], |at| groups.swap_remove(at))
+        };
+        let first = take(left);
+        if first.contains(&right) {
+            groups.push(first);
+            continue;
+        }
+        let second = take(right);
+        let across: Option<Vec<f64>> = first
+            .iter()
+            .flat_map(|&a| second.iter().map(move |&b| (a, b)))
+            .map(|(a, b)| probability(a.min(b), a.max(b)))
+            .collect();
+        let likely = across.is_some_and(|across| {
+            across.iter().sum::<f64>() >= cohesion * f64::from(u32::try_from(across.len()).unwrap())
+        });
+        if likely && first.len() + second.len() <= max_group_size {
+            groups.push([first, second].concat());
+        } else {
+            groups.push(first);
+            groups.push(second);
+        }
+    }
+    groups.retain(|group| group.len() > 1);
+    let mut groups: Vec<_> = groups
+        .into_iter()
+        .map(|mut group| {
+            group.sort_unstable();
+            let mut inside = Vec::new();
+            for (at, &a) in group.iter().enumerate() {
+                inside.extend(group[at + 1..].iter().map(|&b| probability(a, b).unwrap()));
+            }
+            let mean = inside.iter().sum::<f64>() / f64::from(u32::try_from(inside.len()).unwrap());
+            (group, mean)
+        })
+        .collect();
+    groups.sort_unstable_by_key(|(group, _)| group[0]);
+    groups
+}
+
+#[test]
+fn entities_follow_the_rule_on_every_number_of_threads() {
+    let (mut split, mut below, mut full) = (0, 0, 0);
+    for (seed, max_group_size) in [(3, 100), (8, 100), (21, 4)] {
+        let (schema, index) = families(45, seed);
+        let records = index.store().records();
+        // The probability of every pair, from an exhaustive report. A pair
+        // it leaves out is vetoed by the sex.
+        let every = index
+            .find_weighted(options(f64::MIN_POSITIVE), true, usize::MAX, usize::MAX)
+            .unwrap();
+        let known: std::collections::HashMap<(usize, usize), f64> = every
+            .matches
+            .iter()
+            .map(|found| ((found.left, found.right), found.probability))
+            .collect();
+        for min_probability in [0.05, 0.9] {
+            let pairs: Vec<_> = find(&index, options(min_probability))
+                .matches
+                .iter()
+                .map(|found| (found.left, found.right, found.probability))
+                .collect();
+            let expected = plain_entities(
+                &pairs,
+                &|a, b| known.get(&(a, b)).copied(),
+                min_probability.min(0.2),
+                max_group_size,
+            );
+            let mut reports = [1, 4].map(|threads| {
+                on(threads, || {
+                    index.entities(min_probability, grouping(max_group_size))
+                })
+                .unwrap()
+                .0
+            });
+            assert_eq!(reports[0], reports[1]);
+            let report = std::mem::take(&mut reports[0]);
+            assert_eq!(report.qualifying_pairs, pairs.len());
+            assert_eq!(report.groups.len(), expected.len());
+            let mut group_of = vec![usize::MAX; records.len()];
+            for (number, (group, (members, mean))) in
+                report.groups.iter().zip(&expected).enumerate()
+            {
+                assert_eq!(&group.members, members);
+                assert!((group.probability.unwrap() - mean).abs() < 1e-9);
+                full += usize::from(members.len() == max_group_size);
+                let mut lowest = 1.0f32;
+                for (at, &a) in members.iter().enumerate() {
+                    group_of[a] = number;
+                    for &b in &members[at + 1..] {
+                        let compared =
+                            univo_core::compare(&schema, &records[a], &records[b]).unwrap();
+                        let compared = compared.expect("one partition");
+                        assert!(!compared.vetoed, "{a} {b}");
+                        lowest = lowest.min(compared.score.unwrap_or(1.0));
+                        below += usize::from(known[&(a, b)] < min_probability);
+                    }
+                }
+                assert!((group.min_score - lowest).abs() < 1e-6);
+            }
+            let apart = pairs
+                .iter()
+                .filter(|(a, b, _)| group_of[*a] == usize::MAX || group_of[*a] != group_of[*b])
+                .count();
+            assert_eq!(report.split_pairs, apart);
+            split += apart;
+        }
+    }
+    // Each clause of the rule is met: groups with a pair below the minimum,
+    // pairs refused, groups at their size limit.
+    assert!(
+        split > 10 && below > 10 && full > 10,
+        "{split} {below} {full}"
+    );
+}
+
+#[test]
+fn entities_hold_no_more_pairs_than_allowed() {
+    let (index, _) = index(200, 5);
+    let pairs = find(&index, options(0.5)).total_matches;
+    let limited = |max_pairs| {
+        index.entities(
+            0.5,
+            GroupOptions {
+                max_pairs,
+                ..grouping(100)
+            },
+        )
+    };
+    assert_eq!(limited(pairs).unwrap().0.qualifying_pairs, pairs);
+    for max_pairs in [0, pairs - 1] {
+        let error = limited(max_pairs).unwrap_err();
+        assert_eq!(error.code(), univo_core::ErrorCode::GroupPairLimit);
+    }
+    for wrong in [0.0, 1.5, f64::NAN] {
+        assert!(index.entities(wrong, grouping(100)).is_err());
+    }
 }

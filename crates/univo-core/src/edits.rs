@@ -221,6 +221,12 @@ impl EditPattern {
 /// [`edit_similarity`] without its limit of length. Its cost grows with the
 /// length times the distance.
 pub fn full_edit_similarity(left: &str, right: &str) -> f32 {
+    edit_similarity_from(left, right, 0.0)
+}
+
+/// [`full_edit_similarity`] where it is at least `floor`, else that or 0:
+/// two long texts that share little are told apart early.
+pub(crate) fn edit_similarity_from(left: &str, right: &str, floor: f32) -> f32 {
     if let Some(similarity) = edit_similarity(left, right) {
         return similarity;
     }
@@ -234,15 +240,46 @@ pub fn full_edit_similarity(left: &str, right: &str) -> f32 {
         (right, (left, left_len))
     };
     let pattern = EditPattern::new(shorter);
-    let mut limit = NARROW;
+    // One edit more than `floor` allows, whatever the rounding.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss
+    )]
+    let most = ((1.0 - f64::from(floor)) * len as f64) as usize + 1;
+    let mut limit = NARROW.min(most);
     let distance = loop {
         if let Some(distance) = pattern.within(longer, len, limit) {
             break distance;
         }
-        if limit >= len {
+        if limit >= most.min(len) {
             break len;
         }
-        limit *= 4;
+        limit = (limit * 4).min(most);
     };
     1.0 - ratio(distance, len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::float_cmp)] // The same value, not a close one.
+    fn a_floor_only_hides_what_is_below_it() {
+        // Copies of a text of 200 characters with 0 to 200 of them replaced.
+        let text: String = ('a'..='t').cycle().take(200).collect();
+        for edits in 0..=200 {
+            let copy = format!("{}{}", "#".repeat(edits), &text[edits..]);
+            let exact = full_edit_similarity(&text, &copy);
+            for floor in [0.0, 0.5, 0.7, 0.88, 1.0] {
+                let found = edit_similarity_from(&text, &copy, floor);
+                assert!(
+                    found == exact || (found == 0.0 && exact < floor),
+                    "{edits} {floor}: {found} {exact}"
+                );
+            }
+        }
+        assert_eq!(edit_similarity_from(&text, &"#".repeat(200), 0.7), 0.0);
+    }
 }

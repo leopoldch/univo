@@ -240,6 +240,23 @@ impl SearchIndex {
         Ok(())
     }
 
+    /// The comparison of stored records `left` and `right`, whatever their
+    /// score; `None` for records of different partitions.
+    pub(crate) fn compare_pair(&self, left: usize, right: usize) -> Result<Option<Comparison>> {
+        let query = self.stored_query(left)?;
+        let vectors = self
+            .vectors
+            .as_ref()
+            .map_or_else(Vec::new, |vectors| vectors.record(right));
+        compare_with_vectors(
+            self.schema(),
+            query.record,
+            &query.vectors,
+            &self.store().records()[right],
+            &vectors,
+        )
+    }
+
     /// The explanation of the match of stored records `left` and `right`.
     pub(crate) fn explain_pair(&self, left: usize, right: usize, score: f32) -> Result<Comparison> {
         self.explain(&self.stored_query(left)?, right, score)

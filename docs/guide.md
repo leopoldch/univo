@@ -181,6 +181,8 @@ print(groups.exact, [group.members for group in groups.groups])
 
 Neither `find` nor `group` stores the records.
 
+With several fields, `group(records, min_probability=0.9)` proposes [entities](design/groups.md#entities) instead, by weights learned from the records.
+
 ## Link two lists
 
 *New after 1.0.2.*
@@ -253,7 +255,7 @@ for record in [
 
 `check_or_add` answers `inserted` (added), `matched` (equal on every field; not added) or `review` (similar records exist; not added, your application decides). `decision.report` holds the matches. **Univo never merges or deletes records itself.**
 
-**Threads.** One `Finder` can be shared by the threads of a process: searches run in parallel, changes one at a time, and two threads never both add the same duplicate. This does not extend to several processes or to a database: enforce uniqueness where the data lives, with a unique constraint or a transaction. `threads` sets the workers for encoding, `find` and `group`; with several processes, give each its share of the cores.
+**Threads.** One `Finder` can be shared by the threads of a process: searches run in parallel, changes one at a time, and two threads never both add the same duplicate. This does not extend to several processes or to a database: enforce uniqueness where the data lives, with a unique constraint or a transaction. `threads` sets the workers for encoding, `find`, `link` and `group`; with several processes, give each its share of the cores.
 
 ## Save and load
 
@@ -304,7 +306,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 - **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. A search by meaning reads every record of its partition: one million names took minutes in a single partition with 1.0.2, and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
-- **Semantic batches.** `find` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.
+- **Semantic batches.** `find`, `link` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition, or n × m between two lists. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.
 - **Approximate semantic search.** Semantic search is exact by default. `Finder(retrieval="hnsw")` uses a graph for partitions of 10,000 records or more. It serves single searches. In our measurements it made `find` over a whole table slower than the exact scan, at 100,000 names and at 300,000, and it can miss matches: compare it with the default on your data. Reports then say `search_profile == "approximate"`.
 
 ## Decide by probability
@@ -331,7 +333,9 @@ Three records are far too few to learn from: use this on a real table.
 
 - **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city ([learned weights](reference/scoring.md#learned-weights)).
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
-- **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons, once the pairs are closed into groups, it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). `find` returns the pairs; closing them is up to your code, as `group` works by score only. On a single text field, or on free text, it has nothing to weigh: keep the score.
+- **When to use it.** Records with several fields, missing values, and several records per entity: on half of 50,000 such persons, `group(min_probability=0.3)` finds entities with an F1 of 0.95 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
+- **From pairs to entities.** `group(people, min_probability=0.9)` takes the same decisions and returns groups. Two records of one person may share too little to match, and a third links them: they are grouped, unless the pairs between the two sides are unlikely on average. A group is still a proposal to review: `probability` is the mean over its pairs ([how](design/groups.md#entities)).
+- **What misleads it.** Fields are taken as independent. An email made from the name, or a phone compared as text, then counts too much where names repeat: compare emails, phones and codes with `Exact()`. Look at a sample of pairs before you trust a low minimum, and read `report.warnings`.
 - **What stays.** Partitions and vetoes apply as before.
 
 ## Read a report

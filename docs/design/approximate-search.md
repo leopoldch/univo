@@ -36,7 +36,7 @@ finder = Finder(
 - **`exhaustive=True`** ignores the graphs and keeps its explicit limits.
 - **Observable profile.** The generation, the configuration fingerprint, the parameters and the backend's versioned identity make the profile observable.
 
-**The `Finder(max_semantic_comparisons=...)` budget remains mandatory.** It applies to `find` and `group`.
+**The `Finder(max_semantic_comparisons=...)` budget remains mandatory.** It applies to `find`, `link` and `group`.
 - **Two checks.** A first check by partition refuses the dense minimum (queries × slots × semantic fields) before encoding and graph construction. A final check adds the levels and retries observed after construction.
 - **What it bounds.** This budget does not cap the cost of resolving, preparing or building the indexes.
 - **Exhaustive runs.** A temporary exhaustive `find` builds no graph.
@@ -61,7 +61,7 @@ A rebuild after mutations or a restore may change the approximate recall, the to
 **Backend.** `fast-hnsw` 1.0.1, M = 16, efConstruction = 200, `Heuristic` pruning, seed 16. The distance is the true Euclidean distance, accumulated portably over eight lanes.
 - **Final score.** It uses the core's cosine. Validated vectors are unit vectors.
 - **Requirements.** No particular CPU instruction, no unsafe Univo code, no extra worker pool and no persistence of the dependency is needed.
-- **Threads.** One search is sequential. `threads` bounds inference and the parallel queries of `find` and `group`. Graph construction stays sequential.
+- **Threads.** One search is sequential. `threads` bounds inference and the parallel queries of `find`, `link` and `group`. Graph construction stays sequential.
 
 **Memory.** The graph copies the distinct vectors and stores links, hashes and slots.
 - **`stats()["ann_nodes"]`** counts distinct vectors, tombstones included.
