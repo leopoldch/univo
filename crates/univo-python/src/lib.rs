@@ -10,6 +10,7 @@ mod models;
 mod pool;
 mod schema;
 mod snapshot;
+mod table;
 mod validation;
 
 use pyo3::prelude::*;

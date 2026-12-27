@@ -656,3 +656,14 @@ Same machine, names and method as [int8 sketches](#int8-sketches); lexical `find
 - **Bits.** The signatures of candidates are compared 32 at a time, with `popcnt` on the x86-64 CPUs that have it, detected at run time.
 - **What remains.** The keys of these names, made of 30 syllables, are shared by a number of records that grows with the partition: the time is still quadratic, with a constant about eight times smaller. 20,000 texts of 40 to 60 words take 14 s.
 - **Not measured.** Other CPUs, arm64 among them, and real names.
+
+## Tables instead of dicts
+
+Reading persons of six fields into a temporary index, from a PyArrow table in memory: `to_pylist` then the dicts, or the table itself. Ryzen 7 5800X3D, Linux, Python 3.12, PyArrow 27, medians of three alternated runs, another program using one core. Peak memory is that of the process, table included.
+
+| Records | dicts | table | peak, dicts | peak, table |
+| --- | --- | --- | --- | --- |
+| 100,000 | 0.45 s | 0.30 s | 487 MiB | 427 MiB |
+| 1,000,000 | 5.13 s | 3.45 s | 3,073 MiB | 2,511 MiB |
+
+The values are converted by the workers without the interpreter, one row at a time. What remains is mostly the index itself, built by one thread. The data is synthetic. Dicts take the same time as before the change (5.19 s at 1,000,000).

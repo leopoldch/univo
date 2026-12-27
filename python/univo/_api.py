@@ -6,11 +6,17 @@ import os
 import threading
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Protocol
 
 from univo import _univo
 
 RecordId = str | int
+
+
+class _Table(Protocol):
+    """A table or a series that exports the Arrow C stream, from any library."""
+
+    def __arrow_c_stream__(self, requested_schema: object | None = None) -> object: ...
 
 
 @dataclass(frozen=True)
@@ -181,6 +187,18 @@ class Decision:
     report: Report
 
 
+def _check_records(records: object) -> None:
+    """Refuse the inputs whose iteration gives keys, column names or characters."""
+    if isinstance(records, (str, Mapping)) or (
+        hasattr(records, "columns") and not hasattr(records, "__arrow_c_stream__")
+    ):
+        raise _univo.invalid_option(
+            "records",
+            "a table that exports the Arrow C stream, or an iterable of records, such as "
+            "a list of dicts, one per row",
+        )
+
+
 class Finder:
     """Local matching. Defaults use lexical hybrid evidence (policy generic-v1).
 
@@ -212,6 +230,8 @@ class Finder:
     ) -> None:
         if schema is not None and (fields is not None or id_field is not None):
             raise _univo.invalid_option("schema", "exclusive of fields and id_field")
+        if schema is not None and not isinstance(schema, Schema):
+            raise _univo.invalid_option("schema", "a univo.Schema")
         if fields is None and id_field is not None and schema is None:
             raise _univo.invalid_option("id_field", "used with fields or schema")
         if model is not None and model_path is not None:
@@ -312,17 +332,23 @@ class Finder:
                 self._index = self._new_index()
             return self._index
 
-    def add(self, records: Iterable[object]) -> list[RecordId]:
+    def add(self, records: Iterable[object] | _Table) -> list[RecordId]:
         """Validate and encode a bounded batch, then atomically append it."""
+        _check_records(records)
         return self._persistent_index().add(records)
 
-    def upsert(self, records: Iterable[object]) -> list[RecordId]:
+    def upsert(self, records: Iterable[object] | _Table) -> list[RecordId]:
         """Atomically replace or insert a bounded batch by typed external ID."""
         self._native_schema.check_mutation("upsert")
+        _check_records(records)
         return self._persistent_index().upsert(records)
 
     def remove(self, ids: Iterable[RecordId]) -> list[RecordId]:
         """Remove active IDs atomically; return IDs absent at batch start."""
+        if isinstance(ids, (str, Mapping)) or hasattr(ids, "columns"):
+            raise _univo.invalid_option(
+                "ids", 'an iterable of IDs, such as a list or the column of a table, df["id"]'
+            )
         with self._lock:
             index = self._index
         if index is None:
@@ -357,7 +383,7 @@ class Finder:
 
     def find(
         self,
-        records: Iterable[object],
+        records: Iterable[object] | _Table,
         *,
         min_score: float = 0.8,
         limit: int = 1000,
@@ -371,6 +397,7 @@ class Finder:
         ``records`` themselves, without labels: each match then has a
         ``probability``, and ``min_score`` is not used.
         """
+        _check_records(records)
         min_score = self._validate_options(min_score, limit, max_entries)
         if min_probability is not None and (
             type(min_probability) not in (int, float) or not 0 < min_probability <= 1
@@ -394,7 +421,7 @@ class Finder:
 
     def group(
         self,
-        records: Iterable[object],
+        records: Iterable[object] | _Table,
         *,
         min_score: float = 0.8,
         max_group_size: int = 100,
@@ -409,6 +436,7 @@ class Finder:
         ``min_score`` without a veto, up to ``max_group_size`` records; they
         never close a chain A-B-C into one group unless A-C qualifies too.
         """
+        _check_records(records)
         min_score = self._validate_options(min_score, 0, max_entries)
         for name, value in (("max_group_size", max_group_size), ("max_pairs", max_pairs)):
             if type(value) is not int or not 0 <= value <= 2**63 - 1:

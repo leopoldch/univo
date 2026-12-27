@@ -3,6 +3,7 @@
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString};
 use rayon::prelude::*;
@@ -156,7 +157,7 @@ impl PySchema {
     }
 }
 
-fn child_path(path: &FieldPath, key: &str) -> univo_core::Result<FieldPath> {
+pub(crate) fn child_path(path: &FieldPath, key: &str) -> univo_core::Result<FieldPath> {
     if key.is_empty() {
         return Ok(path.clone());
     }
@@ -248,27 +249,36 @@ fn convert(
             .map(Value::Map)
             .map_err(|e| Error::duplicate_key(path, &e.0));
     }
-    Err(Error::unsupported_type(path, "unsupported Python object"))
+    Err(Error::unsupported_type(path, &type_name(value)))
+}
+
+/// The type of a value as its error names it, such as `datetime.date`.
+fn type_name(value: &Bound<'_, PyAny>) -> String {
+    value
+        .get_type()
+        .fully_qualified_name()
+        .map_or_else(|_| "unknown".to_owned(), |name| name.to_string())
 }
 
 /// One selected key of an object: a value to copy, or an object of which
 /// some keys are selected.
-struct Selected<'a, 'py> {
-    key: &'a str,
-    /// The key as a Python string, made once: its hash is kept with it.
-    lookup: Bound<'py, PyString>,
+pub(crate) struct Selected<'a, K> {
+    pub(crate) key: &'a str,
+    /// What finds the key in a record: for a dict, the key as a Python
+    /// string made once, since its hash is kept with it.
+    pub(crate) lookup: K,
     /// The first selected path through this key.
-    path: &'a FieldPath,
+    pub(crate) path: &'a FieldPath,
     /// The keys selected below, none to copy the value.
-    nested: Vec<Selected<'a, 'py>>,
+    pub(crate) nested: Vec<Selected<'a, K>>,
 }
 
 /// The keys at `depth` of `paths`, which share their first `depth` keys.
-fn select<'a, 'py>(
-    py: Python<'py>,
+fn select<'a, K>(
     paths: &[&'a FieldPath],
     depth: usize,
-) -> Vec<Selected<'a, 'py>> {
+    lookup: &impl Fn(&str) -> K,
+) -> Vec<Selected<'a, K>> {
     let mut groups: Vec<(&str, Vec<&FieldPath>)> = Vec::new();
     for path in paths {
         let key = path.keys()[depth].as_ref();
@@ -282,12 +292,12 @@ fn select<'a, 'py>(
         .into_iter()
         .map(|(key, group)| Selected {
             key,
-            lookup: PyString::new(py, key),
+            lookup: lookup(key),
             path: group[0],
             nested: if group[0].keys().len() == depth + 1 {
                 Vec::new()
             } else {
-                select(py, &group, depth + 1)
+                select(&group, depth + 1, lookup)
             },
         })
         .collect()
@@ -295,7 +305,7 @@ fn select<'a, 'py>(
 
 fn project(
     input: &Bound<'_, PyAny>,
-    selected: &[Selected<'_, '_>],
+    selected: &[Selected<'_, Bound<'_, PyString>>],
     depth: usize,
     limits: Limits,
     used: &mut usize,
@@ -323,32 +333,40 @@ fn project(
         .map_err(|e| Error::duplicate_key(&parent(), &e.0))
 }
 
+/// The keys to read in the records of `schema`, none for a schema that
+/// compares the whole record.
+pub(crate) fn selected<K>(
+    schema: &Schema,
+    lookup: impl Fn(&str) -> K,
+) -> univo_core::Result<Vec<Selected<'_, K>>> {
+    if schema.compares_whole_record() {
+        return Ok(Vec::new());
+    }
+    let paths: Vec<_> = schema
+        .id_field()
+        .into_iter()
+        .chain(schema.partition_by())
+        .chain(schema.fields().iter().map(|f| &f.path))
+        .collect();
+    for path in &paths {
+        if path.keys().len() > univo_core::MAX_NESTING_DEPTH {
+            return Err(Error::nesting_too_deep(path, univo_core::MAX_NESTING_DEPTH));
+        }
+    }
+    Ok(select(&paths, 0, &lookup))
+}
+
 /// Where a schema's records are read: the selected keys, or the whole
 /// record when there are none.
 struct Selection<'a, 'py> {
-    keys: Vec<Selected<'a, 'py>>,
+    keys: Vec<Selected<'a, Bound<'py, PyString>>>,
     limits: Limits,
 }
 
 impl<'a, 'py> Selection<'a, 'py> {
     fn new(py: Python<'py>, schema: &'a Schema) -> univo_core::Result<Self> {
-        let paths: Vec<_> = if schema.compares_whole_record() {
-            Vec::new()
-        } else {
-            schema
-                .id_field()
-                .into_iter()
-                .chain(schema.partition_by())
-                .chain(schema.fields().iter().map(|f| &f.path))
-                .collect()
-        };
-        for path in &paths {
-            if path.keys().len() > univo_core::MAX_NESTING_DEPTH {
-                return Err(Error::nesting_too_deep(path, univo_core::MAX_NESTING_DEPTH));
-            }
-        }
         Ok(Self {
-            keys: select(py, &paths, 0),
+            keys: selected(schema, |key| PyString::new(py, key))?,
             limits: schema.limits(),
         })
     }
@@ -385,6 +403,8 @@ const WINDOW_BYTES: usize = 16 << 20;
 /// copied with the interpreter held, then prepared without it, in parallel
 /// on the pool `workers` gives for the size of the window, if any. The error
 /// returned is that of the first invalid record.
+///
+/// Tables and series that export the Arrow C stream are read through it.
 pub(crate) fn batch(
     py: Python<'_>,
     schema: &Schema,
@@ -392,6 +412,9 @@ pub(crate) fn batch(
     max: usize,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> + Sync,
 ) -> PyResult<Vec<PreparedRecord>> {
+    if let Some(stream) = crate::table::stream(schema, inputs)? {
+        return crate::table::batch(py, schema, stream, max, workers);
+    }
     let selection = Selection::new(py, schema);
     let mut inputs = inputs.try_iter()?;
     let mut records: Vec<PreparedRecord> = Vec::new();
@@ -429,6 +452,10 @@ pub(crate) fn batch(
                     break;
                 }
             }
+        }
+        // An interruption or an exit comes before any error of a record.
+        if matches!(&end, Some(Err(error)) if !error.is_instance_of::<PyException>(py)) {
+            return end.unwrap_or(Ok(())).map(|()| records);
         }
         // The records before an invalid one may hold an earlier error.
         let start = records.len();

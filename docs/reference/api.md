@@ -55,7 +55,7 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `records` | | An iterable of records: strings, or dicts matching the schema. |
+| `records` | | An iterable of records: strings, or dicts matching the schema. Or a [table](#tables). |
 | `min_score` | `0.8` | Lowest score returned, in `(0, 1]`. |
 | `limit` | `1000` | Matches returned. `total_matches` counts all of them. |
 | `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. |
@@ -63,6 +63,16 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 | `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. |
 
 Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before any result.
+
+#### Tables
+
+`find`, `group`, `add` and `upsert` take any object with an `__arrow_c_stream__` method: DataFrames of pandas and Polars, tables and record batch readers of PyArrow, DuckDB relations. The result is that of the same rows given as dicts, except that a pandas NaN is a missing value.
+
+- **Types read**: null, boolean, integers, 32 and 64-bit floats, text, lists, structs (nested fields) and dictionaries (categories). Another type in a selected column raises `InvalidRecordError` at its first value that is not null: dates, times, decimals and binary, as their Python values would, but also fixed-size lists, list views and 16-bit floats, whose Python values are accepted. In another column it is ignored.
+- **Columns**: a table without a column the schema reads raises `InvalidParameterError`, since the schema does not fit it. A key absent from one dict is a missing value. Without a schema, a table raises `InvalidParameterError`: name its columns in `fields`.
+- **Series**: an object that is not a table gives one record per value. If it cannot be exported, or holds dicts, it is iterated.
+- **Memory**: batches are read one at a time and released. Give a reader or a relation, not a table, to keep the source out of memory. A reader is read once: a second call finds no record.
+- **Errors**: when the source fails while it is read, `RuntimeError` carries its message, as Univo received it. A library that refuses to export raises its own error. Nothing is added.
 
 ### group
 
