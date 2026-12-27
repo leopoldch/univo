@@ -37,9 +37,9 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 use univo_core::{
-    AcronymKeys, CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, FieldState,
-    FieldWeights, Fit, LEVELS, Level, NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
-    field_similarity, partition_fingerprint,
+    CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, FieldState, FieldWeights, Fit,
+    LEVELS, Level, NormalizedValue, PARTIAL_SIMILARITY, Result, Weights, field_similarity,
+    partition_fingerprint,
 };
 
 mod entities;
@@ -51,7 +51,7 @@ pub(crate) use labels::Labels;
 pub use labels::{Label, LabelsUse};
 
 use crate::SearchIndex;
-use crate::lexical::Lists;
+use crate::lexical::{LexicalIndex, Lists, Reach};
 use crate::search::{Candidates, Draws, lane_threshold, one_in};
 
 /// Pairs taken at random to count chance agreement.
@@ -361,6 +361,20 @@ struct Learning {
     lexical: Vec<Option<usize>>,
 }
 
+/// The levels of the candidates of one record, and what a thread keeps from one
+/// record to the next to find them.
+#[derive(Default)]
+struct Levels {
+    /// One row for each candidate, one after the other.
+    rows: Vec<u8>,
+    /// The level of each text of a field that records share, or [`UNTOLD`]:
+    /// all of them between two fields.
+    told: Vec<u8>,
+}
+
+/// No [`Level::code`].
+const UNTOLD: u8 = u8::MAX;
+
 impl SearchIndex {
     /// Every pair of stored records that is one entity with a probability
     /// of at least `options.min_probability`, by weights learned from the
@@ -564,10 +578,10 @@ impl SearchIndex {
         // follows the combinations, not the pairs.
         let combinations = crate::fold_queries(
             sample.clone(),
-            || (BTreeMap::<Box<[u8]>, u64>::new(), Vec::new()),
-            |(mut combinations, mut rows), left| {
-                self.learned_candidates(&learning, left, &mut rows)?;
-                for row in rows.chunks_exact(fields) {
+            || (BTreeMap::<Box<[u8]>, u64>::new(), Levels::default()),
+            |(mut combinations, mut levels), left| {
+                self.learned_candidates(&learning, left, &mut levels)?;
+                for row in levels.rows.chunks_exact(fields) {
                     match combinations.get_mut(row) {
                         Some(count) => *count += 1,
                         None => {
@@ -575,13 +589,13 @@ impl SearchIndex {
                         }
                     }
                 }
-                Ok((combinations, rows))
+                Ok((combinations, levels))
             },
-            |(mut combinations, rows), (others, _)| {
+            |(mut combinations, levels), (others, _)| {
                 for (row, count) in others {
                     *combinations.entry(row).or_default() += count;
                 }
-                (combinations, rows)
+                (combinations, levels)
             },
         )?
         .0;
@@ -640,12 +654,12 @@ impl SearchIndex {
     }
 
     /// The candidates of the record at `left`, vetoed ones left out, and the
-    /// levels of each into `rows` ([`Self::level_codes`]).
+    /// levels of each into `levels` ([`Self::level_codes`]).
     fn learned_candidates(
         &self,
         learning: &Learning,
         left: usize,
-        rows: &mut Vec<u8>,
+        levels: &mut Levels,
     ) -> Result<Vec<usize>> {
         let (lane, entries) = (PARTIAL_SIMILARITY, FIT_ENTRIES);
         let lists = &learning.lists;
@@ -659,7 +673,7 @@ impl SearchIndex {
             }
             found = allowed;
         }
-        self.level_codes(left, &found, &learning.lexical, rows)?;
+        self.level_codes(left, &found, &learning.lexical, levels)?;
         Ok(found)
     }
 
@@ -670,7 +684,7 @@ impl SearchIndex {
     }
 
     /// The level of each field between the stored record `left` and each of
-    /// `others`, into `rows` as [`Level::code`], one row after the other;
+    /// `others`, into its rows as [`Level::code`], one row after the other;
     /// zeros for different partitions. `lexical` is
     /// [`Self::lexical_positions`].
     ///
@@ -683,7 +697,7 @@ impl SearchIndex {
         left: usize,
         others: &[usize],
         lexical: &[Option<usize>],
-        rows: &mut Vec<u8>,
+        Levels { rows, told }: &mut Levels,
     ) -> Result<()> {
         let fields = lexical.len();
         rows.clear();
@@ -703,36 +717,73 @@ impl SearchIndex {
         let record = &records[left];
         let threshold = lane_threshold(PARTIAL_SIMILARITY);
         let mut reach = Vec::new();
+        #[allow(clippy::cast_possible_truncation)] // Slots.
+        let others_slots: Vec<u32> = others.iter().map(|&other| other as u32).collect();
+        // Those of texts not met yet.
+        let mut firsts: Vec<u32> = Vec::new();
         // The codes of the values met: names and cities come back often.
         let mut known: HashMap<u64, u8, _> = HashMap::with_hasher(FxBuildHasher);
         for (field, described) in self.schema().fields().iter().enumerate() {
             let value = &record.fields()[field];
-            let keys = value.acronym_keys();
-            let named = keys != AcronymKeys::default();
+            let lane = lexical[field].map(|position| &self.lexical[position]);
+            let mut compared = lane.and_then(|lane| Some((lane, lane.compared(record)?)));
+            let mut told_by = |right: u32, reach: Reach, known: &mut HashMap<u64, u8, _>| {
+                let right = right as usize;
+                let other = || &records[right].fields()[field];
+                let acronym = || value.acronym_keys().may_match(&other().acronym_keys());
+                let alike = match (reach, &mut compared) {
+                    (Reach::Missing, _) => return 0,
+                    (Reach::Different, _) => false,
+                    (Reach::Acronym, _) => acronym(),
+                    (Reach::Alike, Some((lane, text))) => {
+                        let other = (&records[right], right);
+                        lane.reaches((text, left), other, threshold) || acronym()
+                    }
+                    (Reach::Alike, None) => true,
+                };
+                if !alike {
+                    return Level::code(Some(Level::Different));
+                }
+                let compare = || code(field, right, field_similarity(described, value, other()));
+                match other().value_key() {
+                    Some(key) => *known.entry(key).or_insert_with(compare),
+                    None => compare(),
+                }
+            };
             reach.clear();
             known.clear();
-            match lexical[field] {
-                Some(position) => {
-                    self.lexical[position].reach_each(left, others, threshold, &mut reach);
+            // Records that share a text are compared once for all of them.
+            if let Some((texts, places)) = lane.and_then(LexicalIndex::shared) {
+                told.resize(told.len().max(texts), UNTOLD);
+                firsts.clear();
+                for &right in &others_slots {
+                    let told = &mut told[places[right as usize] as usize];
+                    if *told == UNTOLD {
+                        *told = 0;
+                        firsts.push(right);
+                    }
                 }
-                None => reach.resize(others.len(), Some(true)),
+                if let Some(lane) = lane {
+                    lane.reach_each(left, &firsts, threshold, &mut reach);
+                }
+                for (&right, &reach) in firsts.iter().zip(&reach) {
+                    told[places[right as usize] as usize] = told_by(right, reach, &mut known);
+                }
+                for (&right, row) in others.iter().zip(rows.chunks_exact_mut(fields)) {
+                    row[field] = told[places[right] as usize];
+                }
+                for &right in &firsts {
+                    told[places[right as usize] as usize] = UNTOLD;
+                }
+                continue;
+            }
+            match lane {
+                Some(lane) => lane.reach_each(left, &others_slots, threshold, &mut reach),
+                None => reach.resize(others.len(), Reach::Alike),
             }
             let cells = rows.iter_mut().skip(field).step_by(fields);
-            for ((&right, &reach), cell) in others.iter().zip(&reach).zip(cells) {
-                let Some(reach) = reach else {
-                    continue;
-                };
-                let other = || &records[right].fields()[field];
-                *cell = if reach || (named && keys.may_match(&other().acronym_keys())) {
-                    let compare =
-                        || code(field, right, field_similarity(described, value, other()));
-                    match other().value_key() {
-                        Some(key) => *known.entry(key).or_insert_with(compare),
-                        None => compare(),
-                    }
-                } else {
-                    Level::code(Some(Level::Different))
-                };
+            for ((&right, &reach), cell) in others_slots.iter().zip(&reach).zip(cells) {
+                *cell = told_by(right, reach, &mut known);
             }
         }
         for (&right, row) in others.iter().zip(rows.chunks_exact_mut(fields)) {
@@ -768,12 +819,13 @@ impl SearchIndex {
         for (field, (described, (a, b))) in self.schema().fields().iter().zip(values).enumerate() {
             let reach = match lexical[field] {
                 Some(position) => self.lexical[position].reach(left, right, threshold),
-                None => Some(true),
+                None => Reach::Alike,
             };
             let similarity = match reach {
-                None => None,
-                Some(false) if !a.acronym_keys().may_match(&b.acronym_keys()) => Some(0.0),
-                Some(_) => field_similarity(described, a, b),
+                Reach::Missing => None,
+                Reach::Different => Some(0.0),
+                Reach::Acronym if !a.acronym_keys().may_match(&b.acronym_keys()) => Some(0.0),
+                Reach::Acronym | Reach::Alike => field_similarity(described, a, b),
             };
             count(field, similarity);
         }
@@ -920,7 +972,8 @@ impl SearchIndex {
 #[cfg(test)]
 mod tests {
     use univo_core::{
-        Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, Value, prepare,
+        Exact, FieldPath, Map, PreparedRecord, RecordId, RepeatedTexts, Schema, Text, TextMode,
+        Value, prepare, prepare_repeated,
     };
 
     use super::*;
@@ -1269,18 +1322,31 @@ mod tests {
     }
 
     /// Names of few words in two countries, some missing, some the acronym of
-    /// others, with a city and a code.
-    fn named_records() -> (Schema, Vec<PreparedRecord>) {
-        let schema = Schema::builder()
-            .partition_by(path("country"))
-            .text(path("name"), Text::default())
-            .text(path("city"), Text::default())
+    /// others, with a city and a code; in one country unless `countries`, and
+    /// with shared texts if `shared`. Texts are compared by `mode`.
+    fn named_records(
+        countries: bool,
+        shared: bool,
+        mode: TextMode,
+    ) -> (Schema, Vec<PreparedRecord>) {
+        let text = Text {
+            mode,
+            ..Text::default()
+        };
+        let mut schema = Schema::builder();
+        if countries {
+            schema = schema.partition_by(path("country"));
+        }
+        let schema = schema
+            .text(path("name"), text)
+            .text(path("city"), text)
             .exact(path("code"), Exact::default())
             .build()
             .unwrap();
         let words = [
             "acme", "acne", "global", "bank", "of", "paris", "united", "nations",
         ];
+        let repeated = RepeatedTexts::new(&schema);
         let mut draws = Draws::new(5);
         let records: Vec<_> = (0..3_000)
             .map(|row| {
@@ -1306,7 +1372,12 @@ mod tests {
                         Value::Int(i64::try_from(draws.below(9)).unwrap()),
                     ),
                 ]);
-                prepare(&schema, &Value::Map(value.unwrap())).unwrap()
+                let value = Value::Map(value.unwrap());
+                if shared {
+                    prepare_repeated(&schema, &value, &repeated).unwrap()
+                } else {
+                    prepare(&schema, &value).unwrap()
+                }
             })
             .collect();
         (schema, records)
@@ -1316,7 +1387,20 @@ mod tests {
     /// give what every list gives.
     #[test]
     fn learning_reads_the_same_from_fewer_lists() {
-        let (schema, records) = named_records();
+        reads_the_same_from_fewer_lists(named_records(true, false, TextMode::Hybrid), 0);
+    }
+
+    #[test]
+    fn learning_reads_the_same_from_texts_that_records_share() {
+        for countries in [false, true] {
+            reads_the_same_from_fewer_lists(named_records(countries, true, TextMode::Hybrid), 2);
+        }
+    }
+
+    fn reads_the_same_from_fewer_lists(
+        (schema, records): (Schema, Vec<PreparedRecord>),
+        shared: usize,
+    ) {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(4)
             .build()
@@ -1325,6 +1409,11 @@ mod tests {
         full.add(records.clone()).unwrap();
         let mut deferred = SearchIndex::new(schema, 3_000, None).unwrap().for_reports();
         pool.install(|| deferred.add(records)).unwrap();
+        let sharing = deferred.lexical.iter().filter(|lane| {
+            let texts = lane.shared().map(|(texts, _)| texts);
+            texts.is_some_and(|texts| texts <= 1_500)
+        });
+        assert_eq!(sharing.count(), shared);
 
         let sample: Vec<usize> = (0..3_000).step_by(37).collect();
         for entries in [0, 1, 50, 700, usize::MAX] {
@@ -1368,17 +1457,34 @@ mod tests {
     /// Levels told by the bounds are those of whole comparisons.
     #[test]
     fn levels_are_those_of_the_similarities() {
-        let (schema, records) = named_records();
+        // Few of these names are partly alike by their edits.
+        for (mode, least) in [(TextMode::Hybrid, 50), (TextMode::Edit, 5)] {
+            for shared in [false, true] {
+                let records = named_records(!shared, shared, mode);
+                levels_are_those_of_the_similarities_of(records, shared, least);
+            }
+        }
+    }
+
+    fn levels_are_those_of_the_similarities_of(
+        (schema, records): (Schema, Vec<PreparedRecord>),
+        shared: bool,
+        least: usize,
+    ) {
         let mut full = SearchIndex::new(schema, 3_000, None).unwrap();
         full.add(records).unwrap();
         let lexical = full.lexical_positions();
+        for lane in &full.lexical {
+            assert_eq!(lane.shared().is_some(), shared);
+        }
         let mut seen = [0usize; 5];
+        // What one record leaves behind must not reach the next.
+        let mut levels = Levels::default();
         for left in (0..3_000).step_by(37) {
             let others: Vec<usize> = (0..3_000).rev().collect();
-            let mut rows = Vec::new();
-            full.level_codes(left, &others, &lexical, &mut rows)
+            full.level_codes(left, &others, &lexical, &mut levels)
                 .unwrap();
-            for (&right, row) in others.iter().zip(rows.as_chunks::<3>().0) {
+            for (&right, row) in others.iter().zip(levels.rows.as_chunks::<3>().0) {
                 let mut expected = [0u8; 3];
                 full.similarities(left, right, &mut |field, similarity| {
                     let level = similarity.map(|found| level(&full, field, left, right, found));
@@ -1389,6 +1495,6 @@ mod tests {
                 seen[row[0] as usize] += 1;
             }
         }
-        assert!(seen.iter().all(|&count| count > 50), "{seen:?}");
+        assert!(seen.iter().all(|&count| count > least), "{seen:?}");
     }
 }

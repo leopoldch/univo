@@ -101,7 +101,7 @@ impl Rule {
 }
 
 /// One text compared with many others by a [`Rule`].
-struct Compared<'a> {
+pub(crate) struct Compared<'a> {
     rule: Rule,
     text: Indexed<'a>,
     /// The text, when [`Rule::Larger`] compares it and it is a plain one.
@@ -191,6 +191,9 @@ const LENGTH_KEY: u64 = 1 << 63;
 /// Parts the records are read in to fill the lists of a few queries.
 const LIST_PARTS: usize = 32;
 
+/// Texts shared by records that one task reads for them.
+const SHARED_TEXTS: usize = 1024;
+
 impl Lists {
     fn add(&mut self, record: &PreparedRecord, (field, rule): (usize, Rule), slot: u32) {
         let Some(indexed) = indexed_text(record, field) else {
@@ -256,6 +259,20 @@ impl Outlines {
         &self.characters[self.place(slot)]
     }
 
+    /// The first slot of each place, when there are at most half as many places
+    /// as slots.
+    fn shared(&self) -> Option<Vec<u32>> {
+        if self.places.is_empty() || self.entries.len() > self.slots / 2 {
+            return None;
+        }
+        let mut firsts = vec![u32::MAX; self.entries.len()];
+        for (slot, &place) in (0..).zip(&self.places) {
+            let first = &mut firsts[place as usize];
+            *first = slot.min(*first);
+        }
+        Some(firsts)
+    }
+
     /// The entry of each slot, in order.
     fn iter(&self) -> impl Iterator<Item = &Entry> {
         (0..self.slots).map(|slot| self.entry(slot))
@@ -311,6 +328,9 @@ impl Outlines {
                 let chars = indexed.text.chars().count();
                 entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
                 entry.trigrams = u32::try_from(trigrams).unwrap_or(u32::MAX);
+                let keys = indexed.field.acronym_keys();
+                entry.acronym = keys.acronym != 0;
+                entry.initials = keys.initials != [0; 2];
             }
         };
         let entries = &mut self.entries[first..];
@@ -444,6 +464,7 @@ impl LexicalIndex {
     /// after what a search of at most `max_entries` entries can read of it:
     /// such a search finds the same as with every list. `None` when the
     /// lists are built already.
+    #[allow(clippy::too_many_lines)] // One step after the other.
     pub(crate) fn lists_for(
         &self,
         store: &RecordStore,
@@ -481,7 +502,7 @@ impl LexicalIndex {
                 number((partition, LENGTH_KEY | length));
             }
         }
-        let wanted = |slot: usize, visit: &mut dyn FnMut(usize)| {
+        let read = |slot: usize, visit: &mut dyn FnMut(usize)| {
             let Some(indexed) = indexed_text(&records[slot], self.field) else {
                 return;
             };
@@ -492,6 +513,17 @@ impl LexicalIndex {
                     visit(number as usize);
                 }
             }
+        };
+        let shared = self.read_shared(&read);
+        let wanted = |slot: usize, visit: &mut dyn FnMut(usize)| {
+            let Some(shared) = &shared else {
+                return read(slot, visit);
+            };
+            let place = self.outlines.place(slot);
+            let (ends, numbers) = &shared[place / SHARED_TEXTS];
+            let at = place % SHARED_TEXTS;
+            let start = if at == 0 { 0 } else { ends[at - 1] };
+            numbers[start..ends[at]].iter().copied().for_each(visit);
         };
         let size = records.len().div_ceil(LIST_PARTS).max(1);
         let part = |part: usize| part * size..((part + 1) * size).min(records.len());
@@ -549,6 +581,30 @@ impl LexicalIndex {
         }
         lists.frequencies = Some(frequencies);
         Some(lists)
+    }
+
+    /// What `read` gives for each text, by place, when many records share them
+    /// and all are of one partition: [`SHARED_TEXTS`] places after the other,
+    /// with where what each one gives ends.
+    fn read_shared(
+        &self,
+        read: &(impl Fn(usize, &mut dyn FnMut(usize)) + Sync),
+    ) -> Option<Vec<(Vec<usize>, Vec<usize>)>> {
+        if self.partition_sizes.len() != 1 {
+            return None;
+        }
+        let firsts = self.outlines.shared()?;
+        let parts = firsts.len().div_ceil(SHARED_TEXTS);
+        Some(crate::in_parallel(parts, |part| {
+            let from = part * SHARED_TEXTS;
+            let texts = &firsts[from..firsts.len().min(from + SHARED_TEXTS)];
+            let (mut ends, mut given) = (Vec::with_capacity(texts.len()), Vec::new());
+            for &slot in texts {
+                read(slot as usize, &mut |number| given.push(number));
+                ends.push(given.len());
+            }
+            (ends, given)
+        }))
     }
 
     fn held_lists(&self) -> RwLockReadGuard<'_, Option<Lists>> {
@@ -797,23 +853,80 @@ impl LexicalIndex {
         Ok(result)
     }
 
-    /// [`Self::reach`] of the text of `left` with that of each of `others`,
-    /// pushed to `reach`.
+    /// How many texts the records share, when they share some, and the one of
+    /// each slot: two slots with the same one have equal fields.
+    pub(crate) fn shared(&self) -> Option<(usize, &[u32])> {
+        let Outlines {
+            places, entries, ..
+        } = &self.outlines;
+        (!places.is_empty()).then_some((entries.len(), places))
+    }
+
+    /// What the bounds tell of the text of `left` and that of each of
+    /// `others`, pushed to `reach`.
     pub(crate) fn reach_each(
         &self,
         left: usize,
-        others: &[usize],
+        others: &[u32],
         threshold: f32,
-        reach: &mut Vec<Option<bool>>,
+        reach: &mut Vec<Reach>,
     ) {
-        let others = others.iter();
-        reach.extend(others.map(|&other| self.reach(left, other, threshold)));
+        let entry = *self.outlines.entry(left);
+        // Entries are far apart in memory: those of a batch wait together.
+        for batch in others.chunks(BATCH) {
+            let entries = self.fetch(batch);
+            let alone = univo_simd::exclusive_bits(entry.signature, &entries.map(|e| e.signature));
+            let told = batch.iter().zip(&entries).zip(alone);
+            reach.extend(told.map(|((&slot, other), alone)| {
+                self.told((&entry, left), (other, slot as usize), alone, threshold)
+            }));
+        }
     }
 
-    /// [`Self::may_reach`], or `None` when one of the two has no text.
-    pub(crate) fn reach(&self, left: usize, right: usize, threshold: f32) -> Option<bool> {
-        let text = |slot: usize| self.outlines.entry(slot).trigrams > 0;
-        (text(left) && text(right)).then(|| self.may_reach(left, right, threshold))
+    /// The text of `record`, to be compared with others by [`Self::reaches`].
+    pub(crate) fn compared<'a>(&self, record: &'a PreparedRecord) -> Option<Compared<'a>> {
+        indexed_text(record, self.field).map(|text| Compared::new(self.rule, text))
+    }
+
+    /// Whether the lexical similarity of `text`, that of the record at `left`,
+    /// and the text of `other`, stored at `right`, is at least `threshold`. That
+    /// of their fields is never above it, acronyms aside.
+    pub(crate) fn reaches(
+        &self,
+        (text, left): (&mut Compared<'_>, usize),
+        (other, right): (&PreparedRecord, usize),
+        threshold: f32,
+    ) -> bool {
+        let chars = self.outlines.entry(left).chars as usize;
+        indexed_text(other, self.field).is_some_and(|other| {
+            let other = (other, self.outlines.entry(right));
+            text.reaching(other, chars, threshold).is_some()
+        })
+    }
+
+    /// [`Self::reach_each`] for one text.
+    pub(crate) fn reach(&self, left: usize, right: usize, threshold: f32) -> Reach {
+        let (a, b) = (self.outlines.entry(left), self.outlines.entry(right));
+        let alone = [a.signature & !b.signature, b.signature & !a.signature].map(count_bits);
+        self.told((a, left), (b, right), alone, threshold)
+    }
+
+    fn told(
+        &self,
+        (a, left): (&Entry, usize),
+        (b, right): (&Entry, usize),
+        alone: [u8; 2],
+        threshold: f32,
+    ) -> Reach {
+        if a.trigrams == 0 || b.trigrams == 0 {
+            Reach::Missing
+        } else if self.bounded((a, left), (b, right), alone, threshold) {
+            Reach::Alike
+        } else if a.may_be_acronym_of(b) || b.may_be_acronym_of(a) {
+            Reach::Acronym
+        } else {
+            Reach::Different
+        }
     }
 
     /// Whether the texts of two indexed records may have a lexical
@@ -822,6 +935,18 @@ impl LexicalIndex {
     pub(crate) fn may_reach(&self, left: usize, right: usize, threshold: f32) -> bool {
         let (a, b) = (self.outlines.entry(left), self.outlines.entry(right));
         let alone = [a.signature & !b.signature, b.signature & !a.signature].map(count_bits);
+        self.bounded((a, left), (b, right), alone, threshold)
+    }
+
+    /// [`Self::may_reach`] of two entries and their slots, given the bits that
+    /// each signature has alone.
+    fn bounded(
+        &self,
+        (a, left): (&Entry, usize),
+        (b, right): (&Entry, usize),
+        alone: [u8; 2],
+        threshold: f32,
+    ) -> bool {
         let sketch = |entry: &Entry, slot: usize| Sketch {
             rule: self.rule,
             chars: entry.chars as usize,
@@ -1099,9 +1224,32 @@ struct Entry {
     signature: u128,
     chars: u32,
     trigrams: u32,
+    /// Whether the text has the form of an acronym, and whether it has words
+    /// whose initials make one ([`univo_core::AcronymKeys`]).
+    acronym: bool,
+    initials: bool,
+}
+
+/// What the bounds tell of two texts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// One of them is missing.
+    Missing,
+    /// Too different to be alike, and none has the form of an acronym of the
+    /// other.
+    Different,
+    /// Too different to be alike, unless one is the acronym of the other.
+    Acronym,
+    /// Perhaps alike.
+    Alike,
 }
 
 impl Entry {
+    /// `false` when it is not. The keys, in the records, tell more.
+    fn may_be_acronym_of(&self, other: &Self) -> bool {
+        self.acronym && other.initials
+    }
+
     /// Characters and trigrams as floats, exact below 2^24.
     #[allow(clippy::cast_precision_loss)]
     fn sizes(&self) -> [f32; 2] {

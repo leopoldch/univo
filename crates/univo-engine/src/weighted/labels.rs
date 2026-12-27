@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use univo_core::{Error, Fit, Level, RecordId, Result};
 
-use super::{Ranked, Scale, WeightedReport};
+use super::{Levels, Ranked, Scale, WeightedReport};
 use crate::SearchIndex;
 
 /// Two records and whether they are one entity: by ID, or without an ID
@@ -166,12 +166,12 @@ impl SearchIndex {
             return Ok(());
         }
         let lexical = self.lexical_positions();
-        let (mut rows, mut row) = (Vec::new(), Vec::new());
+        let (mut rows, mut levels) = (Vec::new(), Levels::default());
         let mut bits = Vec::with_capacity(labels.len());
         for &(left, right) in labels.keys() {
-            self.level_codes(left, &[right], &lexical, &mut row)?;
-            bits.push(scale.row_weight(left, &row));
-            rows.extend_from_slice(&row);
+            self.level_codes(left, &[right], &lexical, &mut levels)?;
+            bits.push(scale.row_weight(left, &levels.rows));
+            rows.extend_from_slice(&levels.rows);
         }
         let same: Vec<bool> = labels.values().copied().collect();
         fit.unlikely = bits
@@ -203,10 +203,10 @@ impl SearchIndex {
         let fields = self.schema().fields().len();
         let per_combination = crate::fold_queries(
             learning.sample.clone(),
-            || (HashMap::<Box<[u8]>, Kept>::new(), Vec::new()),
-            |(mut questions, mut rows), left| {
-                let others = self.learned_candidates(&learning, left, &mut rows)?;
-                for (&right, row) in others.iter().zip(rows.chunks_exact(fields)) {
+            || (HashMap::<Box<[u8]>, Kept>::new(), Levels::default()),
+            |(mut questions, mut levels), left| {
+                let others = self.learned_candidates(&learning, left, &mut levels)?;
+                for (&right, row) in others.iter().zip(levels.rows.chunks_exact(fields)) {
                     let pair = (left.min(right), left.max(right));
                     if self.labels.0.contains_key(&pair) {
                         continue;
@@ -224,16 +224,16 @@ impl SearchIndex {
                         kept.add(question, limit);
                     }
                 }
-                Ok((questions, rows))
+                Ok((questions, levels))
             },
-            |(mut questions, rows), (others, _)| {
+            |(mut questions, levels), (others, _)| {
                 for (row, others) in others {
                     let kept = questions.entry(row).or_default();
                     for question in others.questions {
                         kept.add(question, limit);
                     }
                 }
-                (questions, rows)
+                (questions, levels)
             },
         )?
         .0;

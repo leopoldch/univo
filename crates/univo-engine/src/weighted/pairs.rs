@@ -265,10 +265,10 @@ struct List {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Look {
     held: bool,
-    /// Bits an equal value adds, in halves, rounded up. In the last look of a
-    /// plan, which is that of the partition, the class of the record, and
-    /// `held` tells whether it finds those of its own class: not in the second
-    /// of two linked sources.
+    /// Bits an equal value adds, rounded up. In the last look of a plan, which
+    /// is that of the partition, the class of the record, and `held` tells
+    /// whether it finds those of its own class: not in the second of two linked
+    /// sources.
     equal: i16,
     /// Records that hold the value, as a power of two.
     records: u8,
@@ -771,7 +771,7 @@ impl<'a> Report<'a> {
         }
         let value = (number & !INITIALS) as usize;
         #[allow(clippy::cast_possible_truncation)] // Weights are below 2^10 bits.
-        let equal = (self.values[field].equal[value] * 2.0).ceil() as i16;
+        let equal = self.values[field].equal[value].ceil() as i16;
         Look {
             held: true,
             equal,
@@ -888,7 +888,7 @@ impl<'a> Report<'a> {
         let expected = |level: Level| ALIKE_COST * single(chance[level as usize]) * pairs * share;
         let records = count_of(look.records);
         let mut levels = [
-            (f32::from(look.equal) / 2.0, EQUAL, (records - 1.0) * share),
+            (f32::from(look.equal), EQUAL, (records - 1.0) * share),
             (self.bits[field][1], CLOSE, expected(Level::Close)),
             (self.bits[field][2], PARTIAL, expected(Level::Partial)),
         ];
