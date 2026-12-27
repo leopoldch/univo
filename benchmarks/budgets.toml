@@ -14,8 +14,11 @@ p95_ms = 20.0
 samples = 30
 
 [wheel]
-# Compressed wheel size, model weights excluded.
-max_compressed_mib = 30.0
+# Hard limits on every platform, model weights excluded: compressed wheel, and
+# sum of its unpacked files. The maintainer alone may raise them. The targets
+# are 2.5 and 6; Linux x86-64 measured 2.30 and 5.46 on 2026-12-25.
+max_compressed_mib = 3.0
+max_installed_mib = 7.0
 
 [core.prepare]
 # Validation and normalization of the standard workload (identifier, tenant, 20-character name, hostname,

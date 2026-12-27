@@ -23,7 +23,12 @@ ALLOWED_METADATA = re.compile(r"^univo-[^/]+\.dist-info/")
 MIB = 1024 * 1024
 
 
-def check(wheel: pathlib.Path, max_mib: float, platform_tag: str | None) -> list[str]:
+def check(
+    wheel: pathlib.Path,
+    max_mib: float,
+    platform_tag: str | None,
+    max_installed_mib: float = float("inf"),
+) -> list[str]:
     errors = []
     if platform_tag is not None and platform_tag not in wheel.name:
         errors.append(f"{wheel.name}: platform tag does not contain {platform_tag!r}")
@@ -33,6 +38,11 @@ def check(wheel: pathlib.Path, max_mib: float, platform_tag: str | None) -> list
 
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
+        installed_mib = sum(entry.file_size for entry in archive.infolist()) / MIB
+    if installed_mib > max_installed_mib:
+        errors.append(
+            f"{wheel.name}: {installed_mib:.2f} MiB installed exceeds {max_installed_mib:.2f} MiB"
+        )
     native = {name for name in names if NATIVE_MODULE.match(name)}
     if len(native) != 1:
         errors.append(f"{wheel.name}: expected one native module, found {sorted(native)}")
@@ -45,7 +55,9 @@ def check(wheel: pathlib.Path, max_mib: float, platform_tag: str | None) -> list
         if not ALLOWED_METADATA.match(name):
             errors.append(f"{wheel.name}: unexpected file {name}")
 
-    print(f"{wheel.name}: {size_mib:.3f} MiB, {len(names)} files")
+    print(
+        f"{wheel.name}: {size_mib:.3f} MiB, {installed_mib:.3f} MiB installed, {len(names)} files"
+    )
     return errors
 
 
@@ -62,11 +74,16 @@ def main() -> int:
     arguments = parser.parse_args()
 
     with arguments.budgets.open("rb") as handle:
-        max_mib = tomllib.load(handle)["wheel"]["max_compressed_mib"]
+        budget = tomllib.load(handle)["wheel"]
     errors = [
         error
         for wheel in arguments.wheels
-        for error in check(wheel, max_mib, arguments.platform_tag)
+        for error in check(
+            wheel,
+            budget["max_compressed_mib"],
+            arguments.platform_tag,
+            budget["max_installed_mib"],
+        )
     ]
     for error in errors:
         print(error, file=sys.stderr)

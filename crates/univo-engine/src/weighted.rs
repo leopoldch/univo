@@ -38,8 +38,8 @@ use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 use univo_core::{
     CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, Fit, Level, NormalizedValue,
-    PARTIAL_SIMILARITY, Result, StateView, ValueView, Weights, field_similarity,
-    partition_fingerprint,
+    PARTIAL_SIMILARITY, Result, StateView, ValueView, Weights, partition_fingerprint,
+    similarity_at,
 };
 
 mod contained;
@@ -786,13 +786,13 @@ impl SearchIndex {
         // The codes of the values met: names and cities come back often.
         let mut known: HashMap<u64, u8, _> = HashMap::with_hasher(FxBuildHasher);
         for (field, described) in self.schema().fields().iter().enumerate() {
-            let value = &record.field(field);
+            let own = record.acronym_keys(field);
             let lane = lexical[field].map(|position| &self.lexical[position]);
             let mut compared = lane.and_then(|lane| Some((lane, lane.compared(record)?)));
             let mut told_by = |right: u32, reach: Reach, known: &mut HashMap<u64, u8, _>| {
                 let right = right as usize;
                 let other = store.record(right);
-                let acronym = || value.acronym_keys().may_match(&other.acronym_keys(field));
+                let acronym = || own.may_match(&other.acronym_keys(field));
                 let alike = match (reach, &mut compared) {
                     (Reach::Missing, _) => return 0,
                     (Reach::Different, _) => false,
@@ -805,10 +805,7 @@ impl SearchIndex {
                 if !alike {
                     return code(field, right, Some(0.0));
                 }
-                let compare = || {
-                    let similarity = field_similarity(described, value, &other.field(field));
-                    code(field, right, similarity)
-                };
+                let compare = || code(field, right, similarity_at(described, field, record, other));
                 match other.met_key(field) {
                     Some(key) => *known.entry(key).or_insert_with(compare),
                     None => compare(),
@@ -892,9 +889,7 @@ impl SearchIndex {
                 Reach::Missing => None,
                 Reach::Different => Some(0.0),
                 Reach::Acronym if !acronym() => Some(0.0),
-                Reach::Acronym | Reach::Alike => {
-                    field_similarity(described, &a.field(field), &b.field(field))
-                }
+                Reach::Acronym | Reach::Alike => similarity_at(described, field, a, b),
             };
             count(field, similarity);
         }

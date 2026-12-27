@@ -44,6 +44,32 @@ lto = "fat"
 codegen-units = 1
 strip = "symbols"
 
+# Compiled for size: they only run models whose tokenizer Univo does not run
+# itself, up to a quarter slower, and the wheel is 7% smaller.
+[profile.release.package.aho-corasick]
+opt-level = "s"
+
+[profile.release.package.fancy-regex]
+opt-level = "s"
+
+[profile.release.package.model2vec-rs]
+opt-level = "s"
+
+[profile.release.package.regex]
+opt-level = "s"
+
+[profile.release.package.regex-automata]
+opt-level = "s"
+
+[profile.release.package.regex-syntax]
+opt-level = "s"
+
+[profile.release.package.safetensors]
+opt-level = "s"
+
+[profile.release.package.tokenizers]
+opt-level = "s"
+
 [profile.bench]
 inherits = "release"
 strip = "none"

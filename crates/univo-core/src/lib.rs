@@ -34,6 +34,7 @@ pub use compact::{CompactQuery, CompactTexts};
 pub use compare::{
     Comparison, FieldComparison, SCORING_VERSION, Score, Signal, compare, compare_with_vectors,
     field_similarity, has_value, lexical_similarity, score_with_vectors, similarities_with_vectors,
+    similarity_at,
 };
 pub use distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
 pub use edits::{EditPattern, central, full_edit_similarity};

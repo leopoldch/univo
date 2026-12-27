@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::lexical::{self, Trigrams};
 use crate::normalize::NormalizedValue;
 use crate::records::{FieldView, RecordView, StateView, ValueView};
-use crate::schema::{Conflict, ExactNormalizer, Field, FieldKind, Schema, TextMode};
+use crate::schema::{Conflict, Exact, ExactNormalizer, Field, FieldKind, Schema, TextMode};
 use crate::semantic::semantic_similarity;
 use crate::weights::PARTIAL_SIMILARITY;
 
@@ -227,6 +227,21 @@ pub fn field_similarity(field: &Field, left: &FieldView<'_>, right: &FieldView<'
     compare_field(field, left, right, None).similarity
 }
 
+/// [`field_similarity`] of two records at `index`, the place of `field`: a
+/// value compared by equality is read without the rest of its field.
+#[inline]
+pub fn similarity_at(
+    field: &Field,
+    index: usize,
+    left: RecordView<'_>,
+    right: RecordView<'_>,
+) -> Option<f32> {
+    if let FieldKind::Exact(exact) = &field.kind {
+        return compare_values(field, *exact, index, left, right).similarity;
+    }
+    field_similarity(field, &left.field(index), &right.field(index))
+}
+
 fn field_comparisons<'a>(
     schema: &'a Schema,
     left: RecordView<'a>,
@@ -237,11 +252,13 @@ fn field_comparisons<'a>(
     schema
         .fields()
         .iter()
-        .zip(left.fields().zip(right.fields()))
         .enumerate()
-        .map(|(index, (field, (a, b)))| {
+        .map(move |(index, field)| {
+            if let FieldKind::Exact(exact) = &field.kind {
+                return compare_values(field, *exact, index, left, right);
+            }
             let vectors = field_vector(left_vectors, index).zip(field_vector(right_vectors, index));
-            compare_field(field, &a, &b, vectors)
+            compare_field(field, &left.field(index), &right.field(index), vectors)
         })
 }
 
@@ -320,7 +337,12 @@ fn compare_field(
 /// Whether a prepared field holds a value that can give evidence: absent,
 /// null and blank values never do.
 pub fn has_value(field: &Field, prepared: &FieldView<'_>) -> bool {
-    match (&field.kind, prepared.state) {
+    is_known(field, prepared.state)
+}
+
+#[inline]
+fn is_known(field: &Field, state: StateView<'_>) -> bool {
+    match (&field.kind, state) {
         (_, StateView::Absent | StateView::Null) => false,
         (FieldKind::Text(_), StateView::Text(text)) => !text.trim().is_empty(),
         (FieldKind::Exact(exact), StateView::Exact(ValueView::Str(text)))
@@ -329,6 +351,43 @@ pub fn has_value(field: &Field, prepared: &FieldView<'_>) -> bool {
             !text.trim().is_empty()
         }
         _ => true,
+    }
+}
+
+/// [`compare_field`] at `index`, for a field compared by equality.
+#[inline]
+fn compare_values(
+    field: &Field,
+    exact: Exact,
+    index: usize,
+    left: RecordView<'_>,
+    right: RecordView<'_>,
+) -> FieldComparison {
+    // A blank hostname is no value.
+    if exact.normalizer == ExactNormalizer::Identity
+        && let Some(same) = left.same_exact_text(right, index)
+    {
+        return equality(exact.conflict, same);
+    }
+    let (left, right) = (left.state(index), right.state(index));
+    let present = [left, right].map(|state| is_known(field, state));
+    match (left, right) {
+        (StateView::Exact(a), StateView::Exact(b)) if present == [true, true] => {
+            compare_exact(exact.conflict, a, b)
+        }
+        _ => missing(present[0] != present[1]),
+    }
+}
+
+#[inline]
+fn equality(conflict: Conflict, same: bool) -> FieldComparison {
+    FieldComparison {
+        similarity: Some(f32::from(u8::from(same))),
+        signal: Signal::Exact,
+        contradiction: !same,
+        veto: !same && conflict == Conflict::Reject,
+        incomplete: false,
+        evidence: 1.0,
     }
 }
 
@@ -430,8 +489,7 @@ fn compare_exact(conflict: Conflict, left: ValueView<'_>, right: ValueView<'_>) 
                 )
             }
         }
-        _ if left == right => (Some(1.0), Signal::Exact, false, false, 1.0),
-        _ => (Some(0.0), Signal::Exact, true, false, 1.0),
+        _ => return equality(conflict, left == right),
     };
     FieldComparison {
         similarity,

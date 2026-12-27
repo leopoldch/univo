@@ -759,3 +759,8 @@ def test_a_probability_is_read_like_a_score() -> None:
     for wrong in (True, "0.5", float("nan"), [0.5]):
         with pytest.raises(InvalidParameterError):
             finder.find(rows, min_probability=wrong)  # type: ignore[arg-type]
+
+
+def test_partition_by_is_not_one_text() -> None:
+    with pytest.raises(InvalidParameterError, match="partition_by"):
+        Schema(fields={"name": Text()}, partition_by="zip")

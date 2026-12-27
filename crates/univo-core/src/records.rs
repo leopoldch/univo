@@ -128,15 +128,22 @@ impl<'a> From<&'a NormalizedValue> for ValueView<'a> {
     }
 }
 
+impl<'a> From<&'a FieldState> for StateView<'a> {
+    #[inline]
+    fn from(state: &'a FieldState) -> Self {
+        match state {
+            FieldState::Absent => Self::Absent,
+            FieldState::Null => Self::Null,
+            FieldState::Text(text) => Self::Text(text),
+            FieldState::Exact(value) => Self::Exact(value.into()),
+        }
+    }
+}
+
 impl<'a> From<&'a PreparedField> for FieldView<'a> {
     fn from(field: &'a PreparedField) -> Self {
         Self {
-            state: match &field.state {
-                FieldState::Absent => StateView::Absent,
-                FieldState::Null => StateView::Null,
-                FieldState::Text(text) => StateView::Text(text),
-                FieldState::Exact(value) => StateView::Exact(value.into()),
-            },
+            state: StateView::from(&field.state),
             transforms: field.transforms,
             stages: Some(&field.stages),
             trigrams: field.trigrams.as_ref(),
@@ -228,6 +235,47 @@ impl<'a> RecordView<'a> {
             Self::Row(record) => FieldView::from(&*record.fields[index]),
             Self::Column(records, position) => records.columns[index].field(position),
         }
+    }
+
+    /// [`FieldView::state`] of the field at `index`, without the rest.
+    #[inline]
+    pub fn state(self, index: usize) -> StateView<'a> {
+        match self {
+            Self::Row(record) => StateView::from(&record.fields[index].state),
+            Self::Column(records, position) => {
+                let column = &records.columns[index];
+                match column.numbers[position] {
+                    ABSENT => StateView::Absent,
+                    NULL => StateView::Null,
+                    number => column.state(&column.values[number as usize]),
+                }
+            }
+        }
+    }
+
+    /// Whether two records kept together hold the same text at `index`, when
+    /// both hold one compared by equality. The texts are read last: most pairs
+    /// are told apart by their lengths, without waiting for the memory.
+    #[inline]
+    pub(crate) fn same_exact_text(self, other: Self, index: usize) -> Option<bool> {
+        let (Self::Column(records, left), Self::Column(others, right)) = (self, other) else {
+            return None;
+        };
+        if !std::ptr::eq(records, others) {
+            return None;
+        }
+        let column = &records.columns[index];
+        let [a, b] = [left, right].map(|position| column.numbers[position] as usize);
+        // Above every value when there is none.
+        let (left, right) = (column.values.get(a)?, column.values.get(b)?);
+        if left.kind != Kind::ExactText || right.kind != Kind::ExactText {
+            return None;
+        }
+        let bytes = |value: &Kept| {
+            let start = value.start();
+            &column.texts.as_bytes()[start..start + value.len as usize]
+        };
+        Some(a == b || left.len == right.len && bytes(left) == bytes(right))
     }
 
     /// The text at `index`, when it holds one that is compared as such, and
@@ -645,6 +693,15 @@ impl Column {
     }
 
     #[inline]
+    fn state(&self, value: &Kept) -> StateView<'_> {
+        match value.kind {
+            Kind::Text => StateView::Text(self.text(value)),
+            Kind::ExactText => StateView::Exact(ValueView::Str(self.text(value))),
+            Kind::Other => StateView::Exact(ValueView::Other(&self.others[value.start()])),
+        }
+    }
+
+    #[inline]
     fn field(&self, position: usize) -> FieldView<'_> {
         let number = match self.numbers[position] {
             ABSENT => return FieldView::missing(StateView::Absent),
@@ -652,13 +709,8 @@ impl Column {
             number => number as usize,
         };
         let value = &self.values[number];
-        let text = || self.text(value);
         FieldView {
-            state: match value.kind {
-                Kind::Text => StateView::Text(text()),
-                Kind::ExactText => StateView::Exact(ValueView::Str(text())),
-                Kind::Other => StateView::Exact(ValueView::Other(&self.others[value.start()])),
-            },
+            state: self.state(value),
             transforms: value.transforms,
             stages: self.stages.get(number),
             trigrams: self.trigrams.get(number).and_then(Option::as_ref),
@@ -825,6 +877,50 @@ mod tests {
                     exact_match(&schema, left, right).unwrap(),
                     exact_match(&schema, left, views.1).unwrap()
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn exact_texts_in_columns_compare_as_alone() {
+        let path = |name| FieldPath::parse(name).unwrap();
+        let reject = Exact {
+            conflict: crate::Conflict::Reject,
+            ..Exact::default()
+        };
+        let schema = Schema::builder()
+            .exact(path("a"), Exact::default())
+            .exact(path("b"), reject)
+            .build()
+            .unwrap();
+        // The same length or not, the same text shared or not, and none.
+        let texts = ["ab", "ac", "abc", "é", "", " "].map(|text| Value::Str(text.into()));
+        let mut values: Vec<_> = texts
+            .into_iter()
+            .chain([Value::Int(2), Value::Null])
+            .collect();
+        values.extend(values.clone());
+        let rows: Vec<PreparedRecord> = (0..values.len() * 3)
+            .map(|row| {
+                let value = |row: usize| values[row % values.len()].clone();
+                let entries = vec![("a".into(), value(row)), ("b".into(), value(row / 3))];
+                crate::prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+            })
+            .collect();
+        let kept = filled(&schema, &rows);
+        for (a, left) in rows.iter().enumerate() {
+            for (b, right) in rows.iter().enumerate() {
+                let (x, y) = (kept.get(a), kept.get(b));
+                let expected = compare(&schema, left, right).unwrap();
+                assert_eq!(compare(&schema, x, y).unwrap(), expected);
+                for (index, field) in schema.fields().iter().enumerate() {
+                    let alone = crate::field_similarity(
+                        field,
+                        &RecordView::from(left).field(index),
+                        &RecordView::from(right).field(index),
+                    );
+                    assert_eq!(crate::similarity_at(field, index, x, y), alone);
+                }
             }
         }
     }

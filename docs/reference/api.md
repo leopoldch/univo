@@ -141,18 +141,18 @@ Proposes one record for each group, in the order of the groups. Neither the reco
 | `groups` | | What `group` returned, whose `groups` are read, or an iterable of `Group` or of sequences of IDs. Each record is in one group at most. |
 | `default` | `"most_common"` | The rule of the fields that `rules` does not name. |
 | `rules` | `None` | A dict from a field, a key of the records, to its rule. |
-| `newest_by` | `None` | The field that dates the records, for `"newest"`. |
+| `newest_by` | `None` | The field that dates the records, for `"newest"`. Texts are ordered as texts: `2024-06-01`, not `01/06/2024`. |
 
 | Rule | Keeps |
 | --- | --- |
-| `"most_common"` | The value of the most members. On a tie between texts, the one most similar to all the values, by edit distance; otherwise the first. |
+| `"most_common"` | The value of the most members. On a tie between texts, the one most similar to all the values, by edit distance; otherwise the first. Long texts are compared by their beginnings, 32,768 characters in all for a group. |
 | `"first"` | That of the first member that has one: sort the records by source to prefer one. |
 | `"longest"` | The longest text or list. |
 | `"min"`, `"max"` | The lowest or the highest value. |
 | `"newest"` | That of the member with the highest `newest_by`, among those that have both. |
 | a function | What it returns for the list of the values, in the order of the members. |
 
-Missing values never count: `None`, blank texts, and NaN. Values are compared as they are, without normalization: `"ADA"` and `"Ada"` are two values. The ID is always that of the first member. A nested object is one value. The values are those of your records, not copies of them. Raises `InvalidParameterError` for an unknown rule, field or ID.
+Missing values never count: `None`, blank texts, and NaN. Values are compared as they are, without normalization: `"ADA"` and `"Ada"` are two values. The ID is always that of the first member. A nested object is one value, and one that holds the ID, for an `id_field` such as `meta.id`, is kept whole from the first member: what the others hold there is not in `discarded`. The values are those of your records, not copies of them. Raises `InvalidParameterError` for an unknown rule, field or ID.
 
 ### add
 
@@ -400,7 +400,7 @@ What `merge` returns for each group.
 | `members` | `tuple[RecordId, ...]` | The group. |
 | `record` | `dict` | One value for each field of its records, `None` when no member has one. |
 | `sources` | `dict[str, tuple[RecordId, ...]]` | For each field but the ID, the members that hold the value kept. Empty for a missing value, and for one that a function made. |
-| `discarded` | `dict[str, tuple]` | The other values, for the fields whose members disagree. |
+| `discarded` | `dict[str, tuple]` | The other values, for the fields whose members disagree. The ID, or the object that holds it, is not listed. |
 
 ### Decision
 

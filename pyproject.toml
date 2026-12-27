@@ -64,16 +64,20 @@ mypy_path = ["python", "tools", "tools/checks", "tools/fixtures", "tools/quality
 files = ["python/univo", "tests/python", "tests/tools", "tools", "benchmarks"]
 
 [[tool.mypy.overrides]]
-# Spike dependencies live in the spike environment, not in the project's.
+# Dependencies of spikes and comparisons live in their own environments.
 module = [
     "goldenmatch.*",
     "huggingface_hub.*",
     "model2vec.*",
     "numpy.*",
+    "pandas.*",
     "pyarrow.*",
+    "rapidfuzz.*",
+    "rensa.*",
     "semhash.*",
     "sentence_transformers.*",
     "splink.*",
+    "string_grouper.*",
     "torch.*",
 ]
 ignore_missing_imports = true
