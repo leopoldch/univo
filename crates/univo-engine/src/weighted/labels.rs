@@ -13,6 +13,7 @@ use univo_core::{Error, Fit, Level, RecordId, Result};
 
 use super::{Levels, Ranked, Scale, WeightedReport};
 use crate::SearchIndex;
+use crate::order::{pair_rank, rank, sort_by_numbers};
 
 /// Two records and whether they are one entity: by ID, or without an ID
 /// field, by their position in their source.
@@ -29,9 +30,10 @@ pub struct LabelsUse {
     pub different: usize,
 }
 
-/// The labels an index can learn from, by slots, the lower one first.
+/// The labels an index can learn from, in the order of their slots, the lower
+/// one first.
 #[derive(Debug, Default)]
-pub(crate) struct Labels(BTreeMap<(usize, usize), bool>);
+pub(crate) struct Labels(Vec<((usize, usize), bool)>);
 
 /// The probability below which a pair labelled as one entity is a surprise.
 const UNLIKELY: f64 = 0.001;
@@ -46,9 +48,9 @@ struct Question {
 }
 
 impl Question {
-    fn before(&self, other: &Self) -> std::cmp::Ordering {
-        let certainty = self.certainty.total_cmp(&other.certainty);
-        certainty.then(self.pair.cmp(&other.pair))
+    /// The least certain first, then by pair.
+    fn rank(&self) -> (u64, u64) {
+        (rank(self.certainty), pair_rank(self.pair))
     }
 }
 
@@ -65,7 +67,7 @@ struct Kept {
 impl Kept {
     /// Sorting only once in `limit` additions keeps a large limit fast.
     fn add(&mut self, question: Question, limit: usize) {
-        if self.last.is_some_and(|last| last.before(&question).is_le()) {
+        if self.last.is_some_and(|last| last.rank() <= question.rank()) {
             return;
         }
         self.questions.push(question);
@@ -75,7 +77,7 @@ impl Kept {
     }
 
     fn settle(&mut self, limit: usize) {
-        self.questions.sort_unstable_by(Question::before);
+        sort_by_numbers(&mut self.questions, Question::rank);
         // The search of either record proposes the pair.
         self.questions.dedup_by_key(|question| question.pair);
         self.questions.truncate(limit);
@@ -168,12 +170,12 @@ impl SearchIndex {
         let lexical = self.lexical_positions();
         let (mut rows, mut levels) = (Vec::new(), Levels::default());
         let mut bits = Vec::with_capacity(labels.len());
-        for &(left, right) in labels.keys() {
+        for &(left, right) in labels.iter().map(|(pair, _)| pair) {
             self.level_codes(left, &[right], &lexical, self.held(), &mut levels)?;
             bits.push(scale.row_weight(left, &levels.rows));
             rows.extend_from_slice(&levels.rows);
         }
-        let same: Vec<bool> = labels.values().copied().collect();
+        let same: Vec<bool> = labels.iter().map(|&(_, same)| same).collect();
         fit.unlikely = bits
             .iter()
             .zip(&same)
@@ -208,7 +210,8 @@ impl SearchIndex {
                 let others = self.learned_candidates(&learning, left, &mut levels)?;
                 for (&right, row) in others.iter().zip(levels.rows.chunks_exact(fields)) {
                     let pair = (left.min(right), left.max(right));
-                    if self.labels.0.contains_key(&pair) {
+                    let labels = &self.labels.0;
+                    if labels.binary_search_by_key(&pair, |label| label.0).is_ok() {
                         continue;
                     }
                     let weight = scale.row_weight(left, row);
@@ -251,7 +254,7 @@ impl SearchIndex {
                 });
             chosen.extend(later);
         }
-        chosen.sort_unstable_by(Question::before);
+        sort_by_numbers(&mut chosen, Question::rank);
         chosen.truncate(limit);
         let ranked: Vec<Ranked> = chosen
             .iter()

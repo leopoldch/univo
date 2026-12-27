@@ -1098,16 +1098,18 @@ impl Lists {
         (text, trigrams, rule): (&str, &Trigrams, Rule),
         threshold: f32,
     ) -> Vec<&[u32]> {
-        let frequency = |trigram: u64| (self.frequency(partition, trigram), trigram);
-        let mut chosen: Vec<u64> = Vec::new();
+        // Slots are below 2^32, and so is the length of a list.
+        #[allow(clippy::cast_possible_truncation)]
+        let ranked = |trigram: u64| (self.frequency(partition, trigram) as u32, trigram);
+        let mut chosen: Vec<(u32, u64)> = Vec::new();
 
         // Jaccard filter: the rarest trigrams of the query.
         if rule == Rule::Larger {
             let size = trigrams.len();
             let shared = ceil_count(f64::from(threshold) * exact(size) - 1e-4).max(1);
-            let mut rarest = trigrams.iter().collect::<Vec<_>>();
-            rarest.sort_unstable_by_key(|trigram| frequency(*trigram));
-            chosen.extend(&rarest[..(size.saturating_sub(shared) + 1).min(size)]);
+            chosen.extend(trigrams.iter().map(ranked));
+            chosen.sort_unstable();
+            chosen.truncate(size.saturating_sub(shared) + 1);
         }
 
         // Edit filter, for each edit distance the candidate lengths allow.
@@ -1130,21 +1132,18 @@ impl Lists {
                 for segment in 0..segments {
                     let end = start + base + usize::from(segment < longer);
                     // Trigrams starting at `start..=end - 3` lie inside.
-                    let best = positions[start..=end - 3]
-                        .iter()
-                        .copied()
-                        .min_by_key(|trigram| frequency(*trigram));
-                    chosen.extend(best);
+                    let inside = positions[start..=end - 3].iter();
+                    chosen.extend(inside.map(|&trigram| ranked(trigram)).min());
                     start = end;
                 }
             }
         }
 
-        chosen.sort_unstable_by_key(|trigram| frequency(*trigram));
+        chosen.sort_unstable();
         chosen.dedup();
         let mut lists: Vec<&[u32]> = chosen
             .into_iter()
-            .map(|trigram| self.postings(partition, trigram))
+            .map(|(_, trigram)| self.postings(partition, trigram))
             .collect();
         for lengths in scanned {
             lists.extend(lengths.filter_map(|length| {

@@ -14,6 +14,7 @@ use univo_core::{
     value_fingerprint,
 };
 
+use crate::order::sort_by_numbers;
 use crate::store::RecordStore;
 
 /// Key of two empty objects, which are equal values without leaves.
@@ -112,7 +113,7 @@ impl ValueIndex {
             .into_iter()
             .filter_map(|key| self.postings.get(&(partition, key)).map(Vec::as_slice))
             .collect();
-        lists.sort_unstable_by_key(|slots| slots.len());
+        sort_by_numbers(&mut lists, |slots| (slots.len() as u64, 0));
         lists
     }
 

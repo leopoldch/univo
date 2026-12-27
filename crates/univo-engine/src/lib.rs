@@ -21,6 +21,7 @@ mod encoding;
 pub mod exact;
 pub mod groups;
 pub mod lexical;
+mod order;
 mod quantized;
 pub mod search;
 mod sketch;

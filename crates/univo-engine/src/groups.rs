@@ -22,6 +22,7 @@ use std::sync::Mutex;
 
 use univo_core::{Error, Result, exact_fingerprint, has_exact_evidence, is_exact_match};
 
+use crate::order::{Key, pair_rank, rank, sort_by_numbers, unranked};
 use crate::{SearchIndex, SearchOptions};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,8 +103,8 @@ struct Conservative {
 }
 
 /// Orders groups by their first member, for both reports: compiled once.
-pub(crate) fn by_first(groups: &mut [Group]) {
-    groups.sort_unstable_by_key(|group| group.members[0]);
+pub(crate) fn by_first(groups: &mut Vec<Group>) {
+    sort_by_numbers(groups, |group| (group.members[0] as u64, 0));
 }
 
 impl SearchIndex {
@@ -212,7 +213,7 @@ impl SearchIndex {
                 exact.groups.push(group);
             }
         }
-        exact.groups.sort_unstable_by_key(|group| group[0]);
+        sort_by_numbers(&mut exact.groups, |group| (group[0] as u64, 0));
         Ok(exact)
     }
 
@@ -320,14 +321,13 @@ fn conservative(
 ) -> Conservative {
     let sizes = &exact.sizes;
     let usable = |node: usize| sizes[&node] == 1 || exact.inner.contains_key(&node);
-    let mut order: Vec<((usize, usize), f32)> = edges
+    // The highest scores first, then the lowest slots.
+    let mut order: Vec<Key> = edges
         .iter()
         .filter(|((a, b), _)| usable(*a) && usable(*b))
-        .map(|(&pair, &score)| (pair, score))
+        .map(|(&pair, &score)| (!rank(score.into()), pair_rank(pair), 0))
         .collect();
-    order.sort_unstable_by(|(a, a_score), (b, b_score)| {
-        b_score.total_cmp(a_score).then_with(|| a.cmp(b))
-    });
+    order.sort_unstable();
     let mut built = Conservative {
         groups: Vec::new(),
         group_of: HashMap::new(),
@@ -338,7 +338,7 @@ fn conservative(
         .filter(|&(node, _)| sizes[node] <= max_group_size)
         .map(|(&node, &score)| (node, score))
         .collect();
-    seeds.sort_unstable_by_key(|&(node, _)| node);
+    sort_by_numbers(&mut seeds, |&(node, _)| (node as u64, 0));
     for (node, score) in seeds {
         built.group_of.insert(node, built.groups.len());
         built.groups.push(Building {
@@ -347,7 +347,8 @@ fn conservative(
             min_score: score,
         });
     }
-    for ((a, b), _) in order {
+    for (_, pair, _) in order {
+        let (a, b) = unranked(pair);
         let (left, right) = (
             built.group_of.get(&a).copied(),
             built.group_of.get(&b).copied(),

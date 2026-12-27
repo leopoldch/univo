@@ -47,6 +47,7 @@ use super::{Kept, Ranked, Scale, WeightedOptions};
 use crate::SearchIndex;
 use crate::lexical::join::LexicalJoin;
 use crate::lexical::{BATCH, TextBlock};
+use crate::order::{sort_by_numbers, sort_few};
 use crate::search::lane_threshold;
 
 mod both;
@@ -284,7 +285,8 @@ struct Bound {
 /// The records of several short lists, and what they are compared by.
 #[derive(Default)]
 struct Gathered {
-    records: Vec<(Level, usize, u32)>,
+    /// The level of each, 8 bits, then its class, 8 bits, and its slot.
+    records: Vec<u64>,
     slots: Vec<u32>,
     block: Block,
     lists: Vec<List>,
@@ -353,7 +355,7 @@ impl Classes {
             *counts.entry(set).or_default() += count;
         }
         let mut sets: Vec<(usize, u64)> = counts.into_iter().map(|(set, n)| (n, set)).collect();
-        sets.sort_unstable_by(|a, b| b.cmp(a));
+        sort_by_numbers(&mut sets, |&(count, set)| (!(count as u64), !set));
         let mut classes: Vec<u64> = sets.iter().take(CLASSES).map(|&(_, set)| set).collect();
         if let Some(last) = classes.get_mut(CLASSES - 1) {
             *last = sets[CLASSES - 1..]
@@ -1019,7 +1021,7 @@ impl<'a> Report<'a> {
             (self.bits[field][1], CLOSE, expected(Level::Close)),
             (self.bits[field][2], PARTIAL, expected(Level::Partial)),
         ];
-        levels.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        sort_few(&mut levels, |a, b| a.0.total_cmp(&b.0).is_lt());
         // A value is searched once for all the records that hold it.
         let [partial, close] = self.searches[field].map(|cost| cost / records);
         let partial = partial * PARTIAL_COST;
@@ -1146,24 +1148,25 @@ impl<'a> Report<'a> {
                 return true;
             }
             let slots = &self.values[lane].slots[list.places.clone()];
-            records.extend(slots.iter().map(|&slot| (list.level, list.class, slot)));
+            let read = (list.level as u64) << 40 | (list.class as u64) << 32;
+            records.extend(slots.iter().map(|&slot| read | u64::from(slot)));
             false
         });
-        records.sort_unstable_by_key(|&(level, class, slot)| (level as u8, class, slot));
+        records.sort_unstable();
         together.clear();
         let mut start = 0;
-        for list in records.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+        for list in records.chunk_by(|a, b| a >> 32 == b >> 32) {
             let places = start..start + list.len();
             start = places.end;
-            let (level, class, _) = list[0];
             together.push(List {
-                level,
-                class,
+                level: Level::ALL[(list[0] >> 40) as usize],
+                class: (list[0] >> 32 & 0xff) as usize,
                 places,
             });
         }
         slots.clear();
-        slots.extend(records.iter().map(|&(_, _, slot)| slot));
+        #[allow(clippy::cast_possible_truncation)] // The slot is the low half.
+        slots.extend(records.iter().map(|&record| record as u32));
         if !slots.is_empty() {
             self.fill(block, lane, slots);
         }
@@ -1960,7 +1963,7 @@ fn ranks(values: &[Values]) -> Vec<usize> {
         ends.map(|ends| u64::from(ends[1] - ends[0]).pow(2)).sum()
     };
     let mut fields: Vec<usize> = (0..values.len()).collect();
-    fields.sort_by_cached_key(pairs);
+    sort_by_numbers(&mut fields, |field| (pairs(field), 0));
     let mut ranks = vec![0; fields.len()];
     for (rank, field) in fields.into_iter().enumerate() {
         ranks[field] = rank;

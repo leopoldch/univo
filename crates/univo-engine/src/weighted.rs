@@ -56,6 +56,7 @@ pub use labels::{Label, LabelsUse};
 
 use crate::SearchIndex;
 use crate::lexical::{LexicalIndex, Lists, Reach};
+use crate::order::{sort_by_numbers, sort_few};
 use crate::search::{Candidates, Draws, lane_threshold, one_in};
 
 /// Pairs taken at random to count chance agreement.
@@ -308,7 +309,7 @@ impl Scale {
         let mut whole: Vec<(u32, usize)> = (0..fields)
             .map(|field| (valued[field].map_or(u32::MAX, |(count, _)| count), field))
             .collect();
-        whole.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        sort_few(&mut whole, |a, b| a.0 > b.0);
         for (_, field) in whole {
             // Without a value, the lanes of the field propose nothing.
             let best = valued[field].map_or(0.0, |(_, share)| {
@@ -365,7 +366,9 @@ fn level_alone(
 
 /// Orders fields by a number of bits, then by place.
 fn least_first(fields: &mut [(f64, usize)]) {
-    fields.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    sort_few(fields, |a, b| {
+        a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).is_lt()
+    });
 }
 
 /// Whether the record at `slot` holds an object in `field`.
@@ -914,7 +917,7 @@ impl SearchIndex {
             })
             .filter(|slots| self.store().pairs_among(slots) > 0)
             .collect();
-        partitions.sort_unstable_by_key(|slots| slots[0]);
+        sort_by_numbers(&mut partitions, |slots| (u64::from(slots[0]), 0));
         // The records of a partition that are of the first source.
         let second = self.store().second();
         let first = |slots: &[u32]| {

@@ -460,9 +460,15 @@ impl Choice {
         }
         // More than wanted: the most frequent ones are left out.
         if self.chosen.len() > wanted {
-            let costs = &self.costs;
-            self.chosen.sort_unstable_by_key(|&at| (costs[at], at));
-            self.chosen.truncate(wanted);
+            let costs = self.chosen.iter();
+            let mut costs: Vec<u64> = costs
+                .map(|&at| u64::from(self.costs[at]) << 32 | at as u64)
+                .collect();
+            costs.sort_unstable();
+            self.chosen.clear();
+            let least = costs[..wanted].iter();
+            #[allow(clippy::cast_possible_truncation)] // The low half.
+            self.chosen.extend(least.map(|&cost| cost as u32 as usize));
         }
     }
 

@@ -19,6 +19,7 @@ use std::sync::OnceLock;
 use univo_core::{Level, PARTIAL_SIMILARITY, Result};
 
 use crate::lexical::join::LexicalJoin;
+use crate::order::sort_few;
 use crate::search::lane_threshold;
 
 use super::{
@@ -555,7 +556,7 @@ impl Report<'_> {
             return None;
         }
         let price = |choice: &Choice| choice.cost.0 + choice.cost.1 * TYPICAL;
-        levels.sort_unstable_by(|a, b| price(b).total_cmp(&price(a)));
+        sort_few(levels, |a, b| price(b).total_cmp(&price(a)).is_lt());
         let mut cost = (0.0, 0.0);
         for at in 0..levels.len() {
             let (choice, rest) = levels[at..].split_first_mut()?;
