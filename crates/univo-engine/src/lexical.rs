@@ -713,21 +713,26 @@ impl LexicalIndex {
 
     /// The bounds of the texts of `slots`, in that order, with a batch of
     /// nothing after the last.
-    pub(crate) fn block(&self, slots: &[u32]) -> TextBlock {
+    pub(crate) fn fill(&self, texts: &mut TextBlock, slots: &[u32], parallel: bool) {
         use rayon::prelude::*;
         let bounds = |&slot: &u32| {
             let entry = &self.entries[slot as usize];
             (entry.signature, entry.sizes())
         };
-        let (mut signatures, mut sizes): (Vec<_>, Vec<_>) =
-            if rayon::current_thread_index().is_some() {
-                slots.par_iter().map(bounds).unzip()
-            } else {
-                slots.iter().map(bounds).unzip()
-            };
+        let TextBlock { signatures, sizes } = texts;
+        if parallel {
+            let slots = slots.par_iter().map(bounds);
+            slots.unzip_into_vecs(signatures, sizes);
+        } else {
+            signatures.clear();
+            sizes.clear();
+            for (signature, size) in slots.iter().map(bounds) {
+                signatures.push(signature);
+                sizes.push(size);
+            }
+        }
         signatures.extend([0; BATCH]);
         sizes.extend([[0.0; 2]; BATCH]);
-        TextBlock { signatures, sizes }
     }
 
     /// The most the text of `left` may be similar to [`BATCH`] texts of
@@ -974,6 +979,7 @@ impl Entry {
 
 /// What the bounds read first of several texts, copied next to each other: a
 /// text compared with all of them then reads memory in order.
+#[derive(Default)]
 pub(crate) struct TextBlock {
     signatures: Vec<u128>,
     sizes: Vec<[f32; 2]>,
@@ -1255,7 +1261,8 @@ mod tests {
         let index = LexicalIndex::new(&store, 0).unwrap();
         // In another order than the slots, and read from every place.
         let slots: Vec<u32> = (0..75).rev().collect();
-        let block = index.block(&slots);
+        let mut block = TextBlock::default();
+        index.fill(&mut block, &slots, false);
         let (mut let_through, mut rejected) = (0, 0);
         for threshold in [0.3, 0.7, 0.88, 1.0] {
             for left in 0..texts.len() {

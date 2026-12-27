@@ -111,6 +111,8 @@ pub(crate) struct LexicalJoin {
     /// have no key then; `None` when they would be too many, or left to the
     /// index.
     long: Option<LongPairs>,
+    /// The group of each slot, when only records of one are paired.
+    groups: Vec<u32>,
 }
 
 impl LexicalJoin {
@@ -124,7 +126,7 @@ impl LexicalJoin {
         }
         let from = store.second().unwrap_or(0);
         let active = |slot: usize| store.is_active(slot);
-        Self::build_from(index, store, threshold, (&active, 1), 1, from)
+        Self::build_within(index, store, threshold, (&active, 1), 1, (Vec::new(), from))
     }
 
     /// [`Self::new`] over the records of `index` that `filed` keeps, all of
@@ -144,6 +146,26 @@ impl LexicalJoin {
         Self::build(index, store, threshold, (filed, share), 1)
     }
 
+    /// [`Self::among`] by group, that of each slot being in `groups`: a search
+    /// asks for the records of one ([`Self::candidates_within`]). `None` with a
+    /// text too long for keys of its own.
+    pub(crate) fn within(
+        index: &LexicalIndex,
+        store: &RecordStore,
+        threshold: f32,
+        filed: &(dyn Fn(usize) -> bool + Sync),
+        groups: Vec<u32>,
+    ) -> Option<Self> {
+        let long = |entry: &Entry| match index.rule {
+            Rule::Larger => entry.trigrams as usize > RANKED_TRIGRAMS,
+            Rule::Edit => entry.chars as usize > MAX_EDIT_CHARS,
+        };
+        if !(MIN_THRESHOLD..=1.0).contains(&threshold) || index.entries.iter().any(long) {
+            return None;
+        }
+        Self::build_within(index, store, threshold, (filed, 1), 0, (groups, 0))
+    }
+
     /// `effort` scales the work that pairing long texts may take: none in
     /// tests of what replaces it.
     fn build(
@@ -153,19 +175,19 @@ impl LexicalJoin {
         filed: (&(dyn Fn(usize) -> bool + Sync), usize),
         effort: usize,
     ) -> Option<Self> {
-        Self::build_from(index, store, threshold, filed, effort, 0)
+        Self::build_within(index, store, threshold, filed, effort, (Vec::new(), 0))
     }
 
-    /// [`Self::build`], where records before the slot `from` are only
-    /// searched for: they have no key of their own.
+    /// [`Self::build`] by group, if there are any. Records before the slot
+    /// `from` are only searched for: they have no key of their own.
     #[allow(clippy::too_many_lines)] // One step after the other.
-    fn build_from(
+    fn build_within(
         index: &LexicalIndex,
         store: &RecordStore,
         threshold: f32,
         (filed, share): (&(dyn Fn(usize) -> bool + Sync), usize),
         effort: usize,
-        from: usize,
+        (groups, from): (Vec<u32>, usize),
     ) -> Option<Self> {
         let keyed = |slot: usize| slot >= from && filed(slot);
         let mut join = Self {
@@ -179,6 +201,7 @@ impl LexicalJoin {
             starts: Vec::new(),
             slots: Vec::new(),
             long: None,
+            groups,
         };
         for chars in 1..=MAX_EDIT_CHARS {
             for (distance, lengths) in edit_bands(chars, threshold, MAX_EDIT_CHARS) {
@@ -187,7 +210,10 @@ impl LexicalJoin {
                 }
             }
         }
-        join.shortened = join.choose_shortened(index, store, (&keyed, share));
+        // Few records of a group share a segment.
+        if join.groups.is_empty() {
+            join.shortened = join.choose_shortened(index, store, (&keyed, share));
+        }
         for chars in 1..=MAX_EDIT_CHARS {
             let bands = edit_bands(chars, threshold, MAX_EDIT_CHARS);
             let (first, last) = (bands.first()?, bands.last()?);
@@ -213,7 +239,9 @@ impl LexicalJoin {
                 }
             });
         };
-        if edited {
+        if edited && !join.groups.is_empty() {
+            // No text is long.
+        } else if edited {
             join.long = LongPairs::by_edits((index, store, threshold), filed, effort);
         } else {
             each(0, &|_, record| {
@@ -224,7 +252,10 @@ impl LexicalJoin {
                 }
             });
             join.frequencies = plain(frequencies);
-            join.long = LongPairs::new((index, store, threshold), filed, &join.frequencies, effort);
+            if join.groups.is_empty() {
+                let index = (index, store, threshold);
+                join.long = LongPairs::new(index, filed, &join.frequencies, effort);
+            }
         }
         let long = |entry: &&Entry| {
             if edited {
@@ -251,8 +282,8 @@ impl LexicalJoin {
         // bucket `b` starts, and filing moves it to where it ends.
         let starts = counters(buckets + 2);
         let mask = buckets - 1;
-        each(from, &|_, record| {
-            join.for_each_key(record, index.field, &mut |key| {
+        each(from, &|slot, record| {
+            join.for_each_key((record, slot), index.field, &mut |key| {
                 starts[bucket(key, mask) + 2].fetch_add(1, Ordering::Relaxed);
             });
         });
@@ -262,11 +293,11 @@ impl LexicalJoin {
             start.store(total, Ordering::Relaxed);
         }
         let slots = counters(total as usize);
-        each(from, &|slot, record| {
+        each(from, &|filed, record| {
             // Slots are below 2^32: the index checked it.
             #[allow(clippy::cast_possible_truncation)]
-            let slot = slot as u32;
-            join.for_each_key(record, index.field, &mut |key| {
+            let slot = filed as u32;
+            join.for_each_key((record, filed), index.field, &mut |key| {
                 let place = starts[bucket(key, mask) + 1].fetch_add(1, Ordering::Relaxed);
                 slots[place as usize].store(slot, Ordering::Relaxed);
             });
@@ -407,11 +438,19 @@ impl LexicalJoin {
     }
 
     /// The keys `record` is filed under.
-    fn for_each_key(&self, record: &PreparedRecord, field: usize, visit: &mut dyn FnMut(u64)) {
+    fn for_each_key(
+        &self,
+        (record, slot): (&PreparedRecord, usize),
+        field: usize,
+        visit: &mut dyn FnMut(u64),
+    ) {
         let Some((text, trigrams)) = indexed_text(record, field) else {
             return;
         };
-        let partition = partition_fingerprint(record);
+        let mut partition = partition_fingerprint(record);
+        if let Some(&group) = self.groups.get(slot) {
+            partition = group_partition(partition, group);
+        }
         let size = trigrams.len();
         let keyed = self.rule == Rule::Larger && (size <= RANKED_TRIGRAMS || self.long.is_none());
         let rarest = if keyed {
@@ -656,6 +695,32 @@ impl LexicalJoin {
         max_entries: usize,
         min_slot: usize,
     ) -> Option<(Vec<u32>, usize)> {
+        let partition = partition_fingerprint(query);
+        self.found(index, (query, slot), partition, max_entries, min_slot)
+    }
+
+    /// The slots of `group` whose text may be alike that of `query`, in order,
+    /// in a join of [`Self::within`]. A few may be of other groups.
+    pub(crate) fn candidates_within(
+        &self,
+        index: &LexicalIndex,
+        query: &PreparedRecord,
+        group: u32,
+    ) -> Vec<u32> {
+        let partition = group_partition(partition_fingerprint(query), group);
+        let found = self.found(index, (query, None), partition, usize::MAX, 0);
+        found.map_or_else(Vec::new, |(slots, _)| slots)
+    }
+
+    /// [`Self::candidates`] with keys that start from `partition`.
+    fn found(
+        &self,
+        index: &LexicalIndex,
+        (query, slot): (&PreparedRecord, Option<usize>),
+        partition: u64,
+        max_entries: usize,
+        min_slot: usize,
+    ) -> Option<(Vec<u32>, usize)> {
         let threshold = self.threshold;
         let mut entries_read = 0;
         let Some((text, trigrams)) = indexed_text(query, index.field) else {
@@ -672,25 +737,22 @@ impl LexicalJoin {
                 entries_read += partners.len();
                 passed.extend(partners.iter().filter(|&&slot| slot as usize >= min_slot));
             }
-            None if self.is_left(&sizes, trigrams.len()) => return None,
+            // By group, no text is long: none is left to the index.
+            None if self.groups.is_empty() && self.is_left(&sizes, trigrams.len()) => {
+                return None;
+            }
             _ => {}
         }
         let mask = self.starts.len() - 2;
         let mut lists: Vec<&[u32]> = Vec::with_capacity(128);
-        self.for_each_probe(
-            partition_fingerprint(query),
-            text,
-            trigrams,
-            &sizes,
-            &mut |key| {
-                let bucket = bucket(key, mask);
-                let (start, end) = (self.starts[bucket], self.starts[bucket + 1]);
-                if start < end {
-                    entries_read += (end - start) as usize;
-                    lists.push(&self.slots[start as usize..end as usize]);
-                }
-            },
-        );
+        self.for_each_probe(partition, text, trigrams, &sizes, &mut |key| {
+            let bucket = bucket(key, mask);
+            let (start, end) = (self.starts[bucket], self.starts[bucket + 1]);
+            if start < end {
+                entries_read += (end - start) as usize;
+                lists.push(&self.slots[start as usize..end as usize]);
+            }
+        });
         if entries_read > max_entries {
             return None;
         }
@@ -880,6 +942,11 @@ impl Rolling {
 pub(super) fn mix(value: u64) -> u64 {
     let value = (value ^ (value >> 32)).wrapping_mul(MULTIPLIER);
     value ^ (value >> 29)
+}
+
+/// What the keys of a group start from: only its records share one.
+fn group_partition(partition: u64, group: u32) -> u64 {
+    mix(partition ^ mix(u64::from(group) + 1))
 }
 
 fn class_seed(partition: u64, class: u64) -> u64 {
@@ -1102,6 +1169,61 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_join_by_group_finds_every_match_of_a_group() {
+        let mut random = Random(0x9E37_79B9_7F4A_7C15);
+        for (mode, threshold) in [
+            (TextMode::Hybrid, 0.7),
+            (TextMode::Edit, 0.7),
+            (TextMode::Edit, 0.88),
+            (TextMode::Hybrid, 0.88),
+        ] {
+            let mut texts = families(&mut random, 600);
+            texts.retain(|(_, text)| text.chars().count() <= 48);
+            let (store, index) = store_of(mode, &texts);
+            let groups: Vec<u32> = (0u32..)
+                .take(store.len())
+                .map(|slot| slot / 2 % 3)
+                .collect();
+            let filed = |slot: usize| !slot.is_multiple_of(11);
+            let within = |groups| LexicalJoin::within(&index, &store, threshold, &filed, groups);
+            let join = within(groups.clone()).unwrap();
+            let mut matches = 0;
+            for (left, query) in store.records().iter().enumerate() {
+                let Some((text, trigrams)) = indexed_text(query, 0) else {
+                    continue;
+                };
+                let mut compared = Compared::new(index.rule, text, trigrams);
+                for group in 0..3 {
+                    let found = join.candidates_within(&index, query, group);
+                    assert!(found.is_sorted());
+                    for (right, other) in store.records().iter().enumerate() {
+                        let Some((other_text, set)) = indexed_text(other, 0) else {
+                            continue;
+                        };
+                        let other_text = (other_text, set, index.entries[right].chars as usize);
+                        let chars = text.chars().count();
+                        let expected = filed(right)
+                            && groups[right] == group
+                            && query.partition() == other.partition()
+                            && compared.reaching(other_text, chars, threshold).is_some();
+                        if expected {
+                            matches += usize::from(left != right);
+                            assert!(
+                                found.contains(&u32::try_from(right).unwrap()),
+                                "{left} {right} {text:?}"
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(matches > 100, "{matches}");
+        }
+        // A text of its own length has no key.
+        let (store, index) = store_of(TextMode::Edit, &[(0, "ab cd ".repeat(40))]);
+        assert!(LexicalJoin::within(&index, &store, 0.8, &|_| true, vec![0]).is_none());
+    }
+
     /// Families of texts of up to `most` characters, a few edits apart, of
     /// words that many share.
     fn edited_families(random: &mut Random, count: usize, most: usize) -> Vec<(usize, String)> {
@@ -1169,7 +1291,9 @@ mod tests {
             LexicalJoin::build(&index, &store, threshold, (filed, 1), effort)
         };
         // The index alone, with bounds that let through every match.
-        let block = index.block(&(0u32..).take(store.len()).collect::<Vec<_>>());
+        let mut block = super::super::TextBlock::default();
+        let slots: Vec<u32> = (0u32..).take(store.len()).collect();
+        index.fill(&mut block, &slots, false);
         let queries: Vec<usize> = (0..store.len()).step_by(7).collect();
         index.release_lists();
         let lists = index.lists_for(&store, &queries, usize::MAX).unwrap();

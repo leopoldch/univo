@@ -296,6 +296,16 @@ impl SearchIndex {
         }
     }
 
+    /// Frees every record, once the index has served: it accepts no other.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::new`], none for a schema and a model it accepted.
+    pub fn release(&mut self) -> Result<()> {
+        *self = Self::new(self.schema().clone(), 0, self.embedder.clone())?;
+        Ok(())
+    }
+
     /// Builds what [`Self::for_reports`] left out of the indexes `read`
     /// chooses, one field per thread inside a Rayon pool, for searches about
     /// to read all of it.

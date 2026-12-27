@@ -637,6 +637,33 @@ def test_an_interruption_is_not_hidden_by_an_invalid_record() -> None:
         Finder(fields=["name"]).add(rows())
 
 
+def test_a_report_leaves_its_temporary_index_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    schema = Schema(fields={"name": Text(mode="lexical")}, id_field="id")
+    finder = Finder(schema=schema, max_records=10)
+    finder.add([{"id": 9, "name": "Martin"}])
+    new_index = finder._new_index
+    made: list[_univo.Index] = []
+
+    def capture(**options: bool) -> _univo.Index:
+        made.append(new_index(**options))
+        return made[-1]
+
+    monkeypatch.setattr(finder, "_new_index", capture)
+    records = [{"id": number, "name": "Anna Martin"} for number in range(3)]
+    by_score = finder.find(records)
+    by_probability = finder.find(records, min_probability=0.1)
+    groups = finder.group(records)
+    assert (by_score.processed, by_probability.processed, groups.processed) == (3, 3, 3)
+    assert {(match.left_id, match.right_id) for match in by_score.matches} == {
+        (0, 1),
+        (0, 2),
+        (1, 2),
+    }
+    assert [index.stats()["records"] for index in made] == [0, 0, 0]
+    # The records added to the Finder are not a report's.
+    assert finder.stats()["records"] == 1
+
+
 def test_a_minimum_probability_below_that_of_unlike_records_warns() -> None:
     rng = random.Random(2)
     names = ["".join(rng.choice("abcdefghij") for _ in range(6)) for _ in range(40)]

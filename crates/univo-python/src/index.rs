@@ -50,6 +50,8 @@ pub(crate) struct NativeIndex {
     pool: Option<Arc<LazyPool>>,
     /// The schema has semantic fields to encode.
     encodes: bool,
+    /// Serves one report, then is emptied.
+    temporary: bool,
 }
 
 /// A record identifier as Python receives it.
@@ -280,7 +282,17 @@ impl NativeIndex {
             state: RwLock::new(IndexState { index, generation }),
             max_records,
             pool,
+            temporary: false,
         }
+    }
+
+    /// Frees the records of a temporary index, whose only report has been
+    /// read: Python then builds its objects without them in memory.
+    fn release(&self) -> univo_core::Result<()> {
+        if self.temporary {
+            self.write()?.index.release()?;
+        }
+        Ok(())
     }
 
     /// The pool that encodes, started on first use, or `None` without
@@ -333,7 +345,10 @@ impl NativeIndex {
                 } else {
                     index
                 };
-                Self::assemble(index, 0, max_records, pool)
+                Self {
+                    temporary,
+                    ..Self::assemble(index, 0, max_records, pool)
+                }
             })
             .map_err(|e| to_py_err(py, &e))
     }
@@ -535,7 +550,7 @@ impl NativeIndex {
                     let slots = (found.left, found.right);
                     match_data(&state.index, left, slots.0, slots.1, &found.comparison)
                 })?;
-                Ok(ReportData {
+                let report = ReportData {
                     matches,
                     total: result.total_matches,
                     candidates: result.candidates,
@@ -543,7 +558,10 @@ impl NativeIndex {
                     approximate: result.approximate,
                     processed: state.index.len(),
                     generation: state.generation,
-                })
+                };
+                drop((result, state));
+                self.release()?;
+                Ok(report)
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
         report_dict(py, &report)
@@ -602,9 +620,10 @@ impl NativeIndex {
                     processed: state.index.len(),
                     generation: state.generation,
                 };
-                let left_out = result.unlike_left_out;
-                let learned = (result.weights, result.fit.rows);
-                Ok((report, weighed, paths, learned.0, learned.1, left_out))
+                let learned = (result.weights, result.fit.rows, result.unlike_left_out);
+                drop((result.matches, state));
+                self.release()?;
+                Ok((report, weighed, paths, learned.0, learned.1, learned.2))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
         let out = report_dict(py, &report)?;
@@ -668,7 +687,10 @@ impl NativeIndex {
                     .iter()
                     .map(|group| (ids(&group.members), group.min_score))
                     .collect();
-                Ok((report, (exact, groups), state.index.len()))
+                let processed = state.index.len();
+                drop(state);
+                self.release()?;
+                Ok((report, (exact, groups), processed))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
         let to_list = |members: &[OutputId]| -> PyResult<Vec<Py<PyAny>>> {
