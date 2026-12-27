@@ -134,6 +134,7 @@ impl SearchIndex {
             joins: None,
             lists: &[],
             lanes: None,
+            contained: &[],
         };
         if exhaustive {
             let slots = self

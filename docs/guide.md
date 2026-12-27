@@ -372,6 +372,7 @@ for match in report.matches:
 Three records are far too few to learn from: use this on a real table.
 
 - **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city ([learned weights](reference/scoring.md#learned-weights)).
+- **Texts that say more.** "Four Seasons" and "Four Seasons Grill Room" count as partly alike here, although their score is low, when the other fields confirm that such pairs can be one entity ([held words](reference/scoring.md#held-words)). Such a match shows a low `field_scores` and positive `field_weights` for that field. "Acme" and "Acme Holdings" are told apart by a phone or a street, not by a city: give the schema a field that identifies.
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
 - **When to use it.** Records with several fields, missing values, and several records per entity: on half of 50,000 such persons, `group(min_probability=0.3)` finds entities with an F1 of 0.95 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
 - **From pairs to entities.** `group(people, min_probability=0.9)` takes the same decisions and returns groups. Two records of one person may share too little to match, and a third links them: they are grouped, unless the pairs between the two sides are unlikely on average. A group is still a proposal to review: `probability` is the mean over its pairs ([how](design/groups.md#entities)).
@@ -402,7 +403,7 @@ for asked in finder.suggest(people, limit=10).matches:
 groups = finder.group(people, min_probability=0.5, labels=labels)
 ```
 
-- **How many.** On the 1,600 test records of the [Chicago example](examples/chicago.md), 20 answers raise the F1 of the groups from 0.89 to 0.91; on 400 restaurants, 80 raise it from 0.65 to 0.79. On 25,000 persons with ten records each, answers do not help: the records teach enough ([measured](https://github.com/leopoldch/univo/blob/main/benchmarks/records/README.md#answers-from-a-person)).
+- **How many.** On the 1,600 test records of the [Chicago example](examples/chicago.md), at a minimum of 0.5, 20 answers raise the F1 of the groups from 0.91 to 0.93. Choosing the minimum on known pairs gives as much without any answer. On 400 restaurants, 10 answers raise it from 0.86 to 0.88, and more do no better. On 25,000 persons with ten records each, answers do not help: the records teach enough ([measured](https://github.com/leopoldch/univo/blob/main/benchmarks/records/README.md#answers-from-a-person)).
 - **Ask in rounds.** Give the answers back to `suggest` every 5 or 10 pairs: the next questions depend on them.
 - **Keep the labels.** They are tuples of IDs, or lists once read back from JSON: save them, and give them again with new records. Set `id_field` for that: without it IDs are positions, and one row added at the top makes every label name other records.
 - **Give both answers.** Duplicates you already know, all `True`, can push the weights too far: on one table of 3,000 persons, 20 of them lowered the precision from 0.97 to 0.63. Add the answers to what `suggest` asks, yes and no.

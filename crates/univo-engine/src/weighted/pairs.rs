@@ -56,6 +56,12 @@ const NONE: u32 = u32::MAX;
 /// Set in the number of a value whose text has initials: it may be alike an
 /// acronym, which the bounds on its letters do not know.
 const INITIALS: u32 = 1 << 31;
+/// Set in the number of a value that holds the words of another one, or whose
+/// words are held: two such values may be partly alike, which the bounds on
+/// their letters do not know either.
+const WITHIN: u32 = 1 << 30;
+/// The number of a value, without what is set in it.
+const VALUE: u32 = !(INITIALS | WITHIN);
 /// Bits added to every bound against rounding.
 const SLACK: f32 = 1e-3;
 /// Amounts of bits left out among which the cheapest choice of each is kept.
@@ -376,11 +382,26 @@ impl Values {
 
     /// Orders the records of each value by class.
     fn by_class(&mut self, classes: &Classes) {
+        // Pairs of numbers, sorted by the code that others use: a wheel is light.
+        let mut keyed: Vec<(u32, u32)> = Vec::new();
         let mut rest = self.slots.as_mut_slice();
         let sizes = self.starts.windows(2).map(|ends| ends[1] - ends[0]);
         for size in sizes {
             let (records, after) = std::mem::take(&mut rest).split_at_mut(size as usize);
-            records.sort_by_key(|&slot| classes.of[slot as usize]);
+            if records.len() < 2 {
+                rest = after;
+                continue;
+            }
+            keyed.clear();
+            keyed.extend(
+                records
+                    .iter()
+                    .map(|&slot| (u32::from(classes.of[slot as usize]), slot)),
+            );
+            keyed.sort_unstable();
+            for (record, &(_, slot)) in records.iter_mut().zip(&keyed) {
+                *record = slot;
+            }
             rest = after;
         }
     }
@@ -460,7 +481,7 @@ impl SearchIndex {
         options: WeightedOptions,
     ) -> Result<Option<Kept>> {
         let unlimited = options.max_entries >= u32::MAX as usize;
-        if options.every_lane || !unlimited || self.store().len() >= INITIALS as usize {
+        if options.every_lane || !unlimited || self.store().len() >= WITHIN as usize {
             return Ok(None);
         }
         let schema = self.schema().fields();
@@ -531,6 +552,7 @@ impl<'a> Report<'a> {
         let mut numbers = vec![NONE; records.len() * fields];
         let mut values = Vec::with_capacity(fields);
         for (field, described) in index.schema().fields().iter().enumerate() {
+            let contained = &index.contained()[field];
             let mut keyed: Vec<(u64, u64, u32)> = collect(records.len(), |range| {
                 range
                     .filter(|&slot| index.store().is_active(slot))
@@ -539,7 +561,7 @@ impl<'a> Report<'a> {
                         let key = has_value(described, prepared)
                             .then(|| prepared.value_key())
                             .flatten()?;
-                        // Slots are below 2^31, checked by the caller.
+                        // Slots are below 2^30, checked by the caller.
                         #[allow(clippy::cast_possible_truncation)]
                         Some((partition_fingerprint(&records[slot]), key, slot as u32))
                     })
@@ -570,7 +592,8 @@ impl<'a> Report<'a> {
                 }
                 let keys = records[slot].fields()[field].acronym_keys();
                 let initials = if keys.initials == [0; 2] { 0 } else { INITIALS };
-                numbers[slot * fields + field] = (equal.len() - 1) as u32 | initials;
+                let within = if contained.holds(slot) { WITHIN } else { 0 };
+                numbers[slot * fields + field] = (equal.len() - 1) as u32 | initials | within;
             }
             #[allow(clippy::cast_possible_truncation)]
             starts.push(keyed.len() as u32);
@@ -585,12 +608,13 @@ impl<'a> Report<'a> {
         for values in &mut values {
             values.by_class(&classes);
         }
-        let mut order: Vec<usize> = (0..fields).collect();
         let lost = |field: usize| {
             let [equal, close, partial, different] = scale.weights.fields[field].bits;
             equal.max(close).max(partial) - different
         };
-        order.sort_by(|&a, &b| lost(b).total_cmp(&lost(a)));
+        let mut order: Vec<(f64, usize)> = (0..fields).map(|field| (-lost(field), field)).collect();
+        super::least_first(&mut order);
+        let order: Vec<usize> = order.into_iter().map(|(_, field)| field).collect();
         let lexical = (0..fields)
             .map(|field| index.lexical.iter().position(|lane| lane.field() == field))
             .collect();
@@ -652,7 +676,7 @@ impl<'a> Report<'a> {
             let stride = values.len().div_ceil(SAMPLED).max(1);
             let filed = |slot: usize| {
                 let number = self.numbers(slot)[field];
-                let value = (number & !INITIALS) as usize;
+                let value = (number & VALUE) as usize;
                 number != NONE && value.is_multiple_of(stride) && values.first(value) == slot
             };
             let lexical = &self.index.lexical[position];
@@ -769,7 +793,7 @@ impl<'a> Report<'a> {
                 records: 0,
             };
         }
-        let value = (number & !INITIALS) as usize;
+        let value = (number & VALUE) as usize;
         #[allow(clippy::cast_possible_truncation)] // Weights are below 2^10 bits.
         let equal = self.values[field].equal[value].ceil() as i16;
         Look {
@@ -1182,7 +1206,7 @@ impl<'a> Report<'a> {
         }
         for bound in bounds.iter().flatten().filter(|bound| bound.marked) {
             let codes = &mut marks.codes[bound.field];
-            let value = (bound.number & !INITIALS) as usize;
+            let value = (bound.number & VALUE) as usize;
             codes[value] = UNKNOWN;
             for (other, _) in self.alike[bound.field].of(value) {
                 codes[other as usize] = UNKNOWN;
@@ -1214,7 +1238,7 @@ impl<'a> Report<'a> {
         let held = fields.filter(|&field| field != lane && numbers[field] != NONE);
         held.map(|field| {
             let number = numbers[field];
-            let value = (number & !INITIALS) as usize;
+            let value = (number & VALUE) as usize;
             let alike = &self.alike[field];
             let known = alike.known.get(value).copied().flatten();
             let mut marked = false;
@@ -1255,7 +1279,7 @@ impl<'a> Report<'a> {
                 let read = earlier && lanes[field] >> level as u8 & 1 == 1;
                 if read { ELSEWHERE } else { bits }
             };
-            let value = (bound.number & !INITIALS) as usize;
+            let value = (bound.number & VALUE) as usize;
             let [_, close, partial, different] = self.bits[field];
             let equal = bits(Level::Equal, self.values[field].equal[value]);
             let close = bits(Level::Close, close);
@@ -1330,9 +1354,7 @@ impl<'a> Report<'a> {
         (block, first): (&Block, usize),
     ) -> u32 {
         let shared = match level {
-            Level::Equal => {
-                self.values[lane].equal[(self.numbers(left)[lane] & !INITIALS) as usize]
-            }
+            Level::Equal => self.values[lane].equal[(self.numbers(left)[lane] & VALUE) as usize],
             _ => self.bits[lane][level as usize],
         };
         let start = shared + bounds.iter().map(|bound| bound.highest).sum::<f32>();
@@ -1348,7 +1370,7 @@ impl<'a> Report<'a> {
             if bound.marked {
                 let codes = &marks.codes[bound.field];
                 for (most, &other) in most.iter_mut().zip(others) {
-                    let code = codes[(other & !INITIALS) as usize];
+                    let code = codes[(other & VALUE) as usize];
                     *most += bound.bits[usize::from(code)] - bound.highest;
                 }
             } else {
@@ -1389,10 +1411,11 @@ impl<'a> Report<'a> {
                 .map(|bits| bits - bound.bits[usize::from(UNKNOWN)]);
             let codes = bound.marked.then(|| marks.codes[field].as_slice());
             for ((most, &other), &similar) in most.iter_mut().zip(others).zip(&similar) {
-                let number = (other & !INITIALS) as usize;
+                let number = (other & VALUE) as usize;
                 let unknown = (other != bound.number)
                     & (other != missing)
                     & ((bound.number | other) & INITIALS == 0)
+                    & (bound.number & other & WITHIN == 0)
                     & codes.is_none_or(|codes| codes[number] == UNKNOWN);
                 let mut less = if similar >= close { 0.0 } else { lost[0] };
                 less = if similar >= partial { less } else { lost[1] };
@@ -1454,7 +1477,7 @@ impl<'a> Report<'a> {
             let lexical = &self.index.lexical[position];
             let filed = |slot: usize| {
                 let number = self.numbers(slot)[field];
-                number != NONE && values.first((number & !INITIALS) as usize) == slot
+                number != NONE && values.first((number & VALUE) as usize) == slot
             };
             let join = LexicalJoin::among(lexical, store, threshold, &filed, 1);
             let tasks = queries.chunks(TASK / 4).map(<[u32]>::to_vec).collect();
@@ -1594,7 +1617,7 @@ impl<'a> Report<'a> {
         // A removed record has no number.
         let number = |slot: u32| match self.numbers(slot as usize)[field] {
             NONE => None,
-            number => Some(number & !INITIALS),
+            number => Some(number & VALUE),
         };
         let mut others: Vec<u32> = Vec::new();
         // Slots of any record of a value; a join only holds the first one.
@@ -1606,7 +1629,7 @@ impl<'a> Report<'a> {
         } else {
             let found = lexical.search_from(store, query, threshold, every, from)?;
             let slots = found.matches.iter().map(|found| found.slot);
-            // Slots are below 2^31, checked by the caller.
+            // Slots are below 2^30, checked by the caller.
             any.extend(slots.filter_map(|slot| u32::try_from(slot).ok()));
         }
         let acronyms = self.index.acronyms.iter();
@@ -1614,6 +1637,11 @@ impl<'a> Report<'a> {
             for slots in acronyms.lists(store, query) {
                 any.extend(slots);
             }
+        }
+        let partly = threshold <= PARTIAL_SIMILARITY;
+        if partly {
+            let contained = self.index.contained()[field].lists(self.index, (first, field));
+            any.extend(contained.into_iter().flatten());
         }
         if !any.is_empty() {
             let later = |&other: &u32| values.first(other as usize) >= from;
@@ -1636,9 +1664,18 @@ impl<'a> Report<'a> {
                 let similarity = match &compact {
                     Some(compact) => compact.similarity(other as usize, threshold, compare),
                     None => compare(),
-                }?;
-                let level = Level::of(similarity, || false);
-                (level != Level::Different && similarity >= threshold).then_some((other, level))
+                };
+                let level = similarity
+                    .filter(|&similarity| similarity >= threshold)
+                    .map_or(Level::Different, |found| Level::of(found, || false));
+                if level != Level::Different {
+                    return Some((other, level));
+                }
+                let contains = || {
+                    let slot = values.first(other as usize);
+                    self.index.contains(field, first, slot)
+                };
+                (partly && contains()).then_some((other, Level::Partial))
             })
             .collect())
     }
@@ -1710,7 +1747,7 @@ impl<'a> Report<'a> {
             }
             let bits = &self.bits[field];
             most += if x == y {
-                self.values[field].equal[(x & !INITIALS) as usize]
+                self.values[field].equal[(x & VALUE) as usize]
             } else if field == lane {
                 bits[level as usize]
             } else if self.lexical[field].is_some() {
@@ -1728,7 +1765,7 @@ impl<'a> Report<'a> {
             let Some(position) = self.lexical[field] else {
                 continue;
             };
-            if x == y || x == NONE || y == NONE || field == lane || (x | y) & INITIALS != 0 {
+            if x == y || x == NONE || y == NONE || field == lane || untold(x, y) {
                 continue;
             }
             let threshold = lane_threshold(PARTIAL_SIMILARITY);
@@ -1761,13 +1798,16 @@ impl<'a> Report<'a> {
                 field_similarity(described, left, right)
             };
             let texts = &self.texts[field];
-            let [x, y] = [x, y].map(|number| (number & !INITIALS) as usize);
+            let [x, y] = [x, y].map(|number| (number & VALUE) as usize);
             let similarity = match texts.query(x) {
                 Some(text) => text.similarity(y, PARTIAL_SIMILARITY, compare),
                 None => compare(),
             };
             let bits = &self.bits[field];
-            let level = similarity.map_or(Level::Different, |found| Level::of(found, || false));
+            let mut level = similarity.map_or(Level::Different, |found| Level::of(found, || false));
+            if level == Level::Different && self.index.contains(field, left, right) {
+                level = Level::Partial;
+            }
             most += bits[level as usize] - bits[1].max(bits[2]).max(bits[3]);
             if most < self.needed {
                 return false;
@@ -1775,6 +1815,11 @@ impl<'a> Report<'a> {
         }
         true
     }
+}
+
+/// Whether two values may be alike although their letters say no.
+fn untold(x: u32, y: u32) -> bool {
+    (x | y) & INITIALS != 0 || x & y & WITHIN != 0
 }
 
 /// The rank of each field by the pairs of its lists of equal values, the
@@ -1845,6 +1890,7 @@ mod tests {
             .unwrap();
         let mut names = vec!["1987-03-14".to_owned(), "école du nord".into()];
         for town in ["lyon", "paris", "lille", "nantes", "brest", "rennes"] {
+            names.extend([town.to_owned(), format!("port of {town}, north quay")]);
             let institute = format!("national institute of rare earths in {town}");
             let initials = format!("nire{}", &town[..1]);
             names.extend([institute.replace("earth", "eart"), institute, initials]);
@@ -1868,6 +1914,8 @@ mod tests {
     #[test]
     fn each_value_finds_the_later_ones_alike_once() {
         let index = index();
+        // Every text that holds another, although no other field confirms any.
+        index.contained();
         let slots: Vec<usize> = index.store().active_slots().collect();
         let (weights, _) = index.fit_weights(&slots, false).unwrap();
         let scale = index.scale(weights);
@@ -1884,9 +1932,9 @@ mod tests {
         let position = report.lexical[0].unwrap();
         let filed = |slot: usize| {
             let number = report.numbers(slot)[0];
-            values.first((number & !INITIALS) as usize) == slot
+            values.first((number & VALUE) as usize) == slot
         };
-        let mut acronyms = 0;
+        let (mut acronyms, mut contained) = (0, 0);
         for threshold in [PARTIAL_SIMILARITY, CLOSE_SIMILARITY].map(lane_threshold) {
             let lexical = &index.lexical[position];
             let join = LexicalJoin::among(lexical, index.store(), threshold, &filed, 1).unwrap();
@@ -1896,7 +1944,10 @@ mod tests {
                     let slot = values.first(other);
                     let field = &index.schema().fields()[0];
                     let [a, b] = [first, slot].map(|slot| &records[slot].fields()[0]);
-                    let similarity = field_similarity(field, a, b)?;
+                    let mut similarity = field_similarity(field, a, b)?;
+                    if threshold < 0.8 && similarity < 0.7 && index.contains(0, first, slot) {
+                        similarity = PARTIAL_SIMILARITY;
+                    }
                     let kept = other != value
                         && similarity >= threshold
                         && records[slot].partition() == records[first].partition()
@@ -1918,15 +1969,19 @@ mod tests {
                 let text = |value: usize| records[values.first(value)].fields()[0].state.clone();
                 let short = |state| matches!(state, FieldState::Text(text) if text.len() == 5);
                 let others = expected.iter().map(|&(other, _)| other as usize);
+                let held = |&other: &usize| index.contains(0, first, values.first(other));
+                contained += others.clone().filter(held).count();
                 acronyms += others.filter(|&other| short(text(other))).count();
             }
         }
         assert!(acronyms > 10, "{acronyms}");
+        assert!(contained > 50, "{contained}");
     }
 
     /// Persons of two countries with typos, long mails and any fields missing, more sets
-    /// of them than there are classes.
-    fn persons(count: usize, mode: TextMode) -> SearchIndex {
+    /// of them than there are classes. When `told`, one record now and then says
+    /// more than another, or less.
+    fn persons(count: usize, mode: TextMode, told: bool) -> SearchIndex {
         let path = |name: &str| FieldPath::parse(name).unwrap();
         let fields = ["name", "born", "code", "town", "mail", "work"];
         let mut schema = Schema::builder().partition_by(path("country"));
@@ -1950,8 +2005,12 @@ mod tests {
         let mut records = Vec::new();
         while records.len() < count {
             let mail = words[below(7)];
+            let mut name = format!("{} {}son", words[below(7)], words[below(7)]);
+            if told {
+                name = format!("{name} the {}th", below(200));
+            }
             let person = [
-                format!("{} {}son", words[below(7)], words[below(7)]),
+                name,
                 format!("19{}-0{}-1{}", 50 + below(40), 1 + below(9), below(9)),
                 format!("ab{} {}cd", below(40), below(9)),
                 towns[below(5)].to_owned(),
@@ -1976,6 +2035,12 @@ mod tests {
                     } else if below(5) == 0 {
                         text.remove(below(text.len()));
                     }
+                    match told.then(|| below(16)) {
+                        Some(0) => text += " north",
+                        Some(1) => text += " and marie",
+                        Some(2 | 3) => text.truncate(4),
+                        _ => {}
+                    }
                     if below(4) != 0 {
                         entries.push(((*field).to_owned(), Value::Str(text)));
                     }
@@ -1990,12 +2055,26 @@ mod tests {
 
     #[test]
     fn pairs_are_the_same_whatever_is_kept_and_read_at_once() {
-        same_pairs(&persons(600, TextMode::Lexical));
+        same_pairs(&persons(600, TextMode::Lexical, false));
     }
 
     #[test]
     fn pairs_by_edits_are_the_same_whatever_is_kept_and_read_at_once() {
-        same_pairs(&persons(600, TextMode::Edit));
+        same_pairs(&persons(600, TextMode::Edit, false));
+    }
+
+    #[test]
+    fn pairs_of_texts_that_hold_others_are_the_same_too() {
+        let index = persons(900, TextMode::Lexical, true);
+        let held = |contained: &super::super::Contained| {
+            (0..900).filter(|&slot| contained.holds(slot)).count()
+        };
+        let held: Vec<usize> = index.contained().iter().map(held).collect();
+        assert!(
+            held.iter().filter(|&&held| held > 50).count() > 3,
+            "{held:?}"
+        );
+        same_pairs(&index);
     }
 
     fn same_pairs(index: &SearchIndex) {

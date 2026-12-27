@@ -280,7 +280,7 @@ impl SearchIndex {
                 }
             })
             .collect();
-        report.groups.sort_unstable_by_key(|group| group.members[0]);
+        crate::groups::by_first(&mut report.groups);
         Ok((report, learned))
     }
 

@@ -22,7 +22,7 @@ use crate::lexical::join::LexicalJoin;
 use crate::search::lane_threshold;
 
 use super::{
-    CLOSE, ENTRY_COST, EQUAL, INITIALS, Kept, List, NONE, PARTIAL, Report, single, single_count,
+    CLOSE, ENTRY_COST, EQUAL, Kept, List, NONE, PARTIAL, Report, VALUE, single, single_count,
 };
 
 /// Records of one value and class from which a second field may be read.
@@ -183,7 +183,7 @@ impl Report<'_> {
     fn value(&self, slot: usize, field: usize) -> u32 {
         match self.numbers(slot)[field] {
             NONE => NONE,
-            number => number & !INITIALS,
+            number => number & VALUE,
         }
     }
 
@@ -349,6 +349,8 @@ impl Report<'_> {
                 .flat_map(|acronyms| acronyms.lists(store, query))
                 .flatten(),
         );
+        let contained = self.index.contained()[field].lists(self.index, (left, field));
+        others.extend(contained.into_iter().flatten());
         if others.len() > joined {
             others.sort_unstable();
             others.dedup();

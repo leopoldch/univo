@@ -91,7 +91,7 @@ Without `model`, Univo uses its 15 MB multilingual default. The model downloads 
 - **One record for each group.** `merge(records, groups)` proposes it by rules you choose, with the source of each value, and changes nothing ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#one-record-for-each-group), new after 1.0.2).
 - **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
 - **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.
-- **Fast, exact by default, and light.** 100,000 names deduplicated by meaning in 4.5 s on an Apple M2 (1.0.2). Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.0 to 2.3 MiB, no Python dependency.
+- **Fast, exact by default, and light.** 100,000 names deduplicated by meaning in 4.5 s on an Apple M2 (1.0.2). Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.0 to 2.3 MiB (1.0.2), no Python dependency.
 
 ## New records as they arrive
 

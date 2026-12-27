@@ -69,10 +69,12 @@ The size of the corrections was chosen with the library, on the same halves, by 
 
 Larger corrections learn faster on the small dataset, and make the groups of `historical_50k` worse than without any answer. The smaller ones do not. These runs are not published.
 
+These tables predate [held words](../reference/scoring.md#held-words), which raise the figures of Chicago and of restaurants without answers, and hardly move those of `historical_50k`.
+
 Measured afterwards with the library, against Dedupe, on the other half: [record benchmark](../../benchmarks/records/README.md#answers-from-a-person).
 
 ## Limits
 
-- **Levels, not similarities.** A field has four levels. When two texts of one entity are often below 0.7 alike, such as an address with and without its building, no answer can tell them from two addresses.
+- **Levels, not similarities.** A field has four levels. When two texts of one entity are often below 0.7 alike, and neither [holds the words of the other](../reference/scoring.md#held-words), no answer can tell them from two different ones.
 - **The missing values of a field are not corrected**: they still weigh nothing.
 - **Not for scores.** Labels need `min_probability`. Choose a `min_score` on labelled pairs yourself.

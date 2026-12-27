@@ -169,7 +169,7 @@ impl SearchIndex {
         let (mut rows, mut levels) = (Vec::new(), Levels::default());
         let mut bits = Vec::with_capacity(labels.len());
         for &(left, right) in labels.keys() {
-            self.level_codes(left, &[right], &lexical, &mut levels)?;
+            self.level_codes(left, &[right], &lexical, self.held(), &mut levels)?;
             bits.push(scale.row_weight(left, &levels.rows));
             rows.extend_from_slice(&levels.rows);
         }
@@ -199,7 +199,7 @@ impl SearchIndex {
         let mut scale = self.scale(weights);
         self.apply_labels(&mut scale, &mut fit)?;
 
-        let learning = self.learning(&self.learned_from(), false);
+        let learning = self.learning(&self.learned_from(), false, self.held());
         let fields = self.schema().fields().len();
         let per_combination = crate::fold_queries(
             learning.sample.clone(),

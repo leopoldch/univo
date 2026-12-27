@@ -167,6 +167,7 @@ impl SearchIndex {
         };
         query.dense = dense;
         query.lanes = lanes;
+        query.contained = self.contained();
         let mut result = SearchResult::default();
         if wanted.exhaustive {
             let partition = self.partition(query.record);
@@ -184,7 +185,8 @@ impl SearchIndex {
     /// field similarity of at least `lane`, reading at most `max_entries` of
     /// each lane, or every record of its partition when `exhaustive`. They
     /// are not compared: a veto may still forbid the pair. `lists` stand for
-    /// those of the lexical indexes, when made for this record.
+    /// those of the lexical indexes, when made for this record, and
+    /// `contained` lists the texts that hold the words of others.
     pub(crate) fn proposed(
         &self,
         slot: usize,
@@ -192,9 +194,11 @@ impl SearchIndex {
         max_entries: usize,
         exhaustive: bool,
         lists: &[Option<Lists>],
+        contained: &[crate::weighted::Contained],
     ) -> Result<Vec<usize>> {
         let mut query = self.stored_query(slot)?;
         query.lists = lists;
+        query.contained = contained;
         let mut found = if exhaustive {
             let partition = self.partition(query.record).iter();
             partition.map(|&slot| slot as usize).collect()

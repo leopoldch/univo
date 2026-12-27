@@ -1,6 +1,6 @@
 //! The candidate lanes of a search, one per field, and their union.
 
-use univo_core::{ACRONYM_SIMILARITY, Error, Result};
+use univo_core::{ACRONYM_SIMILARITY, Error, PARTIAL_SIMILARITY, Result};
 
 use super::{Query, SearchIndex, SearchOptions, SearchResult, check_options, lane_threshold};
 use crate::dense::extend_within;
@@ -139,9 +139,33 @@ impl SearchIndex {
             }
         }
 
+        self.read_contained(query, options, &mut candidates, result);
         candidates.sort_unstable();
         candidates.dedup();
         Ok(candidates)
+    }
+
+    /// The records whose text holds the words of the query's, or is held by
+    /// it, for reports that take this for a partial likeness.
+    fn read_contained(
+        &self,
+        query: &Query<'_>,
+        options: SearchOptions,
+        candidates: &mut Vec<usize>,
+        result: &mut SearchResult,
+    ) {
+        let Some(slot) = query.slot else {
+            return;
+        };
+        let threshold = lane_threshold(options.min_score);
+        for (field, contained) in query.contained.iter().enumerate() {
+            let lane = query.lane(field, threshold);
+            if lane.is_some_and(|lane| lane <= PARTIAL_SIMILARITY) {
+                let lists = contained.lists(self, (slot, field));
+                let (_, stopped) = read_lists(&lists, options.max_entries, candidates);
+                result.truncated |= stopped;
+            }
+        }
     }
 }
 
