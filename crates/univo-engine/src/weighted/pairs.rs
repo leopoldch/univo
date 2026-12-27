@@ -12,7 +12,9 @@
 //! Two fields that differ take bits away, so a pair that agrees only on what
 //! was left out weighs less than those levels when both records hold the
 //! fields that were read. A record therefore chooses once for each *class* of
-//! others, those that hold the same fields ([`Classes`]).
+//! others, those that hold the same fields ([`Classes`]). A pair is found from
+//! the record whose fields are the less common, so that only those few read
+//! the lanes that unusual records ask for.
 //!
 //! - **Equal values** are read from the records of each value.
 //! - **Close and partial likenesses** depend on the two values only: each
@@ -20,9 +22,13 @@
 //!   records that hold them, then the records of two alike values are
 //!   paired.
 //!
-//! Most pairs so proposed share one value and nothing else. The numbers of
-//! their values, then the sizes and signatures of their texts, bound what
-//! they can weigh, and only the pairs that may reach the minimum are compared.
+//! Most pairs so proposed share one value and nothing else. The values alike
+//! each one are found before any record is compared and kept ([`Alike`]): a
+//! record then marks those alike its own, and reads the level of a field from
+//! the number of the other value ([`Marks`]). Where they are not kept, the
+//! sizes and signatures of the texts bound that level. A pair that an earlier
+//! lane also reads is left to it. Only the pairs that may still reach the
+//! minimum are compared.
 //! The bounds never reject a pair that reaches it, and the weight that
 //! decides is the one every other path computes: the report is the same.
 
@@ -30,8 +36,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use univo_core::{
-    CLOSE_SIMILARITY, FieldKind, FieldState, Level, NormalizedValue, PARTIAL_SIMILARITY, Result,
-    TextMode, field_similarity, has_value, partition_fingerprint,
+    CLOSE_SIMILARITY, CompactTexts, FieldKind, FieldState, Level, NormalizedValue,
+    PARTIAL_SIMILARITY, Result, TextMode, field_similarity, has_value, partition_fingerprint,
 };
 
 use super::{Kept, Ranked, Scale, WeightedOptions};
@@ -47,17 +53,22 @@ const NONE: u32 = u32::MAX;
 const INITIALS: u32 = 1 << 31;
 /// Bits added to every bound against rounding.
 const SLACK: f32 = 1e-3;
-/// Steps the bits left out are counted in, rounded up.
-const STEPS: usize = 128;
+/// Amounts of bits left out among which the cheapest choice of each is kept.
+const STEPS: usize = 64;
 /// Values joined, and searched in that join, to estimate what searching the
 /// join of a field costs.
 const SAMPLED: usize = 16_384;
 const SEARCHED: usize = 256;
-/// Cost of reading an entry of a join, a pair of a list of equal values being
-/// 1.
-const ENTRY_COST: f32 = 0.3;
+/// Cost of reading an entry of a join, building it included, a pair of a list
+/// of equal values being 1. From 1.5 to 6, times do not change.
+const ENTRY_COST: f32 = 3.0;
 /// Records, or values, one task reads.
 const TASK: usize = 256;
+/// Pairs of alike values kept for each record, at most: 8 bytes each.
+const MOST_ALIKE: usize = 8;
+/// Entries read for each record, at most, to know all the values alike each
+/// one in a field where fewer are asked for.
+const COMPLETED: f32 = 16.0;
 
 const EQUAL: u8 = 1 << Level::Equal as u8;
 const CLOSE: u8 = 1 << Level::Close as u8;
@@ -65,14 +76,24 @@ const PARTIAL: u8 = 1 << Level::Partial as u8;
 
 /// Cost of a pair of records with alike values, whose lists are short and
 /// each in its own place in memory, a pair of a list of equal values being 1.
-const ALIKE_COST: f32 = 4.0;
+const ALIKE_COST: f32 = 12.0;
 /// Records from which a list is compared by batches.
 const SHORT: usize = 8;
-/// Records of a list one task compares with the others: they stay in the
-/// cache, and a very common value is shared among the threads.
+/// Records compared with each record of a task before the next ones: they
+/// stay in the cache.
 const PART: usize = 2_048;
+/// Set in the number of a value partly alike another, in [`Alike`].
+const PARTLY: u32 = 1 << 31;
+
+/// What a record knows of a value of a field, in [`Marks`]: nothing, that it
+/// is equal, close or partly alike its own, or that there is none.
+const UNKNOWN: u8 = 0;
+const SAME: u8 = 1;
+const NEAR: u8 = 2;
+const PARTLY_NEAR: u8 = 3;
+const MISSING: u8 = 4;
 /// Classes of records at most.
-const CLASSES: usize = 8;
+const CLASSES: usize = 16;
 
 /// The records by the fields they hold a value in.
 struct Classes {
@@ -89,8 +110,102 @@ struct Classes {
 /// the order of the lists of one field: a list is then read in order, not
 /// from a place in memory for each of its records.
 struct Block {
+    /// The number of a missing value is that of the values of the field.
     numbers: Vec<Vec<u32>>,
+    /// Of the fields whose alike values are not all known.
     texts: Vec<Option<TextBlock>>,
+}
+
+/// The values alike each value of one field, found before any pair of records
+/// is compared.
+#[derive(Default)]
+struct Alike {
+    /// Where the values alike each one start in `values`, and the end; empty
+    /// when none are kept.
+    starts: Vec<u32>,
+    /// Numbers, with [`PARTLY`].
+    values: Vec<u32>,
+    /// The lowest level from which each value knows all those alike it.
+    known: Vec<Option<Level>>,
+    /// Whether every value knows all those alike it.
+    complete: bool,
+}
+
+impl Alike {
+    /// The values alike `value`, with their level.
+    fn of(&self, value: usize) -> impl Iterator<Item = (u32, Level)> + '_ {
+        let places = match self.starts.get(value..value + 2) {
+            Some(ends) => ends[0] as usize..ends[1] as usize,
+            None => 0..0,
+        };
+        self.values[places].iter().map(|&other| {
+            let partly = other & PARTLY != 0;
+            let level = if partly { Level::Partial } else { Level::Close };
+            (other & !PARTLY, level)
+        })
+    }
+
+    /// `pairs` in order of their first value.
+    fn new(values: usize, pairs: &[Vec<(u32, u32)>], known: Vec<Option<Level>>) -> Self {
+        let mut starts = vec![0u32; values + 1];
+        for &(value, _) in pairs.iter().flatten() {
+            starts[value as usize + 1] += 1;
+        }
+        for value in 0..values {
+            starts[value + 1] += starts[value];
+        }
+        let mut next = starts.clone();
+        let mut found = vec![0; starts[values] as usize];
+        for &(value, other) in pairs.iter().flatten() {
+            let place = &mut next[value as usize];
+            found[*place as usize] = other;
+            *place += 1;
+        }
+        let complete = known.iter().all(|&known| known == Some(Level::Partial));
+        Self {
+            starts,
+            values: found,
+            known,
+            complete,
+        }
+    }
+}
+
+/// How the value of one record compares with every value of each field, for
+/// one thread. All [`UNKNOWN`] between two records.
+struct Marks {
+    codes: Vec<Vec<u8>>,
+}
+
+/// How a record bounds one field of the others.
+#[derive(Clone, Copy)]
+struct Bound {
+    field: usize,
+    number: u32,
+    /// The lowest level from which the values alike are all known.
+    known: Option<Level>,
+    /// Whether the marks hold the values alike; otherwise only an equal one
+    /// is told from the others.
+    marked: bool,
+    /// The most the field adds to a pair of this lane, by what is known of
+    /// the other value.
+    bits: [f32; 5],
+    highest: f32,
+    /// The most an unknown value adds when its text cannot be close, then
+    /// not even partly alike.
+    unlike: [f32; 2],
+}
+
+/// The bits of a level that an earlier lane reads: the pair is its own.
+const ELSEWHERE: f32 = -1e4;
+
+/// Records at places of the lists of a field, all of one class, that a value
+/// proposes at a level.
+#[derive(Clone)]
+struct List {
+    level: Level,
+    class: usize,
+    places: Range<usize>,
 }
 
 /// A value as the choice of lanes sees it. Records whose values look the same
@@ -98,9 +213,10 @@ struct Block {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Look {
     held: bool,
-    /// Bits an equal value adds, in halves, rounded up.
+    /// Bits an equal value adds, in halves, rounded up. In the last look of a
+    /// plan, which is that of the partition, the class of the record.
     equal: i16,
-    /// Records that hold the value, as a power of the square root of two.
+    /// Records that hold the value, as a power of two.
     records: u8,
 }
 
@@ -179,9 +295,18 @@ struct Values {
     slots: Vec<u32>,
     /// The bits an equal value adds, by value.
     equal: Vec<f32>,
+    /// The first value of each partition, in order.
+    partitions: Vec<u32>,
 }
 
 impl Values {
+    /// The values of the partition of `value`.
+    fn partition(&self, value: u32) -> Range<u32> {
+        let after = self.partitions.partition_point(|&first| first <= value);
+        let end = self.partitions.get(after).copied();
+        self.partitions[after - 1]..end.unwrap_or(u32::MAX)
+    }
+
     fn len(&self) -> usize {
         self.equal.len()
     }
@@ -231,11 +356,18 @@ struct Report<'a> {
     bits: Vec<[f32; 4]>,
     /// For each field, the position of its lexical index, if it is a text.
     lexical: Vec<Option<usize>>,
+    /// The values of each field by number; none for a field that is no text.
+    texts: Vec<CompactTexts>,
     /// Fields in the order the bounds of a block read them: those whose
     /// difference takes the most away first.
     order: Vec<usize>,
+    /// The rank of each field among the lanes: a pair belongs to the first
+    /// that proposes it, those of the shortest lists first.
+    ranks: Vec<usize>,
+    /// What finding the values alike one costs, for each field: from a
     /// partial likeness, and from a close one.
     searches: Vec<[f32; 2]>,
+    alike: Vec<Alike>,
 }
 
 /// Runs `make` over ranges of [`TASK`] that cover `0..len`, in parallel
@@ -297,21 +429,41 @@ impl SearchIndex {
         if report.room() <= 0.0 {
             return Ok(None);
         }
-        report.searches = report.searches();
-        (report.plans, report.lanes) = report.plan(records.len());
-        let mut kept = Kept::new(options.limit);
-        for field in 0..report.fields {
-            let block = report.block(field);
-            kept = kept.merge(report.equal_values(field, &block)?);
-            if let Some(position) = report.lexical[field] {
-                kept = kept.merge(report.alike_values(field, position, &block)?);
-            }
-        }
-        Ok(Some(kept))
+        // Read for the texts too long for a join.
+        self.build_lists(|index| !index.is_joined());
+        report.pairs(MOST_ALIKE).map(Some)
     }
 }
 
 impl<'a> Report<'a> {
+    /// The pairs, keeping at most `most_alike` pairs of alike values for each
+    /// record: those of a field with more are read as they are found.
+    fn pairs(&mut self, most_alike: usize) -> Result<Kept> {
+        self.texts = self.texts();
+        self.searches = self.searches();
+        (self.plans, self.lanes) = self.plan(self.index.store().records().len());
+        let mut too_many = Vec::new();
+        for field in 0..self.fields {
+            let alike = match self.lexical[field] {
+                Some(position) => self.alike_values(field, position, most_alike)?,
+                None => Some(Alike::default()),
+            };
+            if alike.is_none() {
+                too_many.push(field);
+            }
+            self.alike.push(alike.unwrap_or_default());
+        }
+        let mut kept = Kept::new(self.options.limit);
+        for field in 0..self.fields {
+            let block = self.block(field);
+            kept = kept.merge(self.known_values(field, &block)?);
+            if let Some(position) = self.lexical[field].filter(|_| too_many.contains(&field)) {
+                kept = kept.merge(self.too_many_alike(field, position, &block)?);
+            }
+        }
+        Ok(kept)
+    }
+
     fn new(
         index: &'a SearchIndex,
         scale: &'a Scale,
@@ -343,12 +495,16 @@ impl<'a> Report<'a> {
                 keyed.sort_unstable();
             }
             let (mut starts, mut equal) = (Vec::new(), Vec::new());
+            let mut partitions = Vec::new();
             let mut last = None;
             // Fewer values than slots.
             #[allow(clippy::cast_possible_truncation)]
             for (place, &(partition, key, slot)) in keyed.iter().enumerate() {
                 let slot = slot as usize;
                 if last != Some((partition, key)) {
+                    if last.is_none_or(|(before, _)| before != partition) {
+                        partitions.push(equal.len() as u32);
+                    }
                     last = Some((partition, key));
                     starts.push(place as u32);
                     let share = scale.common(index, field, slot).map(|(_, share)| share);
@@ -366,6 +522,7 @@ impl<'a> Report<'a> {
                 starts,
                 slots: keyed.into_iter().map(|(_, _, slot)| slot).collect(),
                 equal,
+                partitions,
             });
         }
         let classes = Classes::new(&numbers, fields);
@@ -387,6 +544,7 @@ impl<'a> Report<'a> {
             options,
             needed: single(needed) - SLACK,
             fields,
+            ranks: ranks(&values),
             values,
             numbers,
             classes,
@@ -398,9 +556,33 @@ impl<'a> Report<'a> {
                 .iter()
                 .map(|field| field.bits.map(single))
                 .collect(),
+            texts: Vec::new(),
             lexical,
             order,
             searches: Vec::new(),
+            alike: Vec::new(),
+        }
+    }
+
+    /// The distinct texts of each field, by number.
+    fn texts(&self) -> Vec<CompactTexts> {
+        use rayon::prelude::*;
+        let records = self.index.store().records();
+        let compact = |field: usize| {
+            if self.lexical[field].is_none() {
+                return CompactTexts::default();
+            }
+            let values = &self.values[field];
+            let first = (0..values.len()).map(|value| values.first(value));
+            CompactTexts::new(
+                &self.index.schema().fields()[field],
+                first.map(|slot| &records[slot].fields()[field]),
+            )
+        };
+        if rayon::current_thread_index().is_some() {
+            (0..self.fields).into_par_iter().map(compact).collect()
+        } else {
+            (0..self.fields).map(compact).collect()
         }
     }
 
@@ -418,7 +600,7 @@ impl<'a> Report<'a> {
             };
             let lexical = &self.index.lexical[position];
             let threshold = lane_threshold(threshold);
-            let Some(join) = LexicalJoin::among(lexical, store, threshold, &filed) else {
+            let Some(join) = LexicalJoin::among(lexical, store, threshold, &filed, stride) else {
                 return 0.0;
             };
             let queries = (0..values.len()).step_by(values.len().div_ceil(SEARCHED).max(1));
@@ -474,8 +656,8 @@ impl<'a> Report<'a> {
                 let record = &self.index.store().records()[slot];
                 looks.push(Look {
                     held: true,
-                    equal: 0,
-                    records: root_power(self.index.partition(record).len()),
+                    equal: i16::from(self.classes.of[slot]),
+                    records: power(self.index.partition(record).len()),
                 });
                 #[allow(clippy::cast_possible_truncation)] // Fewer plans than slots.
                 let next = known.len() as u32;
@@ -532,7 +714,7 @@ impl<'a> Report<'a> {
         Look {
             held: true,
             equal,
-            records: root_power(self.values[field].records(value).len()),
+            records: power(self.values[field].records(value).len()),
         }
     }
 
@@ -546,9 +728,9 @@ impl<'a> Report<'a> {
         let mut lanes = vec![0u8; self.classes.held.len() * self.fields];
         // Levels searched already, for a larger class: the search is paid.
         let mut searched = vec![0u8; self.fields];
-        let mut order: Vec<usize> = (0..self.classes.held.len()).collect();
-        order.sort_by(|&a, &b| self.classes.shares[b].total_cmp(&self.classes.shares[a]));
-        for class in order {
+        // A record finds those of its class and of the more common ones.
+        let own = usize::try_from(looks[self.fields].equal).unwrap_or(0);
+        for class in 0..=own {
             let lanes = &mut lanes[class * self.fields..(class + 1) * self.fields];
             self.choose_for(looks, class, &searched, lanes);
             for (searched, &read) in searched.iter_mut().zip(lanes.iter()) {
@@ -573,33 +755,43 @@ impl<'a> Report<'a> {
                 different.max(0.0)
             }
         };
-        let pairs = power_of_root(looks[self.fields].records) * self.classes.shares[class];
+        // Two records of a class: the earlier one finds the later one.
+        let own = usize::try_from(looks[self.fields].equal) == Ok(class);
+        let share = self.classes.shares[class] * if own { 0.5 } else { 1.0 };
+        let pairs = count_of(looks[self.fields].records);
         let held = (0..self.fields).filter(|&field| looks[field].held);
         // Above 0: at least the room of the report.
-        let step = (self.needed - held.map(least).sum::<f32>()) / single_count(STEPS);
-        let mut costs = [f32::INFINITY; STEPS];
-        costs[0] = 0.0;
+        let room = self.needed - held.map(least).sum::<f32>();
+        // The least cost of each amount, with the exact bits it leaves out.
+        let mut costs = [(f32::INFINITY, 0.0f32); STEPS];
+        costs[0].0 = 0.0;
         // The levels read and the state before, by field and state.
         let mut from = vec![[(0u8, 0u8); STEPS]; self.fields];
-        for field in 0..self.fields {
-            let mut next = [f32::INFINITY; STEPS];
-            let choices = self.choices(field, looks[field], pairs, searched[field], class);
+        for (field, from) in from.iter_mut().enumerate() {
+            let mut next = [(f32::INFINITY, 0.0); STEPS];
+            let choices = self.choices(field, looks[field], pairs, searched[field], share);
             for &(levels, bits, cost) in choices.iter().flatten() {
-                let used = steps((bits - least(field)).max(0.0) / step);
-                for state in 0..STEPS.saturating_sub(used) {
-                    let total = costs[state] + cost;
-                    if total < next[state + used] {
-                        next[state + used] = total;
-                        #[allow(clippy::cast_possible_truncation)] // Below 128.
-                        let before = state as u8;
-                        from[field][state + used] = (levels, before);
+                let more = (bits - least(field)).max(0.0);
+                for (state, &(before, left_out)) in costs.iter().enumerate() {
+                    if before == f32::INFINITY {
+                        continue;
+                    }
+                    let (total, left_out) = (before + cost, left_out + more);
+                    if left_out < room {
+                        let after = step(left_out / room);
+                        if total < next[after].0 {
+                            next[after] = (total, left_out);
+                            #[allow(clippy::cast_possible_truncation)] // Below 64.
+                            let before = state as u8;
+                            from[after] = (levels, before);
+                        }
                     }
                 }
             }
             costs = next;
         }
         let mut state = (0..STEPS)
-            .min_by(|&a, &b| costs[a].total_cmp(&costs[b]))
+            .min_by(|&a, &b| costs[a].0.total_cmp(&costs[b].0))
             .unwrap_or(0);
         for field in (0..self.fields).rev() {
             let (levels, before) = from[field][state];
@@ -610,7 +802,7 @@ impl<'a> Report<'a> {
 
     /// What a record can read of a field: levels, the most bits a pair can
     /// have at the levels left out, and the cost of those read against
-    /// `pairs` records of `class`. The levels of `searched` were already
+    /// a `share` of `pairs` records. The levels of `searched` were already
     /// found, for another class.
     fn choices(
         &self,
@@ -618,7 +810,7 @@ impl<'a> Report<'a> {
         look: Look,
         pairs: f32,
         searched: u8,
-        class: usize,
+        share: f32,
     ) -> [Option<(u8, f32, f32)>; 4] {
         let every = match (look.held, self.lexical[field]) {
             (false, _) => 0,
@@ -632,14 +824,10 @@ impl<'a> Report<'a> {
             return choices;
         }
         let chance = &self.scale.weights.fields[field].u;
-        let expected = |level: Level| ALIKE_COST * single(chance[level as usize]) * pairs;
-        let records = power_of_root(look.records);
+        let expected = |level: Level| ALIKE_COST * single(chance[level as usize]) * pairs * share;
+        let records = count_of(look.records);
         let mut levels = [
-            (
-                f32::from(look.equal) / 2.0,
-                EQUAL,
-                (records - 1.0) * self.classes.shares[class],
-            ),
+            (f32::from(look.equal) / 2.0, EQUAL, (records - 1.0) * share),
             (self.bits[field][1], CLOSE, expected(Level::Close)),
             (self.bits[field][2], PARTIAL, expected(Level::Partial)),
         ];
@@ -668,22 +856,22 @@ impl<'a> Report<'a> {
         choices
     }
 
-    /// The pairs of records that hold one value of `field`, for the records
-    /// that read it.
-    fn equal_values(&self, field: usize, block: &Block) -> Result<Kept> {
+    /// The pairs of records that hold one value of `field`, or two that are
+    /// known to be alike, for the records that read them.
+    fn known_values(&self, field: usize, block: &Block) -> Result<Kept> {
         let values = &self.values[field];
-        let reading = self.reading(field, Level::Equal);
-        // A task reads short lists, or a part of a long one.
+        let reading = self.readings(field);
+        // A task compares the records of several values, or some of one.
         let mut tasks: Vec<(Range<usize>, Range<usize>)> = Vec::new();
         let (mut first, mut held) = (0, 0);
         for value in 0..values.len() {
             let places = values.places(value);
             held += places.len();
-            if places.len() > PART {
+            if places.len() > TASK {
                 tasks.push((first..value, 0..usize::MAX));
-                let parts = places.clone().step_by(PART);
-                tasks.extend(parts.map(|at| (value..value + 1, at..at + PART)));
-            } else if held > PART {
+                let parts = places.clone().step_by(TASK);
+                tasks.extend(parts.map(|at| (value..value + 1, at..at + TASK)));
+            } else if held > TASK {
                 tasks.push((first..value + 1, 0..usize::MAX));
             } else {
                 continue;
@@ -691,34 +879,63 @@ impl<'a> Report<'a> {
             (first, held) = (value + 1, 0);
         }
         tasks.push((first..values.len(), 0..usize::MAX));
-        crate::fold_queries(
+        let state = crate::fold_queries(
             tasks,
-            || Kept::new(self.options.limit),
-            |mut kept, (held, part)| {
+            || (Kept::new(self.options.limit), self.marks(), Vec::new()),
+            |(mut kept, mut marks, mut lists), (held, part)| {
                 for value in held {
                     let places = values.places(value);
+                    let lefts = places.start.max(part.start)..places.end.min(part.end);
+                    lists.clear();
                     if places.len() > 1 {
-                        let rights = places.start.max(part.start)..places.end.min(part.end);
-                        let lane = (Level::Equal, field);
-                        self.scan((places, rights), lane, &reading, block, &mut kept)?;
+                        self.list(field, value, Level::Equal, &mut lists);
                     }
+                    for (other, level) in self.alike[field].of(value) {
+                        self.list(field, other as usize, level, &mut lists);
+                    }
+                    self.compare(
+                        field,
+                        lefts,
+                        &lists,
+                        &reading,
+                        block,
+                        (&mut marks, &mut kept),
+                    )?;
                 }
-                Ok(kept)
+                Ok((kept, marks, lists))
             },
-            Kept::merge,
-        )
+            |(kept, marks, lists), (other, _, _)| (kept.merge(other), marks, lists),
+        )?;
+        Ok(state.0)
+    }
+
+    /// Adds the records of `value`, which another proposes at `level`, by
+    /// class.
+    fn list(&self, field: usize, value: usize, level: Level, lists: &mut Vec<List>) {
+        let values = &self.values[field];
+        let classes = self.classes.split(&values.slots, values.places(value));
+        lists.extend(classes.map(|(class, places)| List {
+            level,
+            class,
+            places,
+        }));
+    }
+
+    /// Whether the records of `field` read each level.
+    fn readings(&self, field: usize) -> [Vec<u16>; 3] {
+        [Level::Equal, Level::Close, Level::Partial].map(|level| self.reading(field, level))
     }
 
     /// Whether the record at each place of the lists of `field` reads `level`
     /// against each class, one bit each.
-    fn reading(&self, field: usize, level: Level) -> Vec<u8> {
+    fn reading(&self, field: usize, level: Level) -> Vec<u16> {
         let slots = &self.values[field].slots;
         let classes = 0..self.classes.held.len();
         collect(slots.len(), |places| {
             let read = |&slot: &u32| {
                 classes.clone().fold(0, |read, class| {
                     let lanes = self.lanes(slot as usize, class)[field];
-                    read | (lanes >> level as u8 & 1) << class
+                    read | u16::from(lanes >> level as u8 & 1) << class
                 })
             };
             slots[places].iter().map(read).collect()
@@ -726,56 +943,195 @@ impl<'a> Report<'a> {
     }
 
     /// The pairs of the records at the places `lefts` of the lists of
-    /// `field`, for those that read `level` as `reading` says, with the later
-    /// records at the places `rights`.
-    fn scan(
+    /// `field`, which hold one value, with the later records of `lists`, for
+    /// those that read their level as `reading` says.
+    fn compare(
         &self,
-        (lefts, rights): (Range<usize>, Range<usize>),
-        (level, field): (Level, usize),
-        reading: &[u8],
+        field: usize,
+        lefts: Range<usize>,
+        lists: &[List],
+        reading: &[Vec<u16>; 3],
         block: &Block,
-        kept: &mut Kept,
+        (marks, kept): (&mut Marks, &mut Kept),
     ) -> Result<()> {
-        let any = reading[lefts.clone()]
-            .iter()
-            .fold(0, |any, read| any | read);
-        if any == 0 {
-            return Ok(());
-        }
         let slots = &self.values[field].slots;
-        for (class, places) in self.classes.split(slots, rights) {
-            if any >> class & 1 == 0 {
-                continue;
-            }
-            for left in lefts.clone() {
-                if reading[left] >> class & 1 == 0 {
-                    continue;
-                }
-                let left = slots[left] as usize;
-                let later = after(&slots[places.clone()], left);
-                if later.len() < SHORT {
-                    kept.scored += later.len();
-                    for &right in later {
-                        self.weigh(left, right as usize, (level, field), kept)?;
-                    }
-                    continue;
-                }
-                let first = places.end - later.len();
-                for at in (first..places.end).step_by(BATCH) {
-                    let rights = &slots[at..(at + BATCH).min(places.end)];
-                    kept.scored += rights.len();
-                    let mut reach = self.may_reach_block(left, block, at, (level, field));
-                    while reach != 0 {
-                        let place = reach.trailing_zeros() as usize;
-                        reach &= reach - 1;
-                        if let Some(&right) = rights.get(place) {
-                            self.weigh(left, right as usize, (level, field), kept)?;
-                        }
-                    }
+        let mut from = 0;
+        while from < lists.len() {
+            // Lists that stay in the cache together, or a part of a long one
+            // after the other.
+            let mut held = 0;
+            let more = lists[from..].iter().take_while(|list| {
+                let fits = held == 0 || held + list.places.len() <= PART;
+                held += list.places.len();
+                fits
+            });
+            let group = &lists[from..from + more.count()];
+            from += group.len();
+            let longest = group.iter().map(|list| list.places.len()).max();
+            for part in (0..longest.unwrap_or(0)).step_by(PART) {
+                for left in lefts.clone() {
+                    self.compare_one(
+                        (field, slots[left] as usize),
+                        group.iter().filter_map(|list| {
+                            let read = reading[list.level as usize][left] >> list.class & 1 == 1;
+                            let start = list.places.start + part;
+                            let places = start..(start + PART).min(list.places.end);
+                            (read && !places.is_empty()).then(|| List {
+                                places,
+                                ..list.clone()
+                            })
+                        }),
+                        block,
+                        (marks, kept),
+                    )?;
                 }
             }
         }
         Ok(())
+    }
+
+    /// The pairs of the record at `left` with the later records of `lists`.
+    fn compare_one(
+        &self,
+        (lane, left): (usize, usize),
+        lists: impl Iterator<Item = List>,
+        block: &Block,
+        (marks, kept): (&mut Marks, &mut Kept),
+    ) -> Result<()> {
+        let slots = &self.values[lane].slots;
+        let mut bounds: Option<Vec<Bound>> = None;
+        let mut bounded = None;
+        let own = usize::from(self.classes.of[left]);
+        for List {
+            level,
+            class,
+            places,
+        } in lists
+        {
+            // Each pair once: from the record of the rarer class, which alone
+            // reads the lists of the other, or from the earlier one.
+            let later = if class < own {
+                &slots[places.clone()]
+            } else {
+                after(&slots[places.clone()], left)
+            };
+            kept.scored += later.len();
+            if later.len() < SHORT {
+                for &right in later {
+                    self.weigh(left, right as usize, (level, lane), kept)?;
+                }
+                continue;
+            }
+            let bounds = bounds.get_or_insert_with(|| self.mark(left, lane, marks));
+            if bounded.replace(class) != Some(class) {
+                self.bound(bounds, (left, class), lane);
+            }
+            let first = places.end - later.len();
+            for at in (first..places.end).step_by(BATCH) {
+                let rights = &slots[at..(at + BATCH).min(places.end)];
+                let mut reach =
+                    self.may_reach_block(left, (level, lane), bounds, marks, (block, at));
+                while reach != 0 {
+                    let place = reach.trailing_zeros() as usize;
+                    reach &= reach - 1;
+                    if let Some(&right) = rights.get(place) {
+                        self.weigh(left, right as usize, (level, lane), kept)?;
+                    }
+                }
+            }
+        }
+        for bound in bounds.iter().flatten().filter(|bound| bound.marked) {
+            let codes = &mut marks.codes[bound.field];
+            let value = (bound.number & !INITIALS) as usize;
+            codes[value] = UNKNOWN;
+            for (other, _) in self.alike[bound.field].of(value) {
+                codes[other as usize] = UNKNOWN;
+            }
+        }
+        Ok(())
+    }
+
+    /// Marks for one thread, for the fields with alike values that are kept.
+    fn marks(&self) -> Marks {
+        let codes = self.alike.iter().zip(&self.values).map(|(alike, values)| {
+            if alike.values.is_empty() {
+                return Vec::new();
+            }
+            let mut codes = vec![UNKNOWN; values.len() + 1];
+            codes[values.len()] = MISSING;
+            codes
+        });
+        Marks {
+            codes: codes.collect(),
+        }
+    }
+
+    /// Marks the values alike those of the record at `left`, and gives what
+    /// they tell of each field but `lane`, in the order the bounds are read.
+    fn mark(&self, left: usize, lane: usize, marks: &mut Marks) -> Vec<Bound> {
+        let numbers = self.numbers(left);
+        let fields = self.order.iter().copied();
+        let held = fields.filter(|&field| field != lane && numbers[field] != NONE);
+        held.map(|field| {
+            let number = numbers[field];
+            let value = (number & !INITIALS) as usize;
+            let alike = &self.alike[field];
+            let known = alike.known.get(value).copied().flatten();
+            let mut marked = false;
+            for (other, level) in alike.of(value) {
+                let near = if level == Level::Close {
+                    NEAR
+                } else {
+                    PARTLY_NEAR
+                };
+                marks.codes[field][other as usize] = near;
+                marked = true;
+            }
+            if marked {
+                marks.codes[field][value] = SAME;
+            }
+            Bound {
+                field,
+                number,
+                known,
+                marked,
+                bits: [0.0; 5],
+                highest: 0.0,
+                unlike: [0.0; 2],
+            }
+        })
+        .collect()
+    }
+
+    /// The bits of `bounds` for the pairs that `lane` proposes, of the record
+    /// at `left` with those of `class`. A pair at a level an earlier lane
+    /// reads is found there.
+    fn bound(&self, bounds: &mut [Bound], (left, class): (usize, usize), lane: usize) {
+        let lanes = self.lanes(left, class);
+        for bound in bounds {
+            let field = bound.field;
+            let earlier = self.ranks[field] < self.ranks[lane];
+            let bits = |level: Level, bits: f32| {
+                let read = earlier && lanes[field] >> level as u8 & 1 == 1;
+                if read { ELSEWHERE } else { bits }
+            };
+            let value = (bound.number & !INITIALS) as usize;
+            let [_, close, partial, different] = self.bits[field];
+            let equal = bits(Level::Equal, self.values[field].equal[value]);
+            let close = bits(Level::Close, close);
+            let partial = bits(Level::Partial, partial);
+            let not_close = match (self.lexical[field], bound.known) {
+                (None, _) | (_, Some(Level::Partial)) => different,
+                _ => partial.max(different),
+            };
+            let unknown = match (self.lexical[field], bound.known) {
+                (Some(_), None) => close.max(not_close),
+                _ => not_close,
+            };
+            bound.bits = [unknown, equal, close, partial, 0.0];
+            bound.highest = bound.bits.into_iter().fold(0.0, f32::max);
+            bound.unlike = [not_close, different];
+        }
     }
 
     /// What the lists of `lane` are compared by, with a batch of nothing after
@@ -784,18 +1140,27 @@ impl<'a> Report<'a> {
     fn block(&self, lane: usize) -> Block {
         use rayon::prelude::*;
         let slots = self.values[lane].slots.as_slice();
-        let number = |field: usize| move |&slot: &u32| self.numbers(slot as usize)[field];
+        #[allow(clippy::cast_possible_truncation)] // Fewer values than slots.
+        let number = |field: usize| {
+            let missing = self.values[field].len() as u32;
+            move |&slot: &u32| match self.numbers(slot as usize)[field] {
+                NONE => missing,
+                number => number,
+            }
+        };
         let numbers = |field: usize| {
             let mut numbers: Vec<u32> = if rayon::current_thread_index().is_some() {
                 slots.par_iter().map(number(field)).collect()
             } else {
                 slots.iter().map(number(field)).collect()
             };
-            numbers.extend([NONE; BATCH]);
+            #[allow(clippy::cast_possible_truncation)]
+            numbers.extend([self.values[field].len() as u32; BATCH]);
             numbers
         };
         let texts = |(field, position): (usize, &Option<usize>)| {
-            let position = position.filter(|_| field != lane)?;
+            let known = field == lane || self.alike[field].complete;
+            let position = position.filter(|_| !known)?;
             Some(self.index.lexical[position].block(slots))
         };
         Block {
@@ -807,89 +1172,134 @@ impl<'a> Report<'a> {
     /// The first bound of [`Self::may_reach`] and most of the second, for the
     /// [`BATCH`] records of `block` from `first`: one bit each, in order. The
     /// places after the last record are to be ignored.
+    ///
+    /// The numbers tell first, with the marks of the record at `left`; the
+    /// texts of the fields they leave unsure are read only when they must.
+    #[allow(clippy::needless_bitwise_bool)] // Without branches, by several at once.
     fn may_reach_block(
         &self,
         left: usize,
-        block: &Block,
-        first: usize,
         (level, lane): (Level, usize),
+        bounds: &[Bound],
+        marks: &Marks,
+        (block, first): (&Block, usize),
     ) -> u32 {
-        let numbers = self.numbers(left);
-        // The most each field gives with any record.
-        let alike = |field: usize| {
-            let bits = &self.bits[field];
-            match (field == lane, self.lexical[field]) {
-                (true, _) if level != Level::Equal => bits[level as usize],
-                (_, Some(_)) => bits[1].max(bits[2]).max(bits[3]),
-                (_, None) => bits[3],
+        let shared = match level {
+            Level::Equal => {
+                self.values[lane].equal[(self.numbers(left)[lane] & !INITIALS) as usize]
             }
+            _ => self.bits[lane][level as usize],
         };
-        let equal = |field: usize| self.values[field].equal[(numbers[field] & !INITIALS) as usize];
-        let highest = |field: usize| equal(field).max(alike(field)).max(0.0);
-        let held = |&field: &usize| numbers[field] != NONE;
-        let start: f32 = (0..self.fields).filter(held).map(highest).sum();
+        let start = shared + bounds.iter().map(|bound| bound.highest).sum::<f32>();
         let mut most = [start; BATCH];
-        let mut reach = 0;
-        for &field in self.order.iter().filter(|&field| held(field)) {
-            let number = numbers[field];
-            let (highest, equal, alike) = (highest(field), equal(field), alike(field));
-            let others = &block.numbers[field][first..first + BATCH];
-            let mut close = [true; BATCH];
-            if field != lane
-                && let (Some(position), Some(texts)) = (self.lexical[field], &block.texts[field])
-            {
-                let threshold = lane_threshold(PARTIAL_SIMILARITY);
-                let index = &self.index.lexical[position];
-                close = index.may_reach_block(left, texts, first, threshold);
+        let reaching = |most: &[f32; BATCH]| {
+            let places = most.iter().enumerate();
+            places.fold(0, |reach, (place, &most)| {
+                reach | u32::from(most >= self.needed) << place
+            })
+        };
+        for bound in bounds {
+            let others = &block.numbers[bound.field][first..first + BATCH];
+            if bound.marked {
+                let codes = &marks.codes[bound.field];
+                for (most, &other) in most.iter_mut().zip(others) {
+                    let code = codes[(other & !INITIALS) as usize];
+                    *most += bound.bits[usize::from(code)] - bound.highest;
+                }
+            } else {
+                #[allow(clippy::cast_possible_truncation)]
+                let missing = self.values[bound.field].len() as u32;
+                let [unknown, equal, ..] = bound.bits;
+                for (most, &other) in most.iter_mut().zip(others) {
+                    let mut bits = if other == bound.number {
+                        equal
+                    } else {
+                        unknown
+                    };
+                    bits = if other == missing { 0.0 } else { bits };
+                    *most += bits - bound.highest;
+                }
             }
-            let different = self.bits[field][3];
-            for ((most, &other), &close) in most.iter_mut().zip(others).zip(&close) {
-                let unknown = close || (number | other) & INITIALS != 0;
-                let mut bits = if unknown { alike } else { different };
-                bits = if other == number { equal } else { bits };
-                bits = if other == NONE { 0.0 } else { bits };
-                *most += bits - highest;
-            }
-            reach = 0;
-            for (place, &most) in most.iter().enumerate() {
-                reach |= u32::from(most >= self.needed) << place;
-            }
+        }
+        let mut reach = reaching(&most);
+        for bound in bounds
+            .iter()
+            .filter(|bound| bound.bits[0] > bound.unlike[1])
+        {
             if reach == 0 {
                 break;
             }
+            let field = bound.field;
+            let (Some(position), Some(texts)) = (self.lexical[field], &block.texts[field]) else {
+                continue;
+            };
+            let index = &self.index.lexical[position];
+            let similar = index.most_similar_block(left, texts, first);
+            let others = &block.numbers[field][first..first + BATCH];
+            #[allow(clippy::cast_possible_truncation)]
+            let missing = self.values[field].len() as u32;
+            let [partial, close] = [PARTIAL_SIMILARITY, CLOSE_SIMILARITY].map(lane_threshold);
+            let lost = bound
+                .unlike
+                .map(|bits| bits - bound.bits[usize::from(UNKNOWN)]);
+            let codes = bound.marked.then(|| marks.codes[field].as_slice());
+            for ((most, &other), &similar) in most.iter_mut().zip(others).zip(&similar) {
+                let number = (other & !INITIALS) as usize;
+                let unknown = (other != bound.number)
+                    & (other != missing)
+                    & ((bound.number | other) & INITIALS == 0)
+                    & codes.is_none_or(|codes| codes[number] == UNKNOWN);
+                let mut less = if similar >= close { 0.0 } else { lost[0] };
+                less = if similar >= partial { less } else { lost[1] };
+                *most += if unknown { less } else { 0.0 };
+            }
+            reach = reaching(&most);
         }
         reach
     }
 
-    /// The pairs of records whose values of `field` are close or partly
-    /// alike, for the records that read such likenesses.
-    fn alike_values(&self, field: usize, position: usize, block: &Block) -> Result<Kept> {
+    /// The values of `field` whose likenesses are to be found from a partial
+    /// one, then those from a close one only, and whether the first are all
+    /// the values: each then finds the later ones only, for both.
+    fn searched(&self, field: usize) -> (Vec<u32>, Vec<u32>, bool) {
         let values = &self.values[field];
-        let reading = [Level::Close, Level::Partial].map(|level| self.reading(field, level));
-        let wanted = |value: usize| {
-            let read =
-                |reading: &Vec<u8>| reading[values.places(value)].iter().any(|&read| read != 0);
-            [read(&reading[0]), read(&reading[1])]
-        };
-        // The values that read partial likenesses find the close ones too.
+        let [_, close_read, partial_read] = self.readings(field);
         let (mut partial, mut close) = (Vec::new(), Vec::new());
         #[allow(clippy::cast_possible_truncation)] // Fewer values than slots.
         for value in 0..values.len() as u32 {
-            match wanted(value as usize) {
-                [_, true] => partial.push(value),
-                [true, false] => close.push(value),
-                [false, false] => {}
+            let places = values.places(value as usize);
+            let read = |reading: &[u16]| reading[places.clone()].iter().any(|&read| read != 0);
+            if read(&partial_read) {
+                partial.push(value);
+            } else if read(&close_read) {
+                close.push(value);
             }
         }
-        // When most values are searched, each finds the later ones only, for
-        // both.
-        let both = partial.len() > values.len() / 2;
-        if both {
+        let every = self.searches[field][0] * single_count(values.len());
+        let records = single_count(self.numbers.len() / self.fields);
+        let cheap = every > 0.0 && every <= COMPLETED * records;
+        let all = partial.len() > values.len() / 2 || cheap;
+        if all {
             #[allow(clippy::cast_possible_truncation)]
             partial.splice(.., 0..values.len() as u32);
             close.clear();
         }
-        let mut kept = Kept::new(self.options.limit);
+        (partial, close, all)
+    }
+
+    /// Calls `visit` with the values alike each one of `field` that is to
+    /// know them, in tasks, until `done`.
+    fn for_each_alike<A: Send>(
+        &self,
+        (field, position): (usize, usize),
+        (partial, close, all): (Vec<u32>, Vec<u32>, bool),
+        done: impl Fn() -> bool + Sync + Send,
+        init: impl Fn() -> A + Sync + Send,
+        visit: impl Fn(&mut A, u32, Vec<(u32, Level)>) -> Result<()> + Sync + Send,
+        merge: impl Fn(A, A) -> A + Sync + Send,
+    ) -> Result<A> {
+        let values = &self.values[field];
+        let mut state = init();
         for (queries, threshold) in [(partial, PARTIAL_SIMILARITY), (close, CLOSE_SIMILARITY)] {
             if queries.is_empty() {
                 continue;
@@ -901,31 +1311,110 @@ impl<'a> Report<'a> {
                 let number = self.numbers(slot)[field];
                 number != NONE && values.first((number & !INITIALS) as usize) == slot
             };
-            let join = LexicalJoin::among(lexical, store, threshold, &filed);
+            let join = LexicalJoin::among(lexical, store, threshold, &filed, 1);
             let tasks = queries.chunks(TASK / 4).map(<[u32]>::to_vec).collect();
-            kept = kept.merge(crate::fold_queries(
+            let found = crate::fold_queries(
                 tasks,
-                || Kept::new(self.options.limit),
-                |mut kept, queries: Vec<u32>| {
+                &init,
+                |mut state, queries: Vec<u32>| {
                     for value in queries {
-                        let own = values.places(value as usize);
-                        let search = (join.as_ref(), threshold, both);
-                        for (other, level) in self.alike(field, position, value, search)? {
-                            let others = values.places(other as usize);
-                            let reading = &reading[usize::from(level == Level::Partial)];
-                            let pair = (own.clone(), others.clone());
-                            self.scan(pair, (level, field), reading, block, &mut kept)?;
-                            if both {
-                                let pair = (others, own.clone());
-                                self.scan(pair, (level, field), reading, block, &mut kept)?;
-                            }
+                        if done() {
+                            break;
                         }
+                        let search = (join.as_ref(), &self.texts[field]);
+                        let list = self.alike(field, position, value, search, (threshold, all))?;
+                        visit(&mut state, value, list)?;
                     }
-                    Ok(kept)
+                    Ok(state)
                 },
-                Kept::merge,
-            )?);
+                &merge,
+            )?;
+            state = merge(state, found);
         }
+        Ok(state)
+    }
+
+    /// The values alike each one of `field`, or `None` when they are more than
+    /// `most_alike` for each record.
+    fn alike_values(
+        &self,
+        field: usize,
+        position: usize,
+        most_alike: usize,
+    ) -> Result<Option<Alike>> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let count = self.values[field].len();
+        let searched = self.searched(field);
+        let mut known = vec![None; count];
+        for (values, level) in [(&searched.0, Level::Partial), (&searched.1, Level::Close)] {
+            for &value in values {
+                known[value as usize] = Some(level);
+            }
+        }
+        let most = most_alike * (self.numbers.len() / self.fields);
+        let all = searched.2;
+        let total = AtomicUsize::new(0);
+        let pairs = self.for_each_alike(
+            (field, position),
+            searched,
+            || total.load(Ordering::Relaxed) > most,
+            Vec::new,
+            |parts: &mut Vec<Vec<(u32, u32)>>, value, list| {
+                // Whether too many are found does not depend on the threads.
+                if total.fetch_add(list.len(), Ordering::Relaxed) + list.len() > most {
+                    return Ok(());
+                }
+                if parts.is_empty() {
+                    parts.push(Vec::new());
+                }
+                let part = &mut parts[0];
+                for (other, level) in list {
+                    let partly = if level == Level::Partial { PARTLY } else { 0 };
+                    part.push((value, other | partly));
+                    if all {
+                        part.push((other, value | partly));
+                    }
+                }
+                Ok(())
+            },
+            |mut parts, others| {
+                parts.extend(others);
+                parts
+            },
+        )?;
+        let kept = total.into_inner() <= most;
+        Ok(kept.then(|| Alike::new(count, &pairs, known)))
+    }
+
+    /// The pairs of records whose values of `field` are close or partly
+    /// alike, when those values are too many to be kept.
+    fn too_many_alike(&self, field: usize, position: usize, block: &Block) -> Result<Kept> {
+        let reading = self.readings(field);
+        let values = &self.values[field];
+        let searched = self.searched(field);
+        let both = searched.2;
+        let (kept, _) = self.for_each_alike(
+            (field, position),
+            searched,
+            || false,
+            || (Kept::new(self.options.limit), self.marks()),
+            |(kept, marks), value, found| {
+                let mut lists = Vec::new();
+                for &(other, level) in &found {
+                    self.list(field, other as usize, level, &mut lists);
+                }
+                let own = values.places(value as usize);
+                self.compare(field, own, &lists, &reading, block, (marks, kept))?;
+                for (other, level) in found.into_iter().filter(|_| both) {
+                    lists.clear();
+                    self.list(field, value as usize, level, &mut lists);
+                    let others = values.places(other as usize);
+                    self.compare(field, others, &lists, &reading, block, (marks, kept))?;
+                }
+                Ok(())
+            },
+            |(kept, marks), (other, _)| (kept.merge(other), marks),
+        )?;
         Ok(kept)
     }
 
@@ -937,7 +1426,8 @@ impl<'a> Report<'a> {
         field: usize,
         position: usize,
         value: u32,
-        (join, threshold, later): (Option<&LexicalJoin>, f32, bool),
+        (join, texts): (Option<&LexicalJoin>, &CompactTexts),
+        (threshold, later): (f32, bool),
     ) -> Result<Vec<(u32, Level)>> {
         let values = &self.values[field];
         let store = self.index.store();
@@ -946,46 +1436,52 @@ impl<'a> Report<'a> {
         let query = &records[first];
         let lexical = &self.index.lexical[position];
         let (every, from) = (usize::MAX, if later { first + 1 } else { 0 });
-        let found = match join.and_then(|join| {
-            join.search_from(lexical, store, (query, Some(first)), threshold, every, from)
-        }) {
-            Some(found) => found,
-            None => lexical.search_from(store, query, threshold, every, from)?,
+        // A removed record has no number.
+        let number = |slot: u32| match self.numbers(slot as usize)[field] {
+            NONE => None,
+            number => Some(number & !INITIALS),
         };
-        let number = |slot: usize| self.numbers(slot)[field];
-        let mut others: Vec<u32> = found
-            .matches
-            .iter()
-            .map(|found| number(found.slot))
-            .collect();
-        for acronyms in self
-            .index
-            .acronyms
-            .iter()
-            .filter(|lane| lane.field() == field)
-        {
+        let mut others: Vec<u32> = Vec::new();
+        // Slots of any record of a value; a join only holds the first one.
+        let mut any: Vec<u32> = Vec::new();
+        let joined =
+            join.and_then(|join| join.candidates(lexical, (query, Some(first)), every, from));
+        if let Some((slots, _)) = joined {
+            others.extend(slots.into_iter().filter_map(number));
+        } else {
+            let found = lexical.search_from(store, query, threshold, every, from)?;
+            let slots = found.matches.iter().map(|found| found.slot);
+            // Slots are below 2^31, checked by the caller.
+            any.extend(slots.filter_map(|slot| u32::try_from(slot).ok()));
+        }
+        let acronyms = self.index.acronyms.iter();
+        for acronyms in acronyms.filter(|lane| lane.field() == field) {
             for slots in acronyms.lists(store, query) {
-                others.extend(slots.iter().map(|&slot| number(slot as usize)));
+                any.extend(slots);
             }
         }
-        // A removed record has no number.
-        others.retain(|&other| other != NONE);
-        for other in &mut others {
-            *other &= !INITIALS;
+        if !any.is_empty() {
+            let later = |&other: &u32| values.first(other as usize) >= from;
+            others.extend(any.into_iter().filter_map(number).filter(later));
+            others.sort_unstable();
+            others.dedup();
         }
-        others.retain(|&other| other != value && (!later || values.first(other as usize) > first));
-        others.sort_unstable();
-        others.dedup();
+        let partition = values.partition(value);
         let described = &self.index.schema().fields()[field];
+        let compact = texts.query(value as usize);
         Ok(others
             .into_iter()
+            .filter(|&other| other != value && partition.contains(&other))
             .filter_map(|other| {
                 // Not that of the search alone: distinct words lower it.
-                let similarity = field_similarity(
-                    described,
-                    &query.fields()[field],
-                    &records[values.first(other as usize)].fields()[field],
-                )?;
+                let compare = || {
+                    let other = &records[values.first(other as usize)];
+                    field_similarity(described, &query.fields()[field], &other.fields()[field])
+                };
+                let similarity = match &compact {
+                    Some(compact) => compact.similarity(other as usize, threshold, compare),
+                    None => compare(),
+                }?;
                 let level = Level::of(similarity, || false);
                 (level != Level::Different && similarity >= threshold).then_some((other, level))
             })
@@ -1004,6 +1500,8 @@ impl<'a> Report<'a> {
         if !self.may_reach(left, right, (level, lane)) {
             return Ok(());
         }
+        let (searching, found) = (left, right);
+        let (left, right) = (left.min(right), left.max(right));
         let weight = self.scale.weight(self.index, left, right)?;
         if self.scale.weights.probability(weight) < self.options.min_probability {
             return Ok(());
@@ -1011,7 +1509,7 @@ impl<'a> Report<'a> {
         let Some(score) = self.index.pair_score(left, right)? else {
             return Ok(());
         };
-        if self.first_lane(left, right)? == Some((level != Level::Equal, lane)) {
+        if self.first_lane(searching, found)? == Some(lane) {
             kept.keep(Ranked {
                 weight,
                 left,
@@ -1022,10 +1520,9 @@ impl<'a> Report<'a> {
         Ok(())
     }
 
-    /// The first lane of `left` that proposes `right`: equal values field by
-    /// field, then alike ones.
-    fn first_lane(&self, left: usize, right: usize) -> Result<Option<(bool, usize)>> {
-        let mut first: Option<(bool, usize)> = None;
+    /// The field of the first lane of `left` that proposes `right`.
+    fn first_lane(&self, left: usize, right: usize) -> Result<Option<usize>> {
+        let mut first: Option<usize> = None;
         let lanes = self.lanes(left, usize::from(self.classes.of[right]));
         self.index
             .similarities(left, right, &mut |field, similarity| {
@@ -1033,10 +1530,9 @@ impl<'a> Report<'a> {
                     return;
                 };
                 let level = super::level(self.index, field, left, right, similarity);
-                let read = lanes[field] & 1 << level as u8 != 0;
-                let lane = (level != Level::Equal, field);
-                if read && level != Level::Different && first.is_none_or(|found| lane < found) {
-                    first = Some(lane);
+                let read = level != Level::Different && lanes[field] & 1 << level as u8 != 0;
+                if read && first.is_none_or(|found| self.ranks[field] < self.ranks[found]) {
+                    first = Some(field);
                 }
             })?;
         Ok(first)
@@ -1065,6 +1561,8 @@ impl<'a> Report<'a> {
         if most < self.needed {
             return false;
         }
+        // The first fields found to differ, one bit each.
+        let mut told = 0u64;
         for (field, (&x, &y)) in a.iter().zip(b).enumerate() {
             let Some(position) = self.lexical[field] else {
                 continue;
@@ -1076,13 +1574,62 @@ impl<'a> Report<'a> {
             if !self.index.lexical[position].may_reach(left, right, threshold) {
                 let bits = &self.bits[field];
                 most += bits[3] - bits[1].max(bits[2]).max(bits[3]);
+                told |= if field < 64 { 1 << field } else { 0 };
                 if most < self.needed {
                     return false;
                 }
             }
         }
+        // Then from the texts themselves: few pairs are left. The exact weight
+        // tells for the fields from the 65th on.
+        let records = self.index.store().records();
+        for &field in self.order.iter().filter(|&&field| field < 64) {
+            let (x, y) = (a[field], b[field]);
+            if told >> field & 1 == 1
+                || self.lexical[field].is_none()
+                || x == y
+                || x == NONE
+                || y == NONE
+                || field == lane
+            {
+                continue;
+            }
+            let described = &self.index.schema().fields()[field];
+            let compare = || {
+                let [left, right] = [left, right].map(|slot| &records[slot].fields()[field]);
+                field_similarity(described, left, right)
+            };
+            let texts = &self.texts[field];
+            let [x, y] = [x, y].map(|number| (number & !INITIALS) as usize);
+            let similarity = match texts.query(x) {
+                Some(text) => text.similarity(y, PARTIAL_SIMILARITY, compare),
+                None => compare(),
+            };
+            let bits = &self.bits[field];
+            let level = similarity.map_or(Level::Different, |found| Level::of(found, || false));
+            most += bits[level as usize] - bits[1].max(bits[2]).max(bits[3]);
+            if most < self.needed {
+                return false;
+            }
+        }
         true
     }
+}
+
+/// The rank of each field by the pairs of its lists of equal values, the
+/// fewest first.
+fn ranks(values: &[Values]) -> Vec<usize> {
+    let pairs = |field: &usize| -> u64 {
+        let ends = values[*field].starts.windows(2);
+        ends.map(|ends| u64::from(ends[1] - ends[0]).pow(2)).sum()
+    };
+    let mut fields: Vec<usize> = (0..values.len()).collect();
+    fields.sort_by_cached_key(pairs);
+    let mut ranks = vec![0; fields.len()];
+    for (rank, field) in fields.into_iter().enumerate() {
+        ranks[field] = rank;
+    }
+    ranks
 }
 
 /// The slots after `slot`, in a list in order.
@@ -1104,18 +1651,203 @@ fn in_order(numbered: HashMap<Box<[Look]>, u32>) -> Vec<Box<[Look]>> {
     keys
 }
 
-/// The largest power of the square root of two that is at most `count`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn root_power(count: usize) -> u8 {
-    (single_count(count.max(1)).log2() * 2.0) as u8
+/// The largest power of two that is at most `count`.
+#[allow(clippy::cast_possible_truncation)] // Below 64.
+fn power(count: usize) -> u8 {
+    count.max(1).ilog2() as u8
 }
 
-fn power_of_root(power: u8) -> f32 {
-    (f32::from(power) / 2.0).exp2()
+/// The middle of the counts of that power.
+fn count_of(power: u8) -> f32 {
+    if power == 0 {
+        1.0
+    } else {
+        (f32::from(power) + 0.5).exp2()
+    }
 }
 
-/// The steps that hold `bits`, at most [`STEPS`].
+/// The state of a `share` of the room, below 1.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn steps(bits: f32) -> usize {
-    (bits.max(0.0).ceil() as usize).min(STEPS)
+fn step(share: f32) -> usize {
+    ((share * single_count(STEPS)) as usize).min(STEPS - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use univo_core::{FieldPath, Map, Schema, Text, Value, prepare};
+
+    /// Names, codes, misspellings and acronyms in two partitions, each value
+    /// held by several records and in turns: a value is then listed by records
+    /// that are not its first.
+    fn index() -> SearchIndex {
+        let path = |name: &str| FieldPath::parse(name).unwrap();
+        let schema = Schema::builder()
+            .partition_by(path("country"))
+            .text(path("name"), Text::default())
+            .build()
+            .unwrap();
+        let mut names = vec!["1987-03-14".to_owned(), "école du nord".into()];
+        for town in ["lyon", "paris", "lille", "nantes", "brest", "rennes"] {
+            let institute = format!("national institute of rare earths in {town}");
+            let initials = format!("nire{}", &town[..1]);
+            names.extend([institute.replace("earth", "eart"), institute, initials]);
+            for code in ["ab12 3cd", "ab12 3ce", "ab21 3cd", "1987-03-15"] {
+                names.push(format!("{}{code}", &town[..1]));
+            }
+        }
+        let turns = names.iter().rev().chain(&names).chain(names.iter().rev());
+        let records = turns.enumerate().map(|(at, name)| {
+            let country = if at % 5 == 0 { "be" } else { "fr" };
+            let entries = [("country", country), ("name", name)];
+            let entries = entries.map(|(key, text)| (key.into(), Value::Str(text.into())));
+            prepare(&schema, &Value::Map(Map::new(entries.into()).unwrap())).unwrap()
+        });
+        let records = records.collect();
+        let mut index = SearchIndex::new(schema, 1_000, None).unwrap();
+        index.add(records).unwrap();
+        index
+    }
+
+    #[test]
+    fn each_value_finds_the_later_ones_alike_once() {
+        let index = index();
+        let slots: Vec<usize> = index.store().active_slots().collect();
+        let (weights, _) = index.fit_weights(&slots, false).unwrap();
+        let scale = index.scale(weights);
+        let options = WeightedOptions {
+            min_probability: 0.5,
+            limit: 1_000,
+            max_entries: usize::MAX,
+            every_lane: false,
+        };
+        let mut report = Report::new(&index, &scale, 1.0, options);
+        report.texts = report.texts();
+        let values = &report.values[0];
+        let records = index.store().records();
+        let position = report.lexical[0].unwrap();
+        let filed = |slot: usize| {
+            let number = report.numbers(slot)[0];
+            values.first((number & !INITIALS) as usize) == slot
+        };
+        let mut acronyms = 0;
+        for threshold in [PARTIAL_SIMILARITY, CLOSE_SIMILARITY].map(lane_threshold) {
+            let lexical = &index.lexical[position];
+            let join = LexicalJoin::among(lexical, index.store(), threshold, &filed, 1).unwrap();
+            for (value, later) in (0..values.len()).flat_map(|v| [(v, true), (v, false)]) {
+                let first = values.first(value);
+                let alike = |other: usize| {
+                    let slot = values.first(other);
+                    let field = &index.schema().fields()[0];
+                    let [a, b] = [first, slot].map(|slot| &records[slot].fields()[0]);
+                    let similarity = field_similarity(field, a, b)?;
+                    let kept = other != value
+                        && similarity >= threshold
+                        && records[slot].partition() == records[first].partition()
+                        && (!later || slot > first);
+                    #[allow(clippy::cast_possible_truncation)]
+                    kept.then(|| (other as u32, Level::of(similarity, || false)))
+                };
+                let expected: Vec<_> = (0..values.len()).filter_map(alike).collect();
+                for join in [Some(&join), None] {
+                    let search = (join, &report.texts[0]);
+                    #[allow(clippy::cast_possible_truncation)]
+                    let value = value as u32;
+                    let mut found = report
+                        .alike(0, position, value, search, (threshold, later))
+                        .unwrap();
+                    found.sort_unstable_by_key(|&(other, _)| other);
+                    assert_eq!(found, expected, "{value} {threshold} {later}");
+                }
+                let text = |value: usize| records[values.first(value)].fields()[0].state.clone();
+                let short = |state| matches!(state, FieldState::Text(text) if text.len() == 5);
+                let others = expected.iter().map(|&(other, _)| other as usize);
+                acronyms += others.filter(|&other| short(text(other))).count();
+            }
+        }
+        assert!(acronyms > 10, "{acronyms}");
+    }
+
+    /// Persons of two countries with typos and any fields missing, more sets
+    /// of them than there are classes.
+    fn persons(count: usize) -> SearchIndex {
+        let path = |name: &str| FieldPath::parse(name).unwrap();
+        let fields = ["name", "born", "code", "town", "mail"];
+        let mut schema = Schema::builder().partition_by(path("country"));
+        for field in fields {
+            schema = schema.text(path(field), Text::default());
+        }
+        let schema = schema.build().unwrap();
+        let mut state = 7usize;
+        let mut below = |bound: usize| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005) + 1_442_695;
+            (state >> 33) % bound
+        };
+        let words = [
+            "anna", "marie", "lukas", "johan", "elena", "pavel", "ingrid",
+        ];
+        let towns = ["lyon", "lille", "nantes", "nancy", "brest"];
+        let mut records = Vec::new();
+        while records.len() < count {
+            let mail = words[below(7)];
+            let person = [
+                format!("{} {}son", words[below(7)], words[below(7)]),
+                format!("19{}-0{}-1{}", 50 + below(40), 1 + below(9), below(9)),
+                format!("ab{} {}cd", below(40), below(9)),
+                towns[below(5)].to_owned(),
+                format!("{mail}{}@example.org", below(300)),
+            ];
+            for _ in 0..=below(3) {
+                let country = if records.len() % 7 == 0 { "be" } else { "fr" };
+                let mut entries = vec![("country".to_owned(), Value::Str(country.into()))];
+                for (field, text) in fields.iter().zip(&person) {
+                    let mut text = text.clone();
+                    if below(5) == 0 {
+                        text.remove(below(text.len()));
+                    }
+                    if below(4) != 0 {
+                        entries.push(((*field).to_owned(), Value::Str(text)));
+                    }
+                }
+                records.push(prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap());
+            }
+        }
+        let mut index = SearchIndex::new(schema, 10_000, None).unwrap();
+        index.add(records).unwrap();
+        index
+    }
+
+    #[test]
+    fn pairs_are_the_same_whether_alike_values_are_kept_or_not() {
+        let index = persons(600);
+        let slots: Vec<usize> = index.store().active_slots().collect();
+        let (weights, _) = index.fit_weights(&slots, false).unwrap();
+        let scale = index.scale(weights);
+        let sorted = |kept: Kept| {
+            assert_eq!(kept.total, kept.heap.len());
+            let mut pairs: Vec<_> = kept.heap.iter().map(|p| (p.left, p.right)).collect();
+            pairs.sort_unstable();
+            pairs
+        };
+        let mut total = 0;
+        for needed in [5.0, 12.0] {
+            let options = |every_lane| WeightedOptions {
+                min_probability: scale.weights.probability(needed),
+                limit: usize::MAX,
+                max_entries: usize::MAX,
+                every_lane,
+            };
+            let every = index.pairs_by_search(&scale, needed, options(true), false, &slots);
+            let every = sorted(every.unwrap());
+            for most_alike in [0, MOST_ALIKE * 100] {
+                let mut report = Report::new(&index, &scale, needed, options(false));
+                assert_eq!(report.classes.held.len(), CLASSES);
+                assert_eq!(sorted(report.pairs(most_alike).unwrap()), every, "{needed}");
+                let kept = report.alike.iter().filter(|alike| !alike.values.is_empty());
+                assert_eq!(kept.count() > 0, most_alike > 0, "{needed} {most_alike}");
+            }
+            total += every.len();
+        }
+        assert!(total > 500, "{total}");
+    }
 }

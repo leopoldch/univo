@@ -45,6 +45,19 @@ pub use weighted::{WeightedMatch, WeightedOptions, WeightedReport};
 mod report;
 pub use report::{PairMatch, PairReport};
 
+/// `make` of each number below `count`, in order: in parallel from a worker
+/// of a Rayon pool, as [`fold_queries`].
+pub(crate) fn in_parallel<T: Send>(
+    count: usize,
+    make: impl Fn(usize) -> T + Sync + Send,
+) -> Vec<T> {
+    use rayon::prelude::*;
+    if rayon::current_thread_index().is_none() {
+        return (0..count).map(make).collect();
+    }
+    (0..count).into_par_iter().map(make).collect()
+}
+
 /// Folds the queries of an all-pairs report. From a worker of a Rayon pool
 /// (inside `ThreadPool::install`) they run in parallel on that pool; from
 /// any other thread, in order on it. The caller chooses the threads, and

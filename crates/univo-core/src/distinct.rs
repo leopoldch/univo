@@ -37,7 +37,7 @@ pub fn distinct_words(left: &str, right: &str) -> bool {
 
 /// Content words compared per name, whatever separates them: bounds a
 /// comparison to `MAX_WORDS²` word pairs.
-const MAX_WORDS: usize = 16;
+pub(crate) const MAX_WORDS: usize = 16;
 
 /// The content words of a name, or `None` for a description.
 fn name_words<'a, 'b>(
@@ -69,12 +69,12 @@ pub(crate) fn word_bits(text: &str) -> u64 {
     })
 }
 
-fn is_description(text: &str) -> bool {
+pub(crate) fn is_description(text: &str) -> bool {
     text.bytes().filter(|&byte| byte == b' ').count() >= MAX_INITIALS_SPACES
 }
 
 /// Words other than articles, prepositions and conjunctions.
-fn content_words(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn content_words(text: &str) -> impl Iterator<Item = &str> {
     words(text).filter(|word| !is_skippable(word))
 }
 
@@ -85,7 +85,7 @@ fn has_own_word(words: &[&str], others: &[&str]) -> bool {
         .any(|word| !others.iter().any(|other| related(word, other)))
 }
 
-fn related(a: &str, b: &str) -> bool {
+pub(crate) fn related(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }

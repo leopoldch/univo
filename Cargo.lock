@@ -1419,6 +1419,7 @@ version = "1.0.2"
 dependencies = [
  "fast-hnsw",
  "rayon",
+ "rustc-hash",
  "serde",
  "serde_json",
  "sha2",

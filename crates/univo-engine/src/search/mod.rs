@@ -30,8 +30,8 @@ use univo_embed::Embedder;
 
 use crate::acronyms::AcronymIndex;
 use crate::exact::ExactIndex;
-use crate::lexical::LexicalIndex;
 use crate::lexical::join::LexicalJoin;
+use crate::lexical::{LexicalIndex, Lists};
 use crate::store::RecordStore;
 use crate::values::ValueIndex;
 use crate::vectors::{RecordVectors, is_embedded};
@@ -147,6 +147,8 @@ struct Query<'a> {
     dense: Option<&'a [Vec<u32>]>,
     /// The join of each lexical index, when an all-pairs report built them.
     joins: Option<&'a LexicalJoins>,
+    /// For each lexical index, the lists to read instead of its own.
+    lists: &'a [Option<Lists>],
     /// The lowest similarity at which the lanes of each field propose
     /// candidates, by schema index, when it is not the search's own:
     /// infinite for a field whose lanes propose nothing.
@@ -277,15 +279,15 @@ impl SearchIndex {
         self
     }
 
-    /// Builds what [`Self::for_reports`] left out, one field per thread
-    /// inside a Rayon pool, for searches about to read all of it.
-    pub(crate) fn build_lists(&self) {
+    /// Builds what [`Self::for_reports`] left out of the indexes `read`
+    /// chooses, one field per thread inside a Rayon pool, for searches about
+    /// to read all of it.
+    pub(crate) fn build_lists(&self, read: impl Fn(&LexicalIndex) -> bool + Sync) {
         use rayon::prelude::*;
         if rayon::current_thread_index().is_some() {
             let store = self.store();
-            self.lexical
-                .par_iter()
-                .for_each(|index| index.build_lists(store));
+            let indexes = self.lexical.par_iter().filter(|index| read(index));
+            indexes.for_each(|index| index.build_lists(store));
         }
     }
 
@@ -488,14 +490,29 @@ impl SearchIndex {
     fn update_lanes(&mut self, slots: Range<usize>) -> Result<()> {
         let store = self.exact.store();
         let added = slots.clone();
-        for index in &mut self.lexical {
-            index.update(store)?;
-        }
-        for index in &mut self.values {
-            index.update(store)?;
-        }
-        for index in &mut self.acronyms {
-            index.update(store)?;
+        if rayon::current_thread_index().is_some() {
+            use rayon::prelude::*;
+            let lexical = &mut self.lexical;
+            let (values, acronyms) = (&mut self.values, &mut self.acronyms);
+            let (lexical, others) = rayon::join(
+                || lexical.par_iter_mut().try_for_each(|i| i.update(store)),
+                || {
+                    let acronyms = acronyms.par_iter_mut();
+                    acronyms.try_for_each(|index| index.update(store))?;
+                    values.par_iter_mut().try_for_each(|i| i.update(store))
+                },
+            );
+            lexical.and(others)?;
+        } else {
+            for index in &mut self.lexical {
+                index.update(store)?;
+            }
+            for index in &mut self.values {
+                index.update(store)?;
+            }
+            for index in &mut self.acronyms {
+                index.update(store)?;
+            }
         }
         for slot in slots {
             let partition = partition_fingerprint(&store.records()[slot]);
@@ -577,6 +594,7 @@ impl SearchIndex {
             min_slot: 0,
             dense: None,
             joins: None,
+            lists: &[],
             lanes: None,
         };
         self.search_candidates(&query, options)
@@ -619,6 +637,7 @@ impl SearchIndex {
             min_slot: 0,
             dense: None,
             joins: None,
+            lists: &[],
             lanes: None,
         };
         let slots = self
@@ -706,6 +725,7 @@ impl SearchIndex {
             min_slot: 0,
             dense: None,
             joins: None,
+            lists: &[],
             lanes: None,
         })
     }

@@ -9,6 +9,8 @@ use univo_core::{
     has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
 };
 
+use crate::lexical::Lists;
+
 use super::{
     LexicalJoins, Query, SearchIndex, SearchMatch, SearchOptions, SearchResult, check_options,
 };
@@ -176,15 +178,18 @@ impl SearchIndex {
     /// The other stored records a lane proposes for the one at `slot` with a
     /// field similarity of at least `lane`, reading at most `max_entries` of
     /// each lane, or every record of its partition when `exhaustive`. They
-    /// are not compared: a veto may still forbid the pair.
+    /// are not compared: a veto may still forbid the pair. `lists` stand for
+    /// those of the lexical indexes, when made for this record.
     pub(crate) fn proposed(
         &self,
         slot: usize,
         lane: f32,
         max_entries: usize,
         exhaustive: bool,
+        lists: &[Option<Lists>],
     ) -> Result<Vec<usize>> {
-        let query = self.stored_query(slot)?;
+        let mut query = self.stored_query(slot)?;
+        query.lists = lists;
         let mut found = if exhaustive {
             let partition = self.partition(query.record).iter();
             partition.map(|&slot| slot as usize).collect()

@@ -118,17 +118,38 @@ fn levenshtein(pattern: &[char], text: &[char]) -> usize {
 /// [`levenshtein`] for ASCII text, with the position masks in a table
 /// indexed by byte instead of a search per character.
 fn levenshtein_ascii(pattern: &[u8], text: &[u8]) -> usize {
-    if pattern.is_empty() {
-        return text.len();
+    AsciiPattern::new(pattern).distance(text)
+}
+
+/// The positions of each byte in an ASCII text of at most [`MAX_EDIT_CHARS`],
+/// to compare it with others.
+pub(crate) struct AsciiPattern {
+    masks: [u64; 128],
+    len: usize,
+}
+
+impl AsciiPattern {
+    pub(crate) fn new(pattern: &[u8]) -> Self {
+        let mut masks = [0u64; 128];
+        for (position, &byte) in pattern.iter().enumerate() {
+            masks[usize::from(byte & 0x7F)] |= 1 << position;
+        }
+        Self {
+            masks,
+            len: pattern.len(),
+        }
     }
-    let mut masks = [0u64; 128];
-    for (position, &byte) in pattern.iter().enumerate() {
-        masks[usize::from(byte & 0x7F)] |= 1 << position;
+
+    /// The Levenshtein distance to an ASCII `text`.
+    pub(crate) fn distance(&self, text: &[u8]) -> usize {
+        if self.len == 0 {
+            return text.len();
+        }
+        let masks = text
+            .iter()
+            .map(|&byte| self.masks[usize::from(byte & 0x7F)]);
+        bit_parallel(self.len, masks)
     }
-    bit_parallel(
-        pattern.len(),
-        text.iter().map(|&byte| masks[usize::from(byte & 0x7F)]),
-    )
 }
 
 /// The recurrence of Myers' algorithm over the position masks of each text
@@ -208,7 +229,7 @@ impl PatternMasks {
 
 /// `numerator / denominator` for counts bounded by the input sizes.
 #[allow(clippy::cast_precision_loss)]
-fn ratio(numerator: usize, denominator: usize) -> f32 {
+pub(crate) fn ratio(numerator: usize, denominator: usize) -> f32 {
     numerator as f32 / denominator as f32
 }
 

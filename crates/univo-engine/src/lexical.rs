@@ -39,13 +39,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
-use std::sync::OnceLock;
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use univo_core::{
     Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedRecord, Result, Signal, TextMode,
     lexical_similarity, partition_fingerprint, positional_trigrams,
 };
 
+use rustc_hash::FxBuildHasher;
 use univo_simd::SIGNATURES;
 
 use crate::store::RecordStore;
@@ -90,19 +91,28 @@ pub struct LexicalIndex {
     characters: Vec<[u8; BUCKETS]>,
     /// The lists a search reads, built at once by the first one when
     /// `deferred`.
-    lists: OnceLock<Lists>,
+    lists: RwLock<Option<Lists>>,
     deferred: bool,
 }
 
 /// The records of each partition by what a search looks them up with, in
 /// increasing order of slot.
 #[derive(Debug, Default)]
-struct Lists {
+pub(crate) struct Lists {
     postings: HashMap<(u64, u64), Vec<u32>>,
     /// Records by character count, for texts short enough to be compared by
     /// edit distance.
     lengths: HashMap<(u64, u32), Vec<u32>>,
+    /// How many records each posting list stands for, when it holds the first
+    /// ones only ([`LexicalIndex::lists_for`]).
+    frequencies: Option<HashMap<(u64, u64), u32>>,
 }
+
+/// A list to fill: a trigram or, above every trigram code, a length.
+const LENGTH_KEY: u64 = 1 << 63;
+
+/// Parts the records are read in to fill the lists of a few queries.
+const LIST_PARTS: usize = 32;
 
 impl Lists {
     fn add(&mut self, record: &PreparedRecord, field: usize, slot: u32) {
@@ -128,7 +138,18 @@ impl Lists {
             .get(&(partition, trigram))
             .map_or(&[], Vec::as_slice)
     }
+
+    /// The records of the partition with this trigram, listed or not.
+    fn frequency(&self, partition: u64, trigram: u64) -> usize {
+        match &self.frequencies {
+            Some(counts) => counts.get(&(partition, trigram)).map_or(0, |&n| n as usize),
+            None => self.postings(partition, trigram).len(),
+        }
+    }
 }
+
+/// A record, with the entry and character counts to fill from it.
+type Filled<'a> = ((&'a PreparedRecord, &'a mut Entry), &'a mut [u8; BUCKETS]);
 
 /// The normalized text and trigrams of a field that gives lexical evidence.
 fn indexed_text(record: &PreparedRecord, field: usize) -> Option<(&str, &[u64])> {
@@ -161,7 +182,7 @@ impl LexicalIndex {
             partition_sizes: HashMap::new(),
             entries: Vec::new(),
             characters: Vec::new(),
-            lists: OnceLock::new(),
+            lists: RwLock::new(None),
             deferred: false,
         };
         index.update(store)?;
@@ -172,24 +193,146 @@ impl LexicalIndex {
     /// them: a report by a [`join::LexicalJoin`] reads none.
     pub(crate) fn defer_lists(&mut self) {
         if self.is_empty() {
-            self.lists = OnceLock::new();
+            self.release_lists();
             self.deferred = true;
         }
     }
 
     /// Builds the lists now if no search has.
     pub(crate) fn build_lists(&self, store: &RecordStore) {
-        self.lists(store);
+        drop(self.lists(store));
     }
 
-    fn lists(&self, store: &RecordStore) -> &Lists {
-        self.lists.get_or_init(|| {
-            let mut lists = Lists::default();
-            for (record, slot) in store.records()[..self.len()].iter().zip(0..) {
-                lists.add(record, self.field, slot);
+    /// The lists, built if they are not: [`Self::held_lists`] then has them,
+    /// until they are released.
+    fn lists(&self, store: &RecordStore) -> RwLockReadGuard<'_, Option<Lists>> {
+        loop {
+            let held = self.held_lists();
+            if held.is_some() {
+                return held;
             }
-            lists
-        })
+            drop(held);
+            let mut held = self.lists.write().unwrap_or_else(PoisonError::into_inner);
+            held.get_or_insert_with(|| {
+                let mut lists = Lists::default();
+                for (record, slot) in store.records()[..self.len()].iter().zip(0..) {
+                    lists.add(record, self.field, slot);
+                }
+                lists
+            });
+        }
+    }
+
+    /// The lists that searches from the records at `slots` read, each cut
+    /// after what a search of at most `max_entries` entries can read of it:
+    /// such a search finds the same as with every list. `None` when the
+    /// lists are built already.
+    pub(crate) fn lists_for(
+        &self,
+        store: &RecordStore,
+        slots: &[usize],
+        max_entries: usize,
+    ) -> Option<Lists> {
+        if self.held_lists().is_some() {
+            return None;
+        }
+        let records = &store.records()[..self.len()];
+        // Every list wanted, numbered.
+        let mut numbers: HashMap<(u64, u64), u32, _> = HashMap::with_hasher(FxBuildHasher);
+        let mut number = |key| {
+            let next = u32::try_from(numbers.len()).unwrap_or(u32::MAX);
+            numbers.entry(key).or_insert(next);
+        };
+        for &slot in slots {
+            let Some((_, trigrams)) = indexed_text(&records[slot], self.field) else {
+                continue;
+            };
+            let partition = partition_fingerprint(&records[slot]);
+            let lengths = (1..=MAX_EDIT_CHARS as u64).map(|length| LENGTH_KEY | length);
+            for code in trigrams.iter().copied().chain(lengths) {
+                number((partition, code));
+            }
+        }
+        let wanted = |slot: usize, visit: &mut dyn FnMut(usize)| {
+            let Some((_, trigrams)) = indexed_text(&records[slot], self.field) else {
+                return;
+            };
+            let partition = partition_fingerprint(&records[slot]);
+            let length = LENGTH_KEY | u64::from(self.entries[slot].chars);
+            for &code in trigrams.iter().chain([&length]) {
+                if let Some(&number) = numbers.get(&(partition, code)) {
+                    visit(number as usize);
+                }
+            }
+        };
+        let size = records.len().div_ceil(LIST_PARTS).max(1);
+        let part = |part: usize| part * size..((part + 1) * size).min(records.len());
+        let parts = records.len().div_ceil(size);
+
+        // Counted first: a part then knows what the ones before it list.
+        let mut before: Vec<Vec<u32>> = crate::in_parallel(parts, |position| {
+            let mut counts = vec![0u32; numbers.len()];
+            part(position).for_each(|slot| wanted(slot, &mut |number| counts[number] += 1));
+            counts
+        });
+        let mut totals = vec![0u32; numbers.len()];
+        for counts in &mut before {
+            for (count, total) in counts.iter_mut().zip(&mut totals) {
+                (*count, *total) = (*total, *total + *count);
+            }
+        }
+        // One more than a search reads, so that it knows it was stopped.
+        let most = max_entries.saturating_add(1);
+        let found: Vec<Vec<(u32, u32)>> = crate::in_parallel(parts, |position| {
+            let mut counts = before[position].clone();
+            let mut found = Vec::new();
+            for slot in part(position) {
+                wanted(slot, &mut |number| {
+                    if (counts[number] as usize) < most {
+                        counts[number] += 1;
+                        // Both fit: records are numbered on 32 bits.
+                        #[allow(clippy::cast_possible_truncation)]
+                        found.push((number as u32, slot as u32));
+                    }
+                });
+            }
+            found
+        });
+        let mut filled: Vec<Vec<u32>> = totals
+            .iter()
+            .map(|&total| Vec::with_capacity((total as usize).min(most)))
+            .collect();
+        for (number, slot) in found.into_iter().flatten() {
+            filled[number as usize].push(slot);
+        }
+        let mut lists = Lists::default();
+        let mut frequencies = HashMap::with_capacity(numbers.len());
+        for ((partition, code), number) in numbers {
+            let slots = std::mem::take(&mut filled[number as usize]);
+            if code & LENGTH_KEY == 0 {
+                frequencies.insert((partition, code), totals[number as usize]);
+                lists.postings.insert((partition, code), slots);
+            } else if let Ok(length) = u32::try_from(code ^ LENGTH_KEY) {
+                lists.lengths.insert((partition, length), slots);
+            }
+        }
+        lists.frequencies = Some(frequencies);
+        Some(lists)
+    }
+
+    fn held_lists(&self) -> RwLockReadGuard<'_, Option<Lists>> {
+        self.lists.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Frees the lists; the next search that reads them builds them again.
+    fn release_lists(&self) {
+        *self.lists.write().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Whether a join serves every text of the index.
+    pub(crate) fn is_joined(&self) -> bool {
+        let joined = |entry: &Entry| entry.trigrams as usize <= join::MAX_TRIGRAMS;
+        self.entries.iter().all(joined)
     }
 
     /// The schema field indexed.
@@ -221,8 +364,8 @@ impl LexicalIndex {
                 .sum::<usize>()
                 + map.capacity() * (size_of::<(u64, u32)>() + size_of::<Vec<u32>>() + 1)
         };
-        self.lists
-            .get()
+        self.held_lists()
+            .as_ref()
             .map_or(0, |held| lists(&held.postings) + lengths(&held.lengths))
             + self.partition_sizes.capacity() * (size_of::<(u64, usize)>() + 1)
             + self.entries.capacity() * size_of::<Entry>()
@@ -240,31 +383,45 @@ impl LexicalIndex {
             return Err(Error::index_out_of_sync(self.len(), store.len(), false));
         }
         slot_number(store.len())?;
-        let records = &store.records()[self.entries.len()..];
-        let mut lists = self.lists.take();
+        let first = self.entries.len();
+        let records = &store.records()[first..];
+        let held = self.lists.get_mut();
+        let mut lists = held.unwrap_or_else(PoisonError::into_inner).take();
         if lists.is_none() && !self.deferred {
             lists = Some(Lists::default());
         }
-        for record in records {
-            let slot = slot_number(self.entries.len())?;
-            let partition = partition_fingerprint(record);
-            let mut entry = Entry::default();
-            let mut characters = [0; BUCKETS];
-            if let Some((text, trigrams)) = indexed_text(record, self.field) {
+        self.entries.resize(store.len(), Entry::default());
+        self.characters.resize(store.len(), [0; BUCKETS]);
+        let field = self.field;
+        let fill = |((record, entry), characters): Filled<'_>| {
+            if let Some((text, trigrams)) = indexed_text(record, field) {
                 let summary = Summary::new(text, trigrams);
-                (entry.signature, characters) = (summary.signature, summary.characters);
+                (entry.signature, *characters) = (summary.signature, summary.characters);
                 let chars = text.chars().count();
                 entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
                 entry.trigrams = u32::try_from(trigrams.len()).unwrap_or(u32::MAX);
             }
-            if let Some(lists) = &mut lists {
-                lists.add(record, self.field, slot);
-            }
-            *self.partition_sizes.entry(partition).or_default() += 1;
-            self.entries.push(entry);
-            self.characters.push(characters);
+        };
+        let entries = &mut self.entries[first..];
+        let characters = &mut self.characters[first..];
+        if rayon::current_thread_index().is_some() {
+            use rayon::prelude::*;
+            let filled = records.par_iter().zip(entries).zip(characters);
+            filled.with_min_len(1024).for_each(fill);
+        } else {
+            records.iter().zip(entries).zip(characters).for_each(fill);
         }
-        self.lists = lists.map_or_else(OnceLock::new, OnceLock::from);
+        if let Some(lists) = &mut lists {
+            for (record, slot) in records.iter().zip(first..) {
+                lists.add(record, field, slot_number(slot)?);
+            }
+        }
+        // Neighbours often share a partition: counted by runs.
+        for run in records.chunk_by(|a, b| a.partition() == b.partition()) {
+            let partition = partition_fingerprint(&run[0]);
+            *self.partition_sizes.entry(partition).or_default() += run.len();
+        }
+        self.lists = RwLock::new(lists);
         Ok(())
     }
 
@@ -307,6 +464,23 @@ impl LexicalIndex {
         max_entries: usize,
         min_slot: usize,
     ) -> Result<LexicalSearch> {
+        let lists = self.lists(store);
+        match lists.as_ref() {
+            Some(lists) => self.search_lists(lists, store, query, threshold, max_entries, min_slot),
+            None => Ok(LexicalSearch::default()), // Never: `lists` builds them.
+        }
+    }
+
+    /// [`Self::search_from`] reading `lists`.
+    pub(crate) fn search_lists(
+        &self,
+        lists: &Lists,
+        store: &RecordStore,
+        query: &PreparedRecord,
+        threshold: f32,
+        max_entries: usize,
+        min_slot: usize,
+    ) -> Result<LexicalSearch> {
         if !(threshold > 0.0 && threshold <= 1.0) {
             return Err(Error::invalid_threshold(threshold));
         }
@@ -326,7 +500,7 @@ impl LexicalIndex {
             return Ok(result);
         };
         let partition = partition_fingerprint(query);
-        let lists = self.lists(store).plan(partition, text, trigrams, threshold);
+        let lists = lists.plan(partition, text, trigrams, threshold);
 
         let chars = text.chars().count();
         let filter = SizeFilter::new(chars, trigrams.len(), threshold);
@@ -410,6 +584,27 @@ impl LexicalIndex {
         Ok(result)
     }
 
+    /// [`Self::may_reach`] of the text of `left` with that of each of
+    /// `others`, pushed to `reach`; `None` when one has no text.
+    pub(crate) fn reach_each(
+        &self,
+        left: usize,
+        others: &[usize],
+        threshold: f32,
+        reach: &mut Vec<Option<bool>>,
+    ) {
+        let texts = |slot: usize| self.entries[slot].trigrams > 0;
+        if !texts(left) {
+            reach.resize(reach.len() + others.len(), None);
+            return;
+        }
+        reach.extend(
+            others
+                .iter()
+                .map(|&other| texts(other).then(|| self.may_reach(left, other, threshold))),
+        );
+    }
+
     /// Whether the texts of two indexed records may have a lexical
     /// similarity of at least `threshold`: `false` only when the bounds of
     /// their sizes and summaries prove they do not.
@@ -443,17 +638,16 @@ impl LexicalIndex {
         TextBlock { signatures, sizes }
     }
 
-    /// [`Self::may_reach`] for the text of `left` and [`BATCH`] texts of
-    /// `block` from `first`, without the character counts, which only let
-    /// more pairs through.
+    /// The most the text of `left` may be similar to [`BATCH`] texts of
+    /// `block` from `first`: the bound of [`Self::may_reach`] without the
+    /// character counts, which only let more pairs through.
     #[allow(clippy::needless_bitwise_bool)] // Without branches, by several at once.
-    pub(crate) fn may_reach_block(
+    pub(crate) fn most_similar_block(
         &self,
         left: usize,
         block: &TextBlock,
         first: usize,
-        threshold: f32,
-    ) -> [bool; BATCH] {
+    ) -> [f32; BATCH] {
         #[allow(clippy::cast_precision_loss)]
         const LONGEST: f32 = MAX_EDIT_CHARS as f32;
         let entry = &self.entries[left];
@@ -462,11 +656,11 @@ impl LexicalIndex {
         signatures.copy_from_slice(&block.signatures[first..first + BATCH]);
         let alone = univo_simd::exclusive_bits(entry.signature, &signatures);
         let sizes = &block.sizes[first..first + BATCH];
-        let mut reach = [false; BATCH];
+        let mut most = [0.0; BATCH];
         // The arithmetic of `Sketch::may_reach` on the same whole numbers,
         // as floats and without branches.
-        for ((reach, &[other_chars, other_trigrams]), &[missing, other_missing]) in
-            reach.iter_mut().zip(sizes).zip(&alone)
+        for ((most, &[other_chars, other_trigrams]), &[missing, other_missing]) in
+            most.iter_mut().zip(sizes).zip(&alone)
         {
             let shared = (trigrams - f32::from(missing))
                 .max(0.0)
@@ -475,12 +669,16 @@ impl LexicalIndex {
             let longest = chars.max(other_chars);
             let edits =
                 f32::from(missing.max(other_missing).div_ceil(3)).max((chars - other_chars).abs());
-            *reach = (union == 0.0)
-                | (shared / union >= threshold)
-                | ((longest <= LONGEST)
-                    & ((longest == 0.0) | (1.0 - edits / longest >= threshold)));
+            let jaccard = if union == 0.0 { 1.0 } else { shared / union };
+            let edited = if longest == 0.0 {
+                1.0
+            } else {
+                1.0 - edits / longest
+            };
+            let edited = if longest <= LONGEST { edited } else { 0.0 };
+            *most = f32::max(jaccard, edited);
         }
-        reach
+        most
     }
 
     /// The entries of at most [`BATCH`] slots.
@@ -497,7 +695,7 @@ impl Lists {
     /// The posting lists and length buckets one search must read, rarest
     /// first.
     fn plan(&self, partition: u64, text: &str, trigrams: &[u64], threshold: f32) -> Vec<&[u32]> {
-        let frequency = |trigram: u64| (self.postings(partition, trigram).len(), trigram);
+        let frequency = |trigram: u64| (self.frequency(partition, trigram), trigram);
         let mut chosen: Vec<u64> = Vec::new();
 
         // Jaccard filter: the rarest trigrams of the query.
@@ -942,8 +1140,9 @@ mod tests {
         for threshold in [0.3, 0.7, 0.88, 1.0] {
             for left in 0..texts.len() {
                 for first in 0..slots.len() {
-                    let reach = index.may_reach_block(left, &block, first, threshold);
-                    for (&slot, reach) in slots[first..].iter().zip(reach) {
+                    let most = index.most_similar_block(left, &block, first);
+                    for (&slot, most) in slots[first..].iter().zip(most) {
+                        let reach = most >= threshold;
                         let exact = index.may_reach(left, slot as usize, threshold);
                         assert!(reach || !exact, "{left} {slot} {threshold}");
                         let_through += usize::from(exact);
@@ -980,7 +1179,7 @@ mod tests {
                 .unwrap();
             index.update(&store).unwrap();
             deferred.update(&store).unwrap();
-            assert_eq!(deferred.lists.get().is_some(), from > 0);
+            assert_eq!(deferred.held_lists().is_some(), from > 0);
             for query in &store.records()[..10] {
                 let found = index.search(&store, query, 0.4, usize::MAX).unwrap();
                 let later = deferred.search(&store, query, 0.4, usize::MAX).unwrap();
@@ -989,7 +1188,7 @@ mod tests {
         }
         // Too late to forget lists already built.
         index.defer_lists();
-        assert!(index.lists.get().is_some());
+        assert!(index.held_lists().is_some());
     }
 
     #[test]

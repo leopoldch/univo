@@ -16,6 +16,17 @@
 //!   most `i` positions, and by at most `d - i` from the end. Those few
 //!   substrings are looked up (the segments and the multi-match-aware
 //!   selection of Pass-Join, Li et al., VLDB 2011).
+//! - **Edit similarity of short texts.** Segments of one or two characters
+//!   say little. Two texts of `m ≤ n` characters at a distance of at most
+//!   `d` hold a common subsequence of at least `n - d` characters: `s`
+//!   substitutions, `x` characters only in the longer text and `y` only in
+//!   the shorter one leave `n - s - x`, with `s + x + y ≤ d`. Removing more
+//!   of the characters in common leaves one of exactly `n - d`. The longer
+//!   text without `d` of its characters, and the shorter one without
+//!   `d - (n - m)`, then give a same text for some choice of them: each text
+//!   is filed under all it gives, in either role (the deletion neighborhoods
+//!   of Bocek et al., Fast Similarity Search in Large Dictionaries, 2007, at
+//!   one length).
 //! - **Jaccard index.** Sort trigrams by any order common to all records.
 //!   Two sets that share at least `⌈t·|A|⌉` trigrams of `A` and `⌈t·|B|⌉` of
 //!   `B` share one among the first `|A| - ⌈t·|A|⌉ + 1` of `A` and the first
@@ -58,8 +69,16 @@ const MIN_THRESHOLD: f32 = 0.599;
 /// Largest trigram set a query may have when long texts are not paired: with
 /// more, a record is found under many keys, and the index, which skips the
 /// records already read, is faster.
-const MAX_TRIGRAMS: usize = 160;
+pub(super) const MAX_TRIGRAMS: usize = 160;
 
+/// Slots remembered at most by a search, a power of two: 64 KB.
+const MOST_MET: usize = 1 << 14;
+/// Shortened texts one text is filed under at most for a length of the other.
+const MOST_SHORTENED: usize = 128;
+/// Entries of segments a search must be spared for each of them.
+const SHORTENED_COST: usize = 32;
+/// Texts of each length whose segments are compared to choose.
+const SAMPLED: usize = 1_024;
 /// Records counted or filed by one task.
 const TASK_RECORDS: usize = 2_048;
 /// Largest trigram set filed with its size and ranks: the keys to look up
@@ -79,6 +98,9 @@ pub(crate) struct LexicalJoin {
     lengths: Vec<Range<usize>>,
     /// Bit `d` is set when a text of this length is filed for distance `d`.
     filed: [u64; MAX_EDIT_CHARS + 1],
+    /// Whether pairs whose longer text has this length are found by what is
+    /// left of both without a few characters, not by segments.
+    shortened: [bool; MAX_EDIT_CHARS + 1],
     /// Occurrences of each trigram, by hash: the order of the prefixes.
     frequencies: Vec<u32>,
     /// Where each bucket starts in `slots`, and the end of the last one.
@@ -94,21 +116,24 @@ impl LexicalJoin {
     /// parallel inside a Rayon pool; `None` when the lists of the index
     /// serve the report better, or the entries exceed what a `u32` counts.
     pub(crate) fn new(index: &LexicalIndex, store: &RecordStore, threshold: f32) -> Option<Self> {
-        Self::among(index, store, threshold, &|slot| store.is_active(slot))
+        Self::among(index, store, threshold, &|slot| store.is_active(slot), 1)
     }
 
     /// [`Self::new`] over the records of `index` that `filed` keeps, all of
-    /// them active: a search then finds no other record.
+    /// them active: a search then finds no other record. Each stands for
+    /// `share` of them, more than one in a sample, which then has the keys of
+    /// the join of all.
     pub(crate) fn among(
         index: &LexicalIndex,
         store: &RecordStore,
         threshold: f32,
         filed: &(dyn Fn(usize) -> bool + Sync),
+        share: usize,
     ) -> Option<Self> {
         if !(MIN_THRESHOLD..=1.0).contains(&threshold) {
             return None;
         }
-        Self::build(index, store, threshold, filed, 1)
+        Self::build(index, store, threshold, (filed, share), 1)
     }
 
     /// `effort` scales the work that pairing long texts may take: none in
@@ -117,7 +142,7 @@ impl LexicalJoin {
         index: &LexicalIndex,
         store: &RecordStore,
         threshold: f32,
-        filed: &(dyn Fn(usize) -> bool + Sync),
+        (filed, share): (&(dyn Fn(usize) -> bool + Sync), usize),
         effort: usize,
     ) -> Option<Self> {
         let mut join = Self {
@@ -125,19 +150,29 @@ impl LexicalJoin {
             distances: [0; MAX_EDIT_CHARS + 1],
             lengths: vec![0..0; MAX_EDIT_CHARS + 1],
             filed: [0; MAX_EDIT_CHARS + 1],
+            shortened: [false; MAX_EDIT_CHARS + 1],
             frequencies: Vec::new(),
             starts: Vec::new(),
             slots: Vec::new(),
             long: None,
         };
         for chars in 1..=MAX_EDIT_CHARS {
+            for (distance, lengths) in edit_bands(chars, threshold) {
+                for other in lengths {
+                    join.distances[chars.max(other)] = distance;
+                }
+            }
+        }
+        join.shortened = join.choose_shortened(index, store, (filed, share));
+        for chars in 1..=MAX_EDIT_CHARS {
             let bands = edit_bands(chars, threshold);
             let (first, last) = (bands.first()?, bands.last()?);
             join.lengths[chars] = *first.1.start()..*last.1.end() + 1;
             for (distance, lengths) in bands {
                 for other in lengths {
-                    join.distances[chars.max(other)] = distance;
-                    join.filed[other] |= 1 << distance;
+                    if !join.shortened[chars.max(other)] {
+                        join.filed[other] |= 1 << distance;
+                    }
                 }
             }
         }
@@ -208,6 +243,74 @@ impl LexicalJoin {
         Some(join)
     }
 
+    /// The lengths of the longer text for which pairs are found by their
+    /// shortened texts: those whose segments a sample says too many share.
+    fn choose_shortened(
+        &self,
+        index: &LexicalIndex,
+        store: &RecordStore,
+        (filed, share): (&(dyn Fn(usize) -> bool + Sync), usize),
+    ) -> [bool; MAX_EDIT_CHARS + 1] {
+        let mut shortened = [false; MAX_EDIT_CHARS + 1];
+        let mut held = [0usize; MAX_EDIT_CHARS + 1];
+        let may = |chars: usize| {
+            let ways = subsets(chars, self.distances[chars]);
+            chars < 3 * (self.distances[chars] + 1) && (2..=MOST_SHORTENED).contains(&ways)
+        };
+        let lengths = || {
+            let entries = index.entries.iter().enumerate();
+            entries
+                .map(|(slot, entry)| (slot, entry.chars as usize))
+                .filter(|&(slot, chars)| {
+                    (1..=MAX_EDIT_CHARS).contains(&chars) && may(chars) && filed(slot)
+                })
+        };
+        for (_, chars) in lengths() {
+            held[chars] += 1;
+        }
+        // The segments of about SAMPLED texts of each length, by rank.
+        let mut met = [0usize; MAX_EDIT_CHARS + 1];
+        let mut found = vec![Vec::new(); MAX_EDIT_CHARS + 1];
+        for (slot, chars) in lengths() {
+            met[chars] += 1;
+            if !(met[chars] - 1).is_multiple_of(held[chars].div_ceil(SAMPLED)) {
+                continue;
+            }
+            let record = &store.records()[slot];
+            if let Some(text) =
+                indexed_text(record, index.field).and_then(|(text, _)| Rolling::new(text))
+            {
+                let seed = partition_fingerprint(record);
+                let cut = segments(chars, self.distances[chars]);
+                found[chars]
+                    .extend(cut.enumerate().map(|(rank, segment)| {
+                        (rank, segment_key(seed, rank, text.hash(segment)))
+                    }));
+            }
+        }
+        for (chars, mut keys) in found.into_iter().enumerate() {
+            let distance = self.distances[chars];
+            let sampled = keys.len() / (distance + 1);
+            if sampled < 2 {
+                continue;
+            }
+            keys.sort_unstable();
+            // Pairs of the sample that share a segment, each as many times as
+            // a search looks it up, shifted.
+            let shared: usize = keys
+                .chunk_by(|a, b| a == b)
+                .map(|same| {
+                    let rank = same[0].0;
+                    same.len() * (same.len() - 1) * (2 * rank.min(distance - rank) + 1)
+                })
+                .sum();
+            let read =
+                shared as u128 * (held[chars] * share) as u128 / (sampled * (sampled - 1)) as u128;
+            shortened[chars] = read > (subsets(chars, distance) * SHORTENED_COST) as u128;
+        }
+        shortened
+    }
+
     /// Entries that [`Self::for_each_key`] files for a text.
     fn entries_of(&self, entry: &Entry) -> usize {
         let trigrams = entry.trigrams as usize;
@@ -224,10 +327,22 @@ impl LexicalJoin {
             segments += distances.trailing_zeros() as usize + 1;
             distances &= distances - 1;
         }
+        let chars = entry.chars as usize;
+        if chars <= MAX_EDIT_CHARS {
+            let left = |longest: usize| subsets(chars, self.distances[longest] - (longest - chars));
+            segments += self.longer(chars).map(left).sum::<usize>();
+        }
         if trigrams > RANKED_TRIGRAMS && self.long.is_some() {
             return segments;
         }
         segments + prefix_len(trigrams, self.threshold)
+    }
+
+    /// The lengths, from `chars` up, of the longer text of the pairs a text of
+    /// `chars` characters is in that are found by their shortened texts.
+    fn longer(&self, chars: usize) -> impl Iterator<Item = usize> {
+        let longest = self.lengths[chars].end.max(chars + 1);
+        (chars..longest).filter(|&longest| self.shortened[longest])
     }
 
     /// Puts the slots of each bucket in order, whichever worker filed them.
@@ -288,6 +403,11 @@ impl LexicalJoin {
                 visit(segment_key(seed, rank, text.hash(segment)));
             }
         }
+        for longest in self.longer(text.len) {
+            let seed = shortened_seed(partition, longest, longest == text.len);
+            let removed = self.distances[longest] - (longest - text.len);
+            text.for_each_shortened(removed, &mut |hash| visit(segment_key(seed, 0, hash)));
+        }
     }
 
     /// The keys under which every match of a query is filed at least once.
@@ -331,7 +451,22 @@ impl LexicalJoin {
         let Some(text) = Rolling::new(text) else {
             return;
         };
+        // The query is the shorter text, or as long as the other.
+        for longest in self.longer(text.len) {
+            let seed = shortened_seed(partition, longest, true);
+            let removed = self.distances[longest] - (longest - text.len);
+            text.for_each_shortened(removed, &mut |hash| visit(segment_key(seed, 0, hash)));
+        }
+        if self.shortened[text.len] {
+            let seed = shortened_seed(partition, text.len, false);
+            text.for_each_shortened(self.distances[text.len], &mut |hash| {
+                visit(segment_key(seed, 0, hash));
+            });
+        }
         for chars in self.lengths[text.len].clone() {
+            if self.shortened[text.len.max(chars)] {
+                continue;
+            }
             let distance = self.distances[text.len.max(chars)];
             let seed = segment_seed(partition, chars, distance);
             for (before, segment) in segments(chars, distance).enumerate() {
@@ -417,9 +552,50 @@ impl LexicalJoin {
         if threshold.to_bits() != self.threshold.to_bits() {
             return None;
         }
-        let mut result = LexicalSearch::default();
+        let (passed, entries_read) =
+            self.candidates(index, (query, slot), max_entries, min_slot)?;
+        let mut result = LexicalSearch {
+            entries_read,
+            ..LexicalSearch::default()
+        };
         let Some((text, trigrams)) = indexed_text(query, index.field) else {
             return Some(result);
+        };
+        for slot in passed {
+            let slot = slot as usize;
+            let candidate = &store.records()[slot];
+            if candidate.partition() != query.partition() {
+                continue;
+            }
+            let Some((other, other_trigrams)) = indexed_text(candidate, index.field) else {
+                continue;
+            };
+            result.candidates_verified += 1;
+            let (similarity, signal) = lexical_similarity(text, trigrams, other, other_trigrams);
+            if similarity >= threshold {
+                result.matches.push(LexicalMatch {
+                    slot,
+                    similarity,
+                    signal,
+                });
+            }
+        }
+        Some(result)
+    }
+
+    /// The slots [`Self::search_from`] compares with the query, in order, and
+    /// the entries read to find them. A few may be of other partitions.
+    pub(crate) fn candidates(
+        &self,
+        index: &LexicalIndex,
+        (query, slot): (&PreparedRecord, Option<usize>),
+        max_entries: usize,
+        min_slot: usize,
+    ) -> Option<(Vec<u32>, usize)> {
+        let threshold = self.threshold;
+        let mut entries_read = 0;
+        let Some((text, trigrams)) = indexed_text(query, index.field) else {
+            return Some((Vec::new(), 0));
         };
         let chars = text.chars().count();
         let sizes = SizeFilter::new(chars, trigrams.len(), threshold);
@@ -429,7 +605,7 @@ impl LexicalJoin {
         match &self.long {
             Some(long) if *sizes.trigrams.end() > RANKED_TRIGRAMS => {
                 let partners = long.partners(slot?);
-                result.entries_read += partners.len();
+                entries_read += partners.len();
                 passed.extend(partners.iter().filter(|&&slot| slot as usize >= min_slot));
             }
             None if trigrams.len() > MAX_TRIGRAMS => return None,
@@ -446,12 +622,12 @@ impl LexicalJoin {
                 let bucket = bucket(key, mask);
                 let (start, end) = (self.starts[bucket], self.starts[bucket + 1]);
                 if start < end {
-                    result.entries_read += (end - start) as usize;
+                    entries_read += (end - start) as usize;
                     lists.push(&self.slots[start as usize..end as usize]);
                 }
             },
         );
-        if result.entries_read > max_entries {
+        if entries_read > max_entries {
             return None;
         }
 
@@ -480,9 +656,25 @@ impl LexicalJoin {
         };
         // Most lists hold a few slots: batches are filled across them.
         let (mut batch, mut held) = ([0; BATCH], 0);
+        // Two texts have many shortened ones in common: a slot already met is
+        // mostly not checked again, the last of each remainder being known.
+        let mut met = Vec::new();
+        if self.shortened.contains(&true) {
+            met.resize(
+                entries_read.next_power_of_two().clamp(1, MOST_MET),
+                u32::MAX,
+            );
+        }
         for slots in lists {
             let skipped = slots.partition_point(|&slot| (slot as usize) < min_slot);
             for &slot in &slots[skipped..] {
+                if !met.is_empty() {
+                    let place = slot as usize & (met.len() - 1);
+                    if met[place] == slot {
+                        continue;
+                    }
+                    met[place] = slot;
+                }
                 batch[held] = slot;
                 held += 1;
                 if held == BATCH {
@@ -494,26 +686,7 @@ impl LexicalJoin {
         check(&batch[..held]);
         passed.sort_unstable();
         passed.dedup();
-        for slot in passed {
-            let slot = slot as usize;
-            let candidate = &store.records()[slot];
-            if candidate.partition() != query.partition() {
-                continue;
-            }
-            let Some((other, other_trigrams)) = indexed_text(candidate, index.field) else {
-                continue;
-            };
-            result.candidates_verified += 1;
-            let (similarity, signal) = lexical_similarity(text, trigrams, other, other_trigrams);
-            if similarity >= threshold {
-                result.matches.push(LexicalMatch {
-                    slot,
-                    similarity,
-                    signal,
-                });
-            }
-        }
-        Some(result)
+        Some((passed, entries_read))
     }
 }
 
@@ -614,6 +787,28 @@ impl Rolling {
         let before = self.prefixes[range.start].wrapping_mul(POWERS[range.len()]);
         self.prefixes[range.end].wrapping_sub(before)
     }
+
+    /// The hashes of the texts left by removing `removed` characters, for each
+    /// choice of their places.
+    fn for_each_shortened(&self, removed: usize, visit: &mut dyn FnMut(u64)) {
+        self.shorten(0, 0, removed, visit);
+    }
+
+    /// [`Self::for_each_shortened`] after a text of hash `kept`, from the
+    /// character at `from`.
+    fn shorten(&self, kept: u64, from: usize, removed: usize, visit: &mut dyn FnMut(u64)) {
+        let append = |to: usize| {
+            kept.wrapping_mul(POWERS[to - from])
+                .wrapping_add(self.hash(from..to))
+        };
+        if removed == 0 {
+            visit(append(self.len));
+            return;
+        }
+        for place in from..=self.len - removed {
+            self.shorten(append(place), place + 1, removed - 1, visit);
+        }
+    }
 }
 
 pub(super) fn mix(value: u64) -> u64 {
@@ -635,6 +830,17 @@ fn trigram_key(seed: u64, trigram: u64) -> u64 {
 
 fn segment_seed(partition: u64, chars: usize, distance: usize) -> u64 {
     mix(!partition ^ ((chars as u64) << 32 | (distance as u64) << 48))
+}
+
+fn shortened_seed(partition: u64, longest: usize, longer: bool) -> u64 {
+    mix(!partition ^ (1 << 63 | (longest as u64) << 32 | u64::from(longer) << 48))
+}
+
+/// Ways to choose `count` of `len` places, at most [`usize::MAX`].
+fn subsets(len: usize, count: usize) -> usize {
+    (0..count).fold(1usize, |ways, chosen| {
+        ways.saturating_mul(len - chosen) / (chosen + 1)
+    })
 }
 
 fn segment_key(seed: u64, rank: usize, hash: u64) -> u64 {
@@ -723,6 +929,8 @@ mod tests {
         texts
     }
 
+    /// Records each text stands for, for too many to share its segments.
+    const MANY: usize = 1 << 20;
     const THRESHOLDS: [f32; 8] = [0.6, 0.7, 0.75, 0.799_999, 0.8, 0.9, 0.95, 1.0];
 
     /// Every record as a query, from slot 0 and from the slot after it: the
@@ -785,12 +993,23 @@ mod tests {
         for threshold in THRESHOLDS {
             let texts = families(&mut random, 360);
             let (store, index) = store(&texts);
-            let join =
-                LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot), 1)
-                    .unwrap();
+            let join = LexicalJoin::build(
+                &index,
+                &store,
+                threshold,
+                (&|slot| store.is_active(slot), 1),
+                1,
+            )
+            .unwrap();
             let shared = pool
                 .install(|| {
-                    LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot), 1)
+                    LexicalJoin::build(
+                        &index,
+                        &store,
+                        threshold,
+                        (&|slot| store.is_active(slot), 1),
+                        1,
+                    )
                 })
                 .unwrap();
             assert_eq!(join.starts, shared.starts);
@@ -815,13 +1034,68 @@ mod tests {
             })
             .collect();
         let (store, index) = store(&texts);
+        let all = |slot| store.is_active(slot);
+        for (threshold, share) in THRESHOLDS.into_iter().flat_map(|t| [(t, 1), (t, MANY)]) {
+            let join = LexicalJoin::build(&index, &store, threshold, (&all, share), 1).unwrap();
+            check(&store, &index, &join);
+        }
+    }
+
+    #[test]
+    fn codes_a_few_edits_apart_are_found_by_their_shortened_texts() {
+        let mut random = Random(0xD1B5_4A32_D192_ED03);
+        let letters: Vec<char> = "abcdé0123 -".chars().collect();
         for threshold in THRESHOLDS {
-            check(
-                &store,
-                &index,
-                &LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot), 1)
-                    .unwrap(),
-            );
+            let mut texts = Vec::new();
+            while texts.len() < 400 {
+                let length = 3 + random.below(11);
+                let base: Vec<char> = (0..length)
+                    .map(|_| letters[random.below(letters.len())])
+                    .collect();
+                for _ in 0..5 {
+                    let mut text = base.clone();
+                    for _ in 0..random.below(5) {
+                        let at = random.below(text.len());
+                        let letter = letters[random.below(letters.len())];
+                        match random.below(3) {
+                            0 => text.insert(at, letter),
+                            1 if text.len() > 1 => drop(text.remove(at)),
+                            _ => text[at] = letter,
+                        }
+                    }
+                    texts.push((random.below(8) / 7, text.into_iter().collect()));
+                }
+            }
+            let (store, index) = store(&texts);
+            let all = |slot| store.is_active(slot);
+            let join = LexicalJoin::build(&index, &store, threshold, (&all, MANY), 1).unwrap();
+            let matches = check(&store, &index, &join);
+            assert!(matches > 10, "{threshold}: {matches}");
+            let shortened = join.shortened.iter().filter(|&&found| found).count();
+            assert_eq!(shortened > 0, threshold <= 0.8, "{threshold}");
+            // Few texts are found faster by their segments.
+            let few = LexicalJoin::build(&index, &store, threshold, (&all, 1), 1).unwrap();
+            assert!(!few.shortened.contains(&true));
+        }
+    }
+
+    #[test]
+    fn a_text_is_shortened_in_every_way() {
+        let text = Rolling::new("abcab").unwrap();
+        let hash = |text: &str| Rolling::new(text).map_or(0, |text| text.prefixes[text.len]);
+        for (removed, left) in [
+            (0, vec!["abcab"]),
+            (1, vec!["bcab", "acab", "abab", "abcb", "abca"]),
+            (4, vec!["a", "b", "c", "a", "b"]),
+            (5, vec![""]),
+        ] {
+            let mut found = Vec::new();
+            text.for_each_shortened(removed, &mut |hash| found.push(hash));
+            let mut left: Vec<u64> = left.into_iter().map(hash).collect();
+            assert_eq!(found.len(), subsets(5, removed));
+            found.sort_unstable();
+            left.sort_unstable();
+            assert_eq!(found, left);
         }
     }
 
@@ -871,7 +1145,7 @@ mod tests {
         for threshold in THRESHOLDS {
             let (store, index) = store(&long_families(&mut random, 280, 60));
             let build = |filed: &(dyn Fn(usize) -> bool + Sync)| {
-                LexicalJoin::build(&index, &store, threshold, filed, 1).unwrap()
+                LexicalJoin::build(&index, &store, threshold, (filed, 1), 1).unwrap()
             };
             let join = build(&|_| true);
             let shared = pool.install(|| build(&|_| true));
@@ -913,7 +1187,7 @@ mod tests {
         for threshold in THRESHOLDS {
             // At most MAX_TRIGRAMS, for the join to serve them.
             let (store, index) = store(&long_families(&mut random, 200, 16));
-            let join = LexicalJoin::build(&index, &store, threshold, &|_| true, 0).unwrap();
+            let join = LexicalJoin::build(&index, &store, threshold, (&|_| true, 1), 0).unwrap();
             assert!(join.long.is_none());
             let entries: usize = index.entries.iter().map(|e| join.entries_of(e)).sum();
             assert_eq!(entries, join.slots.len());
@@ -926,7 +1200,7 @@ mod tests {
         let texts = vec![(0, "acme corporation".to_owned()); 20];
         let (store, index) = store(&texts);
         let join =
-            LexicalJoin::build(&index, &store, 0.8, &|slot| store.is_active(slot), 1).unwrap();
+            LexicalJoin::build(&index, &store, 0.8, (&|slot| store.is_active(slot), 1), 1).unwrap();
         let query = &store.records()[0];
         let search = |threshold, entries| {
             join.search_from(&index, &store, (query, Some(0)), threshold, entries, 0)
@@ -973,7 +1247,7 @@ mod tests {
             text.clone_from(&long);
         }
         let (store, index) = store(&texts);
-        let join = LexicalJoin::build(&index, &store, 0.8, &|_| true, 0).unwrap();
+        let join = LexicalJoin::build(&index, &store, 0.8, (&|_| true, 1), 0).unwrap();
         let search = |slot: usize| {
             let query = &store.records()[slot];
             join.search_from(&index, &store, (query, Some(slot)), 0.8, usize::MAX, 0)
