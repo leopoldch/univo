@@ -6,7 +6,7 @@ import os
 import threading
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from univo import _univo
 from univo.errors import UnivoError
@@ -123,6 +123,13 @@ class Weights:
 
 @dataclass(frozen=True)
 class Report:
+    """Pairs, and how they were found.
+
+    ``matches`` is made when it is first read. A report is also a table of
+    its matches for any library that reads the Arrow C stream, without making
+    them: ``polars.DataFrame(report)``, ``pyarrow.table(report)``.
+    """
+
     matches: tuple[Match, ...]
     processed: int
     total_matches: int
@@ -134,6 +141,29 @@ class Report:
     output_truncated: bool
     warnings: tuple[str, ...]
     weights: Weights | None = None
+
+    if not TYPE_CHECKING:  # Or every misspelled attribute would have a type.
+
+        def __getattr__(self, name: str) -> object:
+            found = self.__dict__.get("_found")
+            if name != "matches" or found is None:
+                raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+            # Threads that read it together get the same tuple.
+            return self.__dict__.setdefault("matches", found.build(Match))
+
+    def __getstate__(self) -> dict[str, object]:
+        state = {**self.__dict__, "matches": self.matches}
+        state.pop("_found", None)
+        return state
+
+    def __arrow_c_stream__(self, requested_schema: object | None = None) -> object:
+        """The matches as a table. The types are always those documented."""
+        found: _univo.Matches | None = self.__dict__.get("_found")
+        if found is None:
+            raise _univo.invalid_option(
+                "report", "a report as a Finder returned it, not a copy, to make a table"
+            )
+        return found.stream()
 
 
 @dataclass(frozen=True)
@@ -566,9 +596,6 @@ class Finder:
             warnings.append("Candidate work limit reached; matches may be missing.")
         if result["output_truncated"]:
             warnings.append("Output limit reached; total_matches includes omitted matches.")
-        # Taken one by one: each dict is freed once its match exists.
-        found = result["matches"]
-        found.reverse()
         weights = result.get("weights")
         if weights is not None and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
             warnings.append(
@@ -579,9 +606,9 @@ class Finder:
                 "min_probability is low enough for pairs that agree on no field, which are "
                 "left out: raise it, or use exhaustive=True."
             )
-        return Report(
+        report = Report(
             weights=None if weights is None else Weights(**weights),
-            matches=tuple(Match(**found.pop()) for _ in range(len(found))),
+            matches=(),
             processed=result["processed"],
             total_matches=result["total_matches"],
             candidates=result["candidates"],
@@ -596,6 +623,10 @@ class Finder:
             output_truncated=result["output_truncated"],
             warnings=tuple(warnings),
         )
+        # Not made before they are read: many matches take seconds and gigabytes.
+        del report.__dict__["matches"]
+        report.__dict__["_found"] = result["matches"]
+        return report
 
     @staticmethod
     def _snapshot_budget(value: int) -> None:

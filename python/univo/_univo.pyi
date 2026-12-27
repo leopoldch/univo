@@ -1,7 +1,9 @@
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Literal, NotRequired, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict, TypeVar
+
+_Match = TypeVar("_Match")
 
 __version__: str
 ERROR_KINDS: list[str]
@@ -60,18 +62,10 @@ class Schema:
         self, model_ref: str, model: Model | None = None, ann: tuple[int, int] | None = None
     ) -> str: ...
 
-class RawMatch(TypedDict):
-    left_id: str | int
-    right_id: str | int
-    score: float
-    kind: Literal["exact", "candidate"]
-    field_scores: dict[str, float | None]
-    reasons: list[str]
-    conflicts: list[str]
-    coverage: float
-    probability: NotRequired[float]
-    weight: NotRequired[float]
-    field_weights: NotRequired[dict[str, float | None]]
+class Matches:
+    def __len__(self) -> int: ...
+    def build(self, match: Callable[..., _Match]) -> tuple[_Match, ...]: ...
+    def stream(self) -> object: ...
 
 class RawWeights(TypedDict):
     prior: float
@@ -81,7 +75,7 @@ class RawReport(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
     unlike_left_out: NotRequired[bool]
-    matches: list[RawMatch]
+    matches: Matches
     processed: int
     total_matches: int
     candidates: int

@@ -32,6 +32,7 @@ def main() -> None:
         finder = Finder(schema=Schema(id_field="id", fields={"name": Text(mode="lexical")}))
         start = time.perf_counter_ns()
         report = finder.find(records, min_score=1, limit=args.limit)
+        _ = report.matches  # Made when first read: part of the time.
         samples.append((time.perf_counter_ns() - start) / 1e6)
         assert report.total_matches == 150 * 149 // 2
         assert len(report.matches) == min(args.limit, report.total_matches)

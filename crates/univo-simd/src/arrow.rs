@@ -1,6 +1,6 @@
 //! Reading tables of other libraries through the Arrow C stream interface:
 //! pandas, Polars, `PyArrow` and `DuckDB` all export it, without a copy and
-//! without Univo depending on any of them.
+//! without Univo depending on any of them. [`export`] gives them tables.
 //!
 //! The structures come from
 //! <https://arrow.apache.org/docs/format/CStreamInterface.html>. What only
@@ -15,6 +15,10 @@ use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyCapsuleMethods};
+
+mod export;
+
+pub use export::{Texts, Values, export};
 
 /// Nesting read, above which a type is [`Kind::Other`]: views are built and
 /// dropped by recursion.

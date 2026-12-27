@@ -134,7 +134,7 @@ customers = pl.DataFrame(
     {"id": ["a", "b", "c"], "name": ["Northwind Traders", "Contoso", "Northwnd Traders"]}
 )
 report = Finder(id_field="id", fields=["name"]).find(customers)
-print(pl.DataFrame(report.matches).select("left_id", "right_id", "score").rows())
+print(pl.DataFrame(report).select("left_id", "right_id", "score").rows())
 ```
 
 ```text
@@ -144,6 +144,7 @@ print(pl.DataFrame(report.matches).select("left_id", "right_id", "score").rows()
 - **Same results as dicts.** A table gives the report its rows would give as dicts, faster and with less memory: the dicts are never made. One difference helps: a missing value that pandas shows as NaN is a missing value in a table, but an error in a dict.
 - **Files.** Open them with the library you use, such as `duckdb.sql("from 'customers.parquet'")` or `pl.read_csv("customers.csv")`.
 - **Columns.** The schema's columns must be in the table; the others are ignored. A null is a missing value. Convert dates, times and decimals to text or numbers first, such as `select born::varchar as born, price::double as price` in DuckDB, whose `1.5` and sums of integers are decimals. A dot in a path means a nested field: rename a column such as `address.city`.
+- **A table back.** A report is itself a table of its matches: `pl.DataFrame(report)`, `pa.table(report)`, `pd.DataFrame.from_arrow(report)` from pandas 3, or `duckdb.sql("from report")`, which can write it to a file. For many matches it is much faster than reading `report.matches`, and takes much less memory ([columns](reference/api.md#a-report-as-a-table)).
 - **Row numbers.** Without `id_field`, IDs are positions in the table, not the labels of a pandas index: read them with `df.iloc`.
 - **One record.** `search` and `check_or_add` take a dict: `row.to_dict()` in pandas, `df.row(0, named=True)` in Polars. `remove` takes IDs: `finder.remove(df["id"])`, or `table["id"].to_pylist()` in PyArrow.
 - **Series.** Without a schema, a column of texts is a list of records: `Finder().find(customers["name"])`.
