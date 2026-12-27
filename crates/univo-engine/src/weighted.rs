@@ -358,10 +358,10 @@ impl SearchIndex {
             return Err(Error::invalid_threshold(options.min_probability as f32));
         }
         self.check_scan(exhaustive, max_exhaustive_pairs, max_semantic_comparisons)?;
-        let queries: Vec<usize> = self.store().active_slots().collect();
+        let queries = self.store().queries();
         // Learned from the lanes in either mode, so that an exhaustive report
         // decides by the same weights and checks which pairs are read.
-        let (weights, fit) = self.fit_weights(&queries, false)?;
+        let (weights, fit) = self.fit_weights(&self.learned_from(), false)?;
         let scale = self.scale(weights);
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
@@ -384,6 +384,22 @@ impl SearchIndex {
         let mut report = self.weighted_report(kept, scale, fit)?;
         report.unlike_left_out = unlike_left_out;
         Ok(report)
+    }
+
+    /// The records whose candidates the weights are learned from: all, or the
+    /// smaller of two linked sources, whose every pair is then one of theirs.
+    /// The second one when they are equal: work limits cut lists after the
+    /// first slots, those of the other source.
+    fn learned_from(&self) -> Vec<usize> {
+        let store = self.store();
+        let queries = store.queries();
+        match store.second() {
+            Some(second) if store.active_len() - queries.len() <= queries.len() => {
+                let slots = store.active_slots();
+                slots.skip_while(|&slot| slot < second).collect()
+            }
+            _ => queries,
+        }
     }
 
     /// The pairs a search from every record finds.
@@ -551,8 +567,11 @@ impl SearchIndex {
                 let partition = partition_fingerprint(&records[slot]);
                 *others.entry(partition).or_insert_with(|| {
                     let slots = self.partition(&records[slot]).iter();
-                    let active = slots.filter(|&&other| self.store().is_active(other as usize));
-                    active.count().saturating_sub(1)
+                    let paired = slots.map(|&other| other as usize).filter(|&other| {
+                        let store = self.store();
+                        other != slot && store.is_active(other) && store.may_pair(slot, other)
+                    });
+                    paired.count()
                 })
             })
             .sum();
@@ -655,15 +674,20 @@ impl SearchIndex {
                     .filter(|&slot| self.store().is_active(slot as usize))
                     .collect::<Vec<u32>>()
             })
-            .filter(|slots| slots.len() > 1)
+            .filter(|slots| self.store().pairs_among(slots) > 0)
             .collect();
         partitions.sort_unstable_by_key(|slots| slots[0]);
+        // The records of a partition that are of the first source.
+        let second = self.store().second();
+        let first = |slots: &[u32]| {
+            second.map(|second| slots.partition_point(|&slot| (slot as usize) < second))
+        };
         // Pairs before each partition, to draw a partition by its pairs.
         let mut before = Vec::with_capacity(partitions.len());
         let mut pairs = 0usize;
         for slots in &partitions {
             before.push(pairs);
-            pairs = pairs.saturating_add(slots.len() * (slots.len() - 1) / 2);
+            pairs = pairs.saturating_add(self.store().pairs_among(slots));
         }
         let count = |counts: &mut Vec<[u64; LEVELS]>, left: u32, right: u32| -> Result<()> {
             if let Some(comparison) = self.compare_pair(left as usize, right as usize)? {
@@ -683,8 +707,10 @@ impl SearchIndex {
             if pairs <= CHANCE_PAIRS {
                 // Few pairs: each partition in turn, every pair of it.
                 for slots in partitions.iter().skip(number).step_by(CHANCE_BATCHES) {
-                    for (position, &left) in slots.iter().enumerate() {
-                        for &right in &slots[position + 1..] {
+                    let first = first(slots);
+                    let lefts = &slots[..first.unwrap_or(slots.len())];
+                    for (position, &left) in lefts.iter().enumerate() {
+                        for &right in &slots[first.unwrap_or(position + 1)..] {
                             count(&mut counts, left, right)?;
                         }
                     }
@@ -695,8 +721,14 @@ impl SearchIndex {
             for _ in 0..CHANCE_PAIRS / CHANCE_BATCHES {
                 let drawn = random.below(pairs);
                 let slots = &partitions[before.partition_point(|&start| start <= drawn) - 1];
-                let left = random.below(slots.len());
-                let right = (left + 1 + random.below(slots.len() - 1)) % slots.len();
+                let (left, right) = if let Some(first) = first(slots) {
+                    let left = random.below(first);
+                    (left, first + random.below(slots.len() - first))
+                } else {
+                    let left = random.below(slots.len());
+                    let right = (left + 1 + random.below(slots.len() - 1)) % slots.len();
+                    (left, right)
+                };
                 count(&mut counts, slots[left], slots[right])?;
             }
             Ok(counts)
@@ -824,6 +856,41 @@ mod tests {
             }
         }
         assert!(objects > 5_000 && equal > 5_000, "{objects} {equal}");
+    }
+
+    #[test]
+    fn linked_sources_are_learned_from_across_them_only() {
+        // One town for each source, but for one record in ten of the second:
+        // equal towns are most pairs inside a source, a tenth across. Few
+        // pairs, all counted, then more than are taken at random.
+        let schema = Schema::builder()
+            .text(path("name"), Text::default())
+            .exact(path("town"), Exact::default())
+            .build()
+            .unwrap();
+        for (first, second) in [(40, 200), (200, 40), (1_500, 1_000)] {
+            let source = |count: usize, town: &str| -> Vec<PreparedRecord> {
+                let record = |at: usize| {
+                    let town = if at.is_multiple_of(10) { "lyon" } else { town };
+                    let entries = vec![
+                        ("name".to_owned(), Value::Str(format!("person {at}"))),
+                        ("town".to_owned(), Value::Str(town.to_owned())),
+                    ];
+                    prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+                };
+                (0..count).map(record).collect()
+            };
+            let mut index = SearchIndex::new(schema.clone(), 10_000, None).unwrap();
+            index.add(source(first, "lyon")).unwrap();
+            index.begin_second_source();
+            index.add(source(second, "paris")).unwrap();
+            let equal = index.chance().unwrap()[1][Level::Equal as usize];
+            assert!((equal - 0.1).abs() < 0.01, "{first} {second}: {equal}");
+            // The smaller source is learned from, the second one when equal.
+            let from = index.learned_from();
+            assert_eq!(from.len(), first.min(second));
+            assert_eq!(from[0] >= first, second <= first);
+        }
     }
 
     #[test]

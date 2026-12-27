@@ -23,7 +23,8 @@ pub(crate) struct Candidates {
     pub max_entries: usize,
     /// Every record of the partition, without lanes.
     pub exhaustive: bool,
-    /// Only the records after the query's slot: each pair once.
+    /// Only the records after the query's slot, or those of the second of two
+    /// linked sources: each pair once.
     pub later: bool,
 }
 
@@ -89,7 +90,7 @@ impl SearchIndex {
             return Ok(Candidate::Excluded);
         }
         let record = &self.store().records()[slot];
-        if query.record.id().is_some() && query.record.id() == record.id() {
+        if self.store().same_id(query.record, record) {
             return Ok(Candidate::Excluded);
         }
         match &self.vectors {
@@ -159,7 +160,11 @@ impl SearchIndex {
         };
         check_options(options)?;
         let mut query = self.stored_query(slot)?;
-        query.min_slot = if wanted.later { slot + 1 } else { 0 };
+        query.min_slot = if wanted.later {
+            self.store().partners_from(slot)
+        } else {
+            0
+        };
         query.dense = dense;
         query.lanes = lanes;
         let mut result = SearchResult::default();
@@ -201,7 +206,10 @@ impl SearchIndex {
             };
             self.candidates(&query, options, &mut SearchResult::default())?
         };
-        found.retain(|&other| other != slot && self.store().is_active(other));
+        let store = self.store();
+        found.retain(|&other| {
+            other != slot && store.is_active(other) && store.may_pair(slot, other)
+        });
         Ok(found)
     }
 
@@ -328,10 +336,11 @@ impl SearchIndex {
         Ok(())
     }
 
-    /// Hands each match of the stored record at `slot` with a higher slot to
-    /// `visit`, without keeping explanations: what all-pairs reports need
-    /// when their own budget, not a limit, bounds memory. The returned
-    /// result holds the counts and flags, without matches.
+    /// Hands each match of the stored record at `slot` with a higher slot, or
+    /// with the second of two linked sources, to `visit`, without keeping
+    /// explanations: what all-pairs reports need when their own budget, not a
+    /// limit, bounds memory. The returned result holds the counts and flags,
+    /// without matches.
     pub(crate) fn visit_pairs(
         &self,
         slot: usize,
@@ -343,7 +352,7 @@ impl SearchIndex {
     ) -> Result<SearchResult> {
         check_options(options)?;
         let mut query = self.stored_query(slot)?;
-        query.min_slot = slot + 1;
+        query.min_slot = self.store().partners_from(slot);
         query.dense = dense;
         query.joins = Some(joins);
         let mut result = SearchResult::default();

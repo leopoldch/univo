@@ -85,9 +85,15 @@ const DESCRIPTIONS: &[&str] = &["cloud hosting", "retail shop", "biotech lab", "
 
 /// Near-duplicates, exact copies (ties) and two partitions.
 fn index(seed: u64) -> SearchIndex {
+    linked(seed, None)
+}
+
+/// [`index`], with the records from `second` on in a second source whose IDs
+/// start again from 0.
+fn linked(seed: u64, second: Option<i64>) -> SearchIndex {
     let schema = schema();
     let mut rng = Rng(seed);
-    let records: Vec<PreparedRecord> = (0..400)
+    let mut records: Vec<PreparedRecord> = (0..400)
         .map(|id| {
             let mut name: Vec<char> = NAMES[rng.below(NAMES.len())].chars().collect();
             for _ in 0..rng.below(3) {
@@ -95,7 +101,10 @@ fn index(seed: u64) -> SearchIndex {
                 name[position] = ['a', 'e', 'x'][rng.below(3)];
             }
             let entries = vec![
-                ("id".to_owned(), Value::Int(id)),
+                (
+                    "id".to_owned(),
+                    Value::Int(second.filter(|&second| id >= second).map_or(id, |s| id - s)),
+                ),
                 (
                     "tenant".to_owned(),
                     Value::Str(["t1", "t2"][rng.below(2)].into()),
@@ -122,8 +131,46 @@ fn index(seed: u64) -> SearchIndex {
         backend: "bigram",
     }));
     let mut index = SearchIndex::new(schema, 10_000, Some(model)).unwrap();
-    index.add(records).unwrap();
+    if let Some(second) = second {
+        let others = records.split_off(usize::try_from(second).unwrap());
+        index.add(records).unwrap();
+        index.begin_second_source();
+        index.add(others).unwrap();
+    } else {
+        index.add(records).unwrap();
+    }
     index
+}
+
+#[test]
+fn linked_sources_pair_what_a_report_on_both_pairs_across_them() {
+    let options = SearchOptions {
+        min_score: 0.6,
+        limit: usize::MAX,
+        max_entries: usize::MAX,
+    };
+    for (seed, second) in [(5, 200), (41, 30), (7, 0), (7, 400)] {
+        let from = usize::try_from(second).unwrap();
+        let together = index(seed)
+            .find(options, true, usize::MAX, usize::MAX)
+            .unwrap();
+        let mut across = together.matches;
+        across.retain(|found| found.left < from && found.right >= from);
+        assert!(!across.is_empty() || from % 400 == 0);
+        across.sort_by_key(|found| (found.left, found.right));
+        // Always sketched, and never: the rows of a block start with the
+        // second source in both.
+        for sketched in [0, usize::MAX] {
+            let index = linked(seed, Some(second)).with_dense_sketch_pairs(sketched);
+            let every = from * (400 - from);
+            for (threads, exhaustive) in [(1, false), (4, false), (4, true)] {
+                let report = on(threads, || index.find(options, exhaustive, every, every));
+                let mut matches = report.unwrap().matches;
+                matches.sort_by_key(|found| (found.left, found.right));
+                assert_eq!(matches, across, "{seed} {second} {threads} {exhaustive}");
+            }
+        }
+    }
 }
 
 fn on<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> T {

@@ -279,6 +279,23 @@ impl SearchIndex {
         self
     }
 
+    /// Makes the records added from here on those of a second source, linked
+    /// with the ones before: `find` and `find_weighted` then report pairs with
+    /// one record of each source, the first one on the left. The same ID in
+    /// both names two records. For an index that only serves such reports.
+    pub fn begin_second_source(&mut self) {
+        self.exact.begin_second();
+    }
+
+    /// The position of the record at `slot` in the source it was added from,
+    /// its slot when no second one began.
+    pub fn position(&self, slot: usize) -> usize {
+        match self.store().second() {
+            Some(second) if slot >= second => slot - second,
+            _ => slot,
+        }
+    }
+
     /// Builds what [`Self::for_reports`] left out of the indexes `read`
     /// chooses, one field per thread inside a Rayon pool, for searches about
     /// to read all of it.
@@ -338,21 +355,28 @@ impl SearchIndex {
     /// The final find guard also counts actual graph levels and adaptive retries.
     ///
     /// # Errors
-    /// Requires an empty index and refuses the minimum semantic comparison bound.
+    /// Requires an empty index, or the start of a second source, and refuses
+    /// the minimum semantic comparison bound.
     pub fn check_find_batch(&self, records: &[PreparedRecord], budget: usize) -> Result<()> {
         if self.ann_options.is_none() || self.semantic.is_empty() {
             return Ok(());
         }
-        if !self.store().is_empty() {
+        let linked = self.store().second() == Some(self.store().len());
+        if !linked && !self.store().is_empty() {
             return Err(Error::invalid_option("find_batch", "an empty index"));
         }
         let mut partitions = HashMap::<u64, usize>::new();
         for record in records {
             *partitions.entry(partition_fingerprint(record)).or_default() += 1;
         }
-        let comparisons = partitions.values().fold(0usize, |total, count| {
+        let comparisons = partitions.iter().fold(0usize, |total, (partition, count)| {
+            let queries = if linked {
+                self.partitions.get(partition).map_or(0, Vec::len)
+            } else {
+                *count
+            };
             total.saturating_add(
-                count
+                queries
                     .saturating_mul(*count)
                     .saturating_mul(self.semantic.len()),
             )
@@ -673,31 +697,31 @@ impl SearchIndex {
     pub(crate) fn pair_count(&self) -> usize {
         self.partitions
             .values()
-            .map(|slots| {
-                let count = slots
-                    .iter()
-                    .filter(|&&slot| self.store().is_active(slot as usize))
-                    .count();
-                count.saturating_mul(count.saturating_sub(1)) / 2
-            })
+            .map(|slots| self.store().pairs_among(slots))
             .fold(0, usize::saturating_add)
     }
 
     /// Conservative semantic comparison bound for all active queries.
     /// Dense scans include tombstones; ANN also accounts for levels/retries.
     pub(crate) fn semantic_scan_count(&self) -> usize {
+        let second = self.store().second();
         self.partitions
             .iter()
             .map(|(&partition, slots)| {
-                let queries = slots
+                // Of two linked sources, the first is compared with the other.
+                let first = second.map_or(slots.len(), |second| {
+                    slots.partition_point(|&slot| (slot as usize) < second)
+                });
+                let queries = slots[..first]
                     .iter()
                     .filter(|&&slot| self.store().is_active(slot as usize))
                     .count();
+                let scanned = second.map_or(slots.len(), |_| slots.len() - first);
                 let per_query = self
                     .semantic
                     .iter()
                     .map(|&field| {
-                        self.ann_options.map_or(slots.len(), |options| {
+                        self.ann_options.map_or(scanned, |options| {
                             self.ann
                                 .comparison_bound(field, partition, slots.len(), options)
                         })

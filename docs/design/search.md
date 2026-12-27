@@ -36,6 +36,15 @@ Every candidate is then scored with `compare_with_vectors`:
 - vetoed pairs and records of other partitions are never returned;
 - records with the query's typed ID, or the query's own slot, are excluded.
 
+## Two sources
+
+`link` adds both sources to one temporary index, the first one before the other, and remembers where the second begins ([`begin_second_source`](../../crates/univo-engine/src/search/mod.rs)). Reports read each pair once, from its earlier record: with two sources, that is a record of the first with those of the second, whose slots all come after.
+
+- **By score**, the records of the first source are searched, and only those of the second are filed in the [join](lexical-search.md#all-pairs) of a text field. By meaning, a block of the first is compared with the vectors of the second.
+- **By probability**, a record still finds those of [more common classes](#pairs-by-value), whichever its source, but only those of the other source. Inside a class, the records of the first source find those of the second, which read nothing.
+- **IDs** are unique inside a source only, and equal ones do not exclude a pair.
+- **Left as it is.** Alike values are looked for among those of both sources, and pairs of long texts inside a source are found, then dropped.
+
 ## Contract
 
 - **`search(query, options)`** embeds the query's semantic fields with the index's model. `search_slot(slot, options)` searches for a stored record and reuses its stored embeddings.

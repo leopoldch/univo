@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from univo import _univo
+from univo.errors import UnivoError
 
 RecordId = str | int
 
@@ -399,7 +400,41 @@ class Finder:
         ``records`` themselves, without labels: each match then has a
         ``probability``, and ``min_score`` is not used.
         """
-        _check_records(records)
+        return self._pairs((records,), min_score, limit, max_entries, exhaustive, min_probability)
+
+    def link(
+        self,
+        left: Iterable[object] | _Table,
+        right: Iterable[object] | _Table,
+        *,
+        min_score: float = 0.8,
+        limit: int = 1000,
+        max_entries: int | None = None,
+        exhaustive: bool = False,
+        min_probability: float | None = None,
+    ) -> Report:
+        """Report pairs of a record of ``left`` and one of ``right``, storing neither.
+
+        Records of one source are never paired with each other, and the same
+        ID in both names two records. ``left_id`` is an ID of ``left`` and
+        ``right_id`` one of ``right``. Options are those of ``find``.
+        """
+        return self._pairs(
+            (left, right), min_score, limit, max_entries, exhaustive, min_probability
+        )
+
+    def _pairs(
+        self,
+        sources: tuple[Iterable[object] | _Table, ...],
+        min_score: float,
+        limit: int,
+        max_entries: int | None,
+        exhaustive: bool,
+        min_probability: float | None,
+    ) -> Report:
+        """The report of one source, or of two to link."""
+        for records in sources:
+            _check_records(records)
         min_score = self._validate_options(min_score, limit, max_entries)
         if min_probability is not None and (
             type(min_probability) not in (int, float) or not 0 < min_probability <= 1
@@ -409,7 +444,16 @@ class Finder:
             index = self._new_index(exhaustive=exhaustive, temporary=True)
             stored = self._index
         budget = self._max_semantic_comparisons if self._ann and not exhaustive else None
-        index.add(records, budget)
+        if len(sources) == 1:
+            index.add(sources[0], budget)
+        else:
+            # What the semantic budget bounds is known with the second source.
+            for name, records in zip(("left", "right"), sources, strict=True):
+                try:
+                    index.add(records, budget if name == "right" else None, name == "right")
+                except UnivoError as error:
+                    error.add_note(f"In the records of {name}.")
+                    raise
         budgets = (self._max_exhaustive_pairs, self._max_semantic_comparisons)
         entries = self._entries(max_entries)
         if min_probability is None:

@@ -141,13 +141,7 @@ impl SearchIndex {
         let pairs = self
             .partitions
             .values()
-            .map(|slots| {
-                let active = slots
-                    .iter()
-                    .filter(|&&slot| self.store().is_active(slot as usize))
-                    .count();
-                active.saturating_mul(active) / 2
-            })
+            .map(|slots| self.store().pairs_among(slots))
             .fold(0, usize::saturating_add);
         self.semantic
             .iter()
@@ -223,7 +217,8 @@ impl SearchIndex {
             let Some(first) = members.first() else {
                 continue;
             };
-            let start = partition.partition_point(|&slot| (slot as usize) <= first.slot);
+            let from = self.store().partners_from(first.slot);
+            let start = partition.partition_point(|&slot| (slot as usize) < from);
             if let Some(sketch) = sketches.get(position).and_then(Option::as_ref) {
                 let scan = Sketched {
                     vectors: field_vectors,

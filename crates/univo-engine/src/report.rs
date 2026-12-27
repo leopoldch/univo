@@ -21,7 +21,8 @@ pub struct PairReport {
 }
 
 impl SearchIndex {
-    /// Compares every stored query, keeping each unordered pair once and at
+    /// Compares every stored query, keeping each unordered pair once, or each
+    /// pair across two linked sources ([`Self::begin_second_source`]), and at
     /// most `options.limit` pairs. The oracle scores all admissible pairs.
     ///
     /// Queries run in parallel when called inside a Rayon pool, which then
@@ -43,7 +44,7 @@ impl SearchIndex {
             return Err(univo_core::Error::invalid_threshold(options.min_score));
         }
         self.check_scan(exhaustive, max_pairs, max_semantic_comparisons)?;
-        let queries: Vec<usize> = self.store().active_slots().collect();
+        let queries = self.store().queries();
         let sketches = self.dense_sketches(queries.len(), exhaustive);
         let joins = self.lexical_joins(options.min_score, exhaustive);
         let found = crate::fold_queries(

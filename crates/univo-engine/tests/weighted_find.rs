@@ -358,6 +358,48 @@ fn pairs_by_value_are_those_of_every_lane() {
     assert!(found > 1_000, "{found}");
 }
 
+/// The records of `index` that are not removed, in two sources of which the
+/// first has one record in `share`; the same IDs come back in both.
+fn linked(index: &SearchIndex, share: usize) -> SearchIndex {
+    let records = index.store().active_slots();
+    let records = records.map(|slot| index.store().records()[slot].clone());
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    for (place, record) in records.enumerate() {
+        if place % share == 0 {
+            first.push(record);
+        } else {
+            second.push(record);
+        }
+    }
+    let mut both = SearchIndex::new(index.schema().clone(), 100_000, None).unwrap();
+    both.add(first).unwrap();
+    both.begin_second_source();
+    both.add(second).unwrap();
+    both
+}
+
+#[test]
+fn linked_sources_give_the_pairs_of_every_lane_across_them() {
+    let mut found = 0;
+    for (seed, share, minimums) in [(5, 2, &[0.3, 0.9][..]), (40, 6, &[0.3]), (41, 1, &[0.9])] {
+        let alone = by_value(90, seed);
+        let index = linked(&alone, share);
+        let second = index.len().div_ceil(share);
+        for &min_probability in minimums {
+            found += same_as_every_lane(&index, min_probability);
+            let options = options(min_probability);
+            let report = find(&index, options);
+            let across = |left: usize, right: usize| left < second && right >= second;
+            assert!(report.matches.iter().all(|m| across(m.left, m.right)));
+            let oracle = index
+                .find_weighted(options, true, usize::MAX, usize::MAX)
+                .unwrap();
+            assert_eq!(report.matches, oracle.matches);
+        }
+    }
+    assert!(found > 100, "{found}");
+}
+
 #[test]
 fn a_low_minimum_keeps_pairs_that_agree_on_no_field() {
     // Names alike by their letters and apart by their numbers: the lanes

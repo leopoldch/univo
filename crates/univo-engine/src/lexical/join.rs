@@ -114,11 +114,17 @@ pub(crate) struct LexicalJoin {
 }
 
 impl LexicalJoin {
-    /// The join of the active records of `index` at `threshold`, built in
+    /// The join of the active records of `index` at `threshold`, those of the
+    /// second of two linked sources for searches from the first, built in
     /// parallel inside a Rayon pool; `None` when the lists of the index
     /// serve the report better, or the entries exceed what a `u32` counts.
     pub(crate) fn new(index: &LexicalIndex, store: &RecordStore, threshold: f32) -> Option<Self> {
-        Self::among(index, store, threshold, &|slot| store.is_active(slot), 1)
+        if !(MIN_THRESHOLD..=1.0).contains(&threshold) {
+            return None;
+        }
+        let from = store.second().unwrap_or(0);
+        let active = |slot: usize| store.is_active(slot);
+        Self::build_from(index, store, threshold, (&active, 1), 1, from)
     }
 
     /// [`Self::new`] over the records of `index` that `filed` keeps, all of
@@ -140,14 +146,28 @@ impl LexicalJoin {
 
     /// `effort` scales the work that pairing long texts may take: none in
     /// tests of what replaces it.
-    #[allow(clippy::too_many_lines)] // One step after the other.
     fn build(
+        index: &LexicalIndex,
+        store: &RecordStore,
+        threshold: f32,
+        filed: (&(dyn Fn(usize) -> bool + Sync), usize),
+        effort: usize,
+    ) -> Option<Self> {
+        Self::build_from(index, store, threshold, filed, effort, 0)
+    }
+
+    /// [`Self::build`], where records before the slot `from` are only
+    /// searched for: they have no key of their own.
+    #[allow(clippy::too_many_lines)] // One step after the other.
+    fn build_from(
         index: &LexicalIndex,
         store: &RecordStore,
         threshold: f32,
         (filed, share): (&(dyn Fn(usize) -> bool + Sync), usize),
         effort: usize,
+        from: usize,
     ) -> Option<Self> {
+        let keyed = |slot: usize| slot >= from && filed(slot);
         let mut join = Self {
             threshold,
             rule: index.rule,
@@ -167,7 +187,7 @@ impl LexicalJoin {
                 }
             }
         }
-        join.shortened = join.choose_shortened(index, store, (filed, share));
+        join.shortened = join.choose_shortened(index, store, (&keyed, share));
         for chars in 1..=MAX_EDIT_CHARS {
             let bands = edit_bands(chars, threshold, MAX_EDIT_CHARS);
             let (first, last) = (bands.first()?, bands.last()?);
@@ -184,9 +204,9 @@ impl LexicalJoin {
         let edited = index.rule == Rule::Edit;
         let frequencies = counters(1 << FREQUENCY_BITS);
         let records = store.records();
-        let each = |visit: &(dyn Fn(usize, &PreparedRecord) + Sync)| {
-            for_each_range(records.len(), &|range| {
-                for slot in range {
+        let each = |from: usize, visit: &(dyn Fn(usize, &PreparedRecord) + Sync)| {
+            for_each_range(records.len() - from, &|range| {
+                for slot in range.map(|place| place + from) {
                     if filed(slot) {
                         visit(slot, &records[slot]);
                     }
@@ -196,7 +216,7 @@ impl LexicalJoin {
         if edited {
             join.long = LongPairs::by_edits((index, store, threshold), filed, effort);
         } else {
-            each(&|_, record| {
+            each(0, &|_, record| {
                 if let Some((_, trigrams)) = indexed_text(record, index.field) {
                     for &trigram in trigrams {
                         frequencies[frequency_slot(trigram)].fetch_add(1, Ordering::Relaxed);
@@ -222,7 +242,7 @@ impl LexicalJoin {
             .entries
             .iter()
             .enumerate()
-            .filter(|&(slot, _)| filed(slot))
+            .filter(|&(slot, _)| keyed(slot))
             .map(|(_, entry)| join.entries_of(entry))
             .fold(0, usize::saturating_add);
         u32::try_from(entries).ok()?;
@@ -231,7 +251,7 @@ impl LexicalJoin {
         // bucket `b` starts, and filing moves it to where it ends.
         let starts = counters(buckets + 2);
         let mask = buckets - 1;
-        each(&|_, record| {
+        each(from, &|_, record| {
             join.for_each_key(record, index.field, &mut |key| {
                 starts[bucket(key, mask) + 2].fetch_add(1, Ordering::Relaxed);
             });
@@ -242,7 +262,7 @@ impl LexicalJoin {
             start.store(total, Ordering::Relaxed);
         }
         let slots = counters(total as usize);
-        each(&|slot, record| {
+        each(from, &|slot, record| {
             // Slots are below 2^32: the index checked it.
             #[allow(clippy::cast_possible_truncation)]
             let slot = slot as u32;

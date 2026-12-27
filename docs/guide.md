@@ -123,7 +123,7 @@ print([(match.left_id, match.right_id, round(match.score, 2)) for match in repor
 
 *New after 1.0.2.*
 
-`find`, `group`, `add` and `upsert` also take a table: a pandas or Polars DataFrame, a PyArrow table or a DuckDB relation. Each row is a record, and each column a field:
+`find`, `link`, `group`, `add` and `upsert` also take a table: a pandas or Polars DataFrame, a PyArrow table or a DuckDB relation. Each row is a record, and each column a field:
 
 ```python
 import polars as pl
@@ -179,6 +179,44 @@ print(groups.exact, [group.members for group in groups.groups])
 - **`split_pairs`** counts matching pairs left in different groups; `find` shows them.
 
 Neither `find` nor `group` stores the records.
+
+## Link two lists
+
+*New after 1.0.2.*
+
+`link` finds the records of one list in another: a CRM and a billing export, two catalogues, new leads and known customers. It gives only pairs with one record of each, and takes the options of `find`:
+
+```python
+from univo import Finder
+
+customers = [
+    {"id": 1, "name": "Northwind Traders"},
+    {"id": 2, "name": "Northwind Traders SAS"},
+    {"id": 3, "name": "Contoso"},
+]
+invoices = [{"id": 1, "name": "CONTOSO"}, {"id": 2, "name": "Northwnd Traders"}]
+
+report = Finder(id_field="id", fields=["name"]).link(customers, invoices, min_score=0.7)
+best = {}
+for match in report.matches:
+    print("customer", match.left_id, "invoice", match.right_id, round(match.score, 2))
+    best.setdefault(match.right_id, match.left_id)
+print(best)
+```
+
+```text
+customer 3 invoice 1 1.0
+customer 1 invoice 2 0.94
+customer 2 invoice 2 0.76
+{1: 3, 2: 1}
+```
+
+- **Left and right.** `left_id` comes from the first list and `right_id` from the second. The two lists may use the same IDs for different records.
+- **Same fields.** Both are read with one schema: rename the columns of one if they differ.
+- **One match for each record.** `link` gives every match, best first: the first one met is the best, as `best` keeps here for each invoice.
+- **Duplicates inside a list** are not reported: use `find` on it.
+- **Limits.** Raise `max_records` to the size of both lists together, and `limit` above the matches expected.
+- **A list that stays.** To compare records with the same list again and again, [keep an index](#keep-an-index).
 
 ## Keep an index
 
@@ -272,7 +310,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 
 *New after 1.0.2.*
 
-A score is a mean of field similarities: it ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With several fields and at least a few hundred records, `find` can instead learn from the records what each field is worth, without labels, and return probabilities.
+A score is a mean of field similarities: it ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With several fields and at least a few hundred records, `find` and `link` can instead learn from the records what each field is worth, without labels, and return probabilities.
 
 ```python
 from univo import Finder, Schema, Text
