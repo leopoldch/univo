@@ -90,6 +90,21 @@ Each scenario runs five independent repetitions (index rebuilt each time) of 1,0
   - A reversed ID order in the bounded heap makes the tests fail.
 - `crates/univo-engine/tests/search_budget.rs` enforces the budget in release builds.
 
+## Pairs by value
+
+`find` with `min_probability` does not search every record. Whether two values are alike depends on the values only, and many records share them: a million persons have tens of thousands of first names. The report (`crates/univo-engine/src/weighted/pairs.rs`) therefore works on distinct values:
+
+1. **Number the values** of each field, within each partition.
+2. **Choose what each record reads.** A pair needs a number of bits, and a field gives at most so many at each level: equal, close or partly alike. A record leaves out levels of some fields as long as all it leaves out adds up to less than a pair needs, so that a pair that reaches the minimum agrees on something that is read. Among those choices it takes the least expected cost, by dynamic programming over the bits left out, counted in 128 steps rounded up. The cost of a level is the number of records it proposes, known for equal values and estimated from chance agreement for the others, plus the cost of finding the alike values, measured on a join of at most 16,384 of them.
+   - **By class of the other record.** A field that both records hold and that proposes nothing differs, and takes bits away. The others are therefore grouped by the fields they hold: the seven most common sets, and the rest together, which are only counted on for the fields they all hold. A record chooses once for each class, the largest first, and a search made for one is free for the next.
+   - **Plans.** Records whose values weigh and repeat alike, in half bits rounded up and powers of √2, share one choice.
+3. **Read equal values** from the records of each value, and **alike values** from one [join](lexical-search.md#all-pairs) of the distinct values per field, plus their acronyms. When most values are searched, each finds only the later ones, for both.
+4. **Bound, then compare.** The numbers of two records' values, then the sizes and signatures of their texts, bound what the pair can weigh. For each field in turn these are copied in the order of its lists, about 28 bytes per record and field for the time it is read, and compared 32 records at once. Only pairs that may reach the minimum are compared, with the same functions as everywhere else.
+
+The pairs, scores and probabilities are those of reading every lane of every record: the choice changes the time only. A schema with a semantic field, a record with an object, and an explicit `max_entries`, which counts the entries of a search, use a search per record instead.
+
+`crates/univo-engine/tests/weighted_find.rs` compares both on texts, codes, blanks, acronyms, vetoes, removed records and two partitions, below and above the size from which values are joined, for minimum probabilities from 10⁻⁶ to 1. The tests fail when bits left out are under-counted, when the acronyms are not read, when the bounds ignore them, and when a pair found by two fields is kept twice.
+
 Semantic fields can use optional [HNSW routing](approximate-search.md). The dense default
 and exhaustive oracle remain complete within their declared limits. Reports
 using a graph expose `approximate` even without observed saturation; the

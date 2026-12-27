@@ -233,6 +233,234 @@ fn leaving_lanes_out_loses_no_pair() {
     assert!(saved > 50_000, "lanes must also be left out: {saved}");
 }
 
+/// Records of texts and codes without objects, the ones a report pairs by
+/// their values: short names with typos, cities from a short list, values
+/// missing or blank, institutes and their acronyms, in two countries of
+/// very different sizes.
+fn by_value(persons: usize, seed: u64) -> SearchIndex {
+    const CITIES: &[&str] = &["lyon", "lyons", "paris", "lille", "nantes", "  ", "brest"];
+    const INSTITUTES: &[&str] = &[
+        "national institute for occupational safety and health",
+        "niosh",
+        "royal observatory of upper silesia",
+        "institute of rare earths",
+    ];
+    let schema = Schema::builder()
+        .id_field(path("id"))
+        .partition_by(path("country"))
+        .text(path("first"), Text::default())
+        .text(path("last"), Text::default())
+        .text(path("birth"), Text::default())
+        .text(path("city"), Text::default())
+        .text(path("employer"), Text::default())
+        .exact(path("code"), Exact::default())
+        .exact(
+            path("sex"),
+            Exact {
+                conflict: Conflict::Reject,
+                ..Exact::default()
+            },
+        )
+        .build()
+        .unwrap();
+    let mut rng = Rng(seed);
+    let mut prepared = Vec::new();
+    for person in 0..persons {
+        let values = [
+            ("first", rng.word(1 + person % 2)),
+            ("last", rng.word(3)),
+            (
+                "birth",
+                format!(
+                    "{}-{:02}-{:02}",
+                    1900 + rng.below(60),
+                    1 + rng.below(12),
+                    1 + rng.below(28)
+                ),
+            ),
+            ("city", CITIES[rng.below(CITIES.len())].to_owned()),
+            (
+                "employer",
+                INSTITUTES[rng.below(INSTITUTES.len())].to_owned(),
+            ),
+            ("code", format!("{}", rng.below(persons * 2))),
+        ];
+        let country = if person % 9 == 0 { "be" } else { "fr" };
+        let sex = ["f", "m"][rng.below(2)];
+        for _ in 0..=rng.below(3) {
+            let mut entries = vec![
+                (
+                    "id".to_owned(),
+                    Value::Int(i64::try_from(prepared.len()).unwrap()),
+                ),
+                ("country".to_owned(), Value::Str(country.into())),
+                ("sex".to_owned(), Value::Str(sex.into())),
+            ];
+            for (name, value) in &values {
+                let mut letters: Vec<char> = value.chars().collect();
+                match rng.below(6) {
+                    0 => continue,
+                    1 if *name != "employer" => {
+                        let at = rng.below(letters.len());
+                        letters[at] = ['x', '7', 'e'][rng.below(3)];
+                    }
+                    _ => {}
+                }
+                let value = if *name == "employer" && rng.below(3) == 0 {
+                    INSTITUTES[rng.below(2)].to_owned()
+                } else {
+                    letters.into_iter().collect()
+                };
+                entries.push(((*name).to_owned(), Value::Str(value)));
+            }
+            prepared.push(prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap());
+        }
+    }
+    let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
+    index.add(prepared).unwrap();
+    let removed: Vec<RecordId> = (0..index.len())
+        .step_by(13)
+        .map(|id| RecordId::Int(i64::try_from(id).unwrap()))
+        .collect();
+    index.remove(&removed).unwrap();
+    index
+}
+
+/// Every pair `index` holds at `min_probability`, by value and by searching
+/// every lane, on one thread and on four.
+fn same_as_every_lane(index: &SearchIndex, min_probability: f64) -> usize {
+    let every = WeightedOptions {
+        every_lane: true,
+        ..options(min_probability)
+    };
+    let every = on(4, || find(index, every));
+    for report in [
+        find(index, options(min_probability)),
+        on(4, || find(index, options(min_probability))),
+    ] {
+        assert_eq!(report.matches, every.matches, "{min_probability}");
+        assert_eq!(report.total_matches, every.total_matches);
+        assert!(!report.candidate_truncated);
+    }
+    every.total_matches
+}
+
+#[test]
+fn pairs_by_value_are_those_of_every_lane() {
+    let mut found = 0;
+    for seed in [5, 17, 40, 41, 42] {
+        let index = by_value(90, seed);
+        for min_probability in [1e-6, 0.3, 0.9, 1.0] {
+            found += same_as_every_lane(&index, min_probability);
+        }
+    }
+    assert!(found > 1_000, "{found}");
+}
+
+#[test]
+fn a_low_minimum_keeps_pairs_that_agree_on_no_field() {
+    // Names alike by their letters and apart by their numbers: the lanes
+    // propose them, and their level is `Different`.
+    let schema = Schema::builder()
+        .id_field(path("id"))
+        .text(path("name"), Text::default())
+        .exact(path("code"), Exact::default())
+        .build()
+        .unwrap();
+    let mut found = 0;
+    for seed in 1..4 {
+        let mut rng = Rng(seed);
+        let prepared = (0..80).map(|id| {
+            let shop = ["store", "shop north", "main depot"][rng.below(3)];
+            let entries = vec![
+                ("id".to_owned(), Value::Int(id)),
+                (
+                    "name".to_owned(),
+                    Value::Str(format!("{shop} {}", 10 + rng.below(40))),
+                ),
+                ("code".to_owned(), Value::Str(format!("{}", rng.below(30)))),
+            ];
+            prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+        });
+        let prepared = prepared.collect();
+        let mut index = SearchIndex::new(schema.clone(), 100, None).unwrap();
+        index.add(prepared).unwrap();
+        for min_probability in [1e-9, 1e-3, 0.01, 0.05, 0.1, 0.2, 0.5] {
+            found += same_as_every_lane(&index, min_probability);
+        }
+    }
+    assert!(found > 500, "{found}");
+}
+
+#[test]
+fn acronyms_are_alike_values_too() {
+    // Each institute under its full name and its acronym, which share no
+    // trigram: only the acronyms propose the pair, as the towns are few.
+    let schema = Schema::builder()
+        .id_field(path("id"))
+        .text(path("name"), Text::default())
+        .exact(path("town"), Exact::default())
+        .exact(path("year"), Exact::default())
+        .build()
+        .unwrap();
+    let mut rng = Rng(77);
+    let mut prepared = Vec::new();
+    for _ in 0..400 {
+        let words: Vec<String> = (0..6)
+            .map(|_| {
+                let first = char::from(b'a' + u8::try_from(rng.below(26)).unwrap());
+                format!("{first}{}", rng.word(2))
+            })
+            .collect();
+        let acronym: String = words
+            .iter()
+            .filter_map(|word| word.chars().next())
+            .collect();
+        let (town, year) = (rng.below(30), rng.below(40));
+        for name in [words.join(" "), acronym] {
+            let entries = vec![
+                (
+                    "id".to_owned(),
+                    Value::Int(i64::try_from(prepared.len()).unwrap()),
+                ),
+                ("name".to_owned(), Value::Str(name)),
+                ("town".to_owned(), Value::Int(i64::try_from(town).unwrap())),
+                ("year".to_owned(), Value::Int(i64::try_from(year).unwrap())),
+            ];
+            prepared.push(prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap());
+        }
+    }
+    let mut index = SearchIndex::new(schema, 1_000, None).unwrap();
+    index.add(prepared).unwrap();
+    assert!(same_as_every_lane(&index, 0.5) >= 390);
+}
+
+#[test]
+fn joined_values_give_the_pairs_of_every_lane() {
+    // Above the 4,000 records per partition from which values are joined.
+    let index = by_value(2_700, 3);
+    let every = WeightedOptions {
+        every_lane: true,
+        ..options(0.9)
+    };
+    let (report, every) = on(8, || (find(&index, options(0.9)), find(&index, every)));
+    assert_eq!(report.matches, every.matches);
+    assert!(every.total_matches > 1_000, "{}", every.total_matches);
+}
+
+#[test]
+fn a_work_limit_still_searches_record_by_record() {
+    let index = by_value(500, 8);
+    let report = find(
+        &index,
+        WeightedOptions {
+            max_entries: 3,
+            ..options(0.9)
+        },
+    );
+    assert!(report.candidate_truncated);
+}
+
 #[test]
 fn the_report_does_not_depend_on_the_threads() {
     let (index, _) = index(900, 5);
@@ -331,6 +559,8 @@ fn an_exhaustive_report_weighs_every_pair() {
     let pairs = |records: usize| records * (records - 1) / 2;
     assert_eq!(report.candidates, pairs(half(0)) + pairs(half(1)));
     assert!(index.is_empty() || !report.weights.fields.is_empty());
+    // It decides by the weights of the default mode, so it is its reference.
+    assert_eq!(report.weights, find(&index, options(0.9)).weights);
 }
 
 #[test]

@@ -105,9 +105,9 @@ pub struct SearchIndex {
     /// Pairs per query from which an all-pairs report sketches its fields.
     pub(crate) dense_sketch_pairs: usize,
     ann: crate::ann::AnnIndex,
-    lexical: Vec<LexicalIndex>,
+    pub(crate) lexical: Vec<LexicalIndex>,
     values: Vec<ValueIndex>,
-    acronyms: Vec<AcronymIndex>,
+    pub(crate) acronyms: Vec<AcronymIndex>,
     /// Semantic fields, by schema index.
     pub(crate) semantic: Vec<usize>,
     embedder: Option<Arc<dyn Embedder>>,

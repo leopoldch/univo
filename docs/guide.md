@@ -216,7 +216,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
 - **Semantic batches.** `find` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.
-- **Approximate semantic search.** Semantic search is exact by default. `Finder(retrieval="hnsw")` uses a graph for partitions of 10,000 records or more. It can be faster on very large partitions, depending on the data, and it can miss matches: compare it with the default on your data. Reports then say `search_profile == "approximate"`.
+- **Approximate semantic search.** Semantic search is exact by default. `Finder(retrieval="hnsw")` uses a graph for partitions of 10,000 records or more. It serves single searches. In our measurements it made `find` over a whole table slower than the exact scan, at 100,000 names and at 300,000, and it can miss matches: compare it with the default on your data. Reports then say `search_profile == "approximate"`.
 
 ## Decide by probability
 
@@ -240,7 +240,7 @@ Three records are far too few to learn from: use this on a real table.
 
 - **What is learned.** How often each field agrees between records of one entity, and by chance, and how common each value is: sharing a rare surname weighs more than sharing a large city ([learned weights](reference/scoring.md#learned-weights)).
 - **What a match says.** `probability`, and `field_weights`, the bits each field adds for or against. `report.weights` holds what was learned.
-- **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). On a single text field, or on free text, it has nothing to weigh: keep the score.
+- **When to use it.** Records with several fields, missing values, and several records per entity: on 50,000 such persons, once the pairs are closed into groups, it finds entities with an F1 of 0.92 where the score reaches 0.58 to 0.71 ([record benchmark](benchmarks.md#record-datasets)). `find` returns the pairs; closing them is up to your code, as `group` works by score only. On a single text field, or on free text, it has nothing to weigh: keep the score.
 - **What stays.** Partitions and vetoes apply as before.
 
 ## Read a report

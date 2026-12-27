@@ -9,9 +9,8 @@
 //! 1. **Learn.** Chance agreement is counted over pairs of one partition
 //!    taken at random, every pair when the index has at most a million.
 //!    Agreement inside an entity comes from the candidates of at most
-//!    [`FIT_QUERIES`] records drawn over the index, at most [`FIT_PAIRS`]
-//!    each, with a fixed seed: the order of the records does not choose
-//!    which pairs are learned from.
+//!    [`FIT_QUERIES`] records drawn over the index with a fixed seed: the
+//!    order of the records does not choose which pairs are learned from.
 //! 2. **Decide.** Every candidate gets the bits of its fields, an equal
 //!    value weighing by how common it is among the active records, and a
 //!    probability. The pairs reaching the minimum probability are counted
@@ -26,6 +25,9 @@
 //! reaches the minimum is lost to this
 //! ([`Scale::lanes`]).
 //!
+//! Fields without embeddings nor objects are read by their distinct values
+//! ([`pairs`]), which finds the same pairs; the others search every record.
+//!
 //! Vetoes and partitions apply as in any search: a vetoed pair is not a
 //! candidate.
 
@@ -34,9 +36,11 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
 use rayon::prelude::*;
 use univo_core::{
-    CLOSE_SIMILARITY, Comparison, Error, FieldKind, FieldState, FieldWeights, Fit, LEVELS, Level,
-    NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
+    CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, FieldState, FieldWeights, Fit,
+    LEVELS, Level, NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
 };
+
+mod pairs;
 
 use crate::SearchIndex;
 use crate::search::{Candidates, Draws, one_in};
@@ -53,11 +57,6 @@ pub const FIT_QUERIES: usize = 1024;
 
 /// Index entries one lane reads for one of these records.
 const FIT_ENTRIES: usize = 4096;
-
-/// Candidates one of these records gives at most, drawn among all of them.
-/// With [`FIT_QUERIES`] it bounds what is learned from: about a million
-/// pairs, kept as counts of their distinct combinations of levels.
-pub const FIT_PAIRS: usize = 1024;
 
 /// Seed of the draw of the records the weights are learned from.
 const FIT_SEED: u64 = 0xF175_EED0_F7E5_7A11;
@@ -355,22 +354,44 @@ impl SearchIndex {
         }
         self.check_scan(exhaustive, max_exhaustive_pairs, max_semantic_comparisons)?;
         let queries: Vec<usize> = self.store().active_slots().collect();
-        let (weights, fit) = self.fit_weights(&queries, exhaustive)?;
+        // Learned from the lanes in either mode, so that an exhaustive report
+        // decides by the same weights and checks which pairs are read.
+        let (weights, fit) = self.fit_weights(&queries, false)?;
         let scale = self.scale(weights);
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;
 
+        let by_value = if exhaustive {
+            None
+        } else {
+            self.pairs_by_value(&scale, needed, options)?
+        };
+        let kept = match by_value {
+            Some(kept) => kept,
+            None => self.pairs_by_search(&scale, needed, options, exhaustive, &queries)?,
+        };
+        self.weighted_report(kept, scale, fit)
+    }
+
+    /// The pairs a search from every record finds.
+    fn pairs_by_search(
+        &self,
+        scale: &Scale,
+        needed: f64,
+        options: WeightedOptions,
+        exhaustive: bool,
+        queries: &[usize],
+    ) -> Result<Kept> {
         let sketches = self.dense_sketches(queries.len(), exhaustive);
         let wanted = Candidates {
             lane: PARTIAL_SIMILARITY,
             max_entries: options.max_entries,
             exhaustive,
             later: true,
-            at_most: usize::MAX,
         };
         let kept = crate::fold_queries(
-            self.query_blocks(&queries),
+            self.query_blocks(queries),
             || (Kept::new(options.limit), Vec::new()),
             |(mut kept, mut lanes), block| {
                 self.for_each_in_block(
@@ -401,7 +422,6 @@ impl SearchIndex {
                                 Ok(())
                             },
                         )?;
-                        let (result, _) = result;
                         kept.scored += result.candidates;
                         kept.truncated |= result.truncated;
                         kept.approximate |= result.approximate;
@@ -413,7 +433,11 @@ impl SearchIndex {
             |(kept, lanes), (other, _)| (kept.merge(other), lanes),
         )?
         .0;
+        Ok(kept)
+    }
 
+    /// Explains the pairs kept.
+    fn weighted_report(&self, kept: Kept, scale: Scale, fit: Fit) -> Result<WeightedReport> {
         let explain = |ranked: &Ranked| {
             Ok(WeightedMatch {
                 left: ranked.left,
@@ -453,56 +477,49 @@ impl SearchIndex {
             FIT_SEED,
         )
         .collect();
-        let wanted = Candidates {
-            lane: PARTIAL_SIMILARITY,
-            max_entries: FIT_ENTRIES,
-            exhaustive,
-            later: false,
-            at_most: FIT_PAIRS,
-        };
-        // The candidates as counts of their combinations of levels, with
-        // how many were proposed and how many of those were kept.
-        let learned = crate::fold_queries(
+        let vetoes = self.schema().fields().iter().any(
+            |field| matches!(&field.kind, FieldKind::Exact(exact) if exact.conflict == Conflict::Reject),
+        );
+        // The candidates as counts of their combinations of levels: memory
+        // follows the combinations, not the pairs.
+        let combinations = crate::fold_queries(
             sample.clone(),
-            || (BTreeMap::<Box<[u8]>, u64>::new(), 0usize, 0usize),
-            |(mut combinations, mut proposed, mut kept), left| {
+            BTreeMap::<Box<[u8]>, u64>::new,
+            |mut combinations, left| {
                 let mut row = vec![0u8; fields];
-                let (_, found) =
-                    self.visit_candidates(left, wanted, None, None, &mut |right, _| {
-                        row.fill(0);
-                        self.similarities(left, right, &mut |field, similarity| {
-                            row[field] = Level::code(
-                                similarity
-                                    .map(|similarity| level(self, field, left, right, similarity)),
-                            );
-                        })?;
-                        match combinations.get_mut(row.as_slice()) {
-                            Some(count) => *count += 1,
-                            None => {
-                                combinations.insert(row.clone().into_boxed_slice(), 1);
-                            }
-                        }
-                        Ok(())
+                for right in self.proposed(left, PARTIAL_SIMILARITY, FIT_ENTRIES, exhaustive)? {
+                    if vetoes && self.pair_score(left, right)?.is_none() {
+                        continue;
+                    }
+                    row.fill(0);
+                    self.similarities(left, right, &mut |field, similarity| {
+                        row[field] = Level::code(
+                            similarity
+                                .map(|similarity| level(self, field, left, right, similarity)),
+                        );
                     })?;
-                proposed += found.proposed;
-                kept += found.kept;
-                Ok((combinations, proposed, kept))
+                    match combinations.get_mut(row.as_slice()) {
+                        Some(count) => *count += 1,
+                        None => {
+                            combinations.insert(row.clone().into_boxed_slice(), 1);
+                        }
+                    }
+                }
+                Ok(combinations)
             },
-            |(mut combinations, proposed, kept), (others, more, held)| {
+            |mut combinations, others| {
                 for (row, count) in others {
                     *combinations.entry(row).or_default() += count;
                 }
-                (combinations, proposed + more, kept + held)
+                combinations
             },
         )?;
-        let (combinations, proposed, kept) = learned;
         let rows: Vec<u8> = combinations
             .keys()
             .flat_map(|row| row.iter().copied())
             .collect();
         let counts: Vec<u64> = combinations.values().copied().collect();
-        // Each sampled record against every other record of its partition,
-        // less the share of its candidates that was not kept.
+        // Each sampled record against every other record of its partition.
         let records = self.store().records();
         let compared: usize = sample
             .iter()
@@ -515,7 +532,7 @@ impl SearchIndex {
             })
             .sum();
         #[allow(clippy::cast_precision_loss)]
-        let pairs = compared as f64 * (kept.max(1) as f64 / proposed.max(1) as f64);
+        let pairs = compared as f64;
         Ok(Weights::fit(&chance, &rows, &counts, pairs))
     }
 
@@ -705,6 +722,79 @@ mod tests {
     }
 
     #[test]
+    fn lists_compared_by_blocks_keep_the_pairs_of_acronyms() {
+        // Institutes under their name, then under their acronym in another
+        // town: a pair needs its acronym and its year, which 40 records
+        // share, enough to compare them by blocks.
+        let schema = Schema::builder()
+            .text(path("name"), Text::default())
+            .exact(path("town"), Exact::default())
+            .exact(path("year"), Exact::default())
+            .build()
+            .unwrap();
+        let letter = |at: i64| char::from(b'a' + u8::try_from(at % 26).unwrap());
+        let prepared = (0..400i64)
+            .map(|slot| {
+                let institute = slot / 2;
+                let first = [1, 3, 7, 11, 17].map(|step| letter(institute * step + institute / 26));
+                let name: String = if slot % 2 == 0 {
+                    first.map(|first| format!("{first}olum ")).concat()
+                } else {
+                    first.iter().collect()
+                };
+                let entries = vec![
+                    ("name".to_owned(), Value::Str(name)),
+                    ("town".to_owned(), Value::Int(slot % 7)),
+                    ("year".to_owned(), Value::Int(institute % 10)),
+                ];
+                prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+            })
+            .collect();
+        let mut index = SearchIndex::new(schema, 1_000, None).unwrap();
+        index.add(prepared).unwrap();
+        let field = |bits: [f64; LEVELS]| FieldWeights {
+            m: [0.5; LEVELS],
+            u: [0.1; LEVELS],
+            bits,
+        };
+        let scale = index.scale(Weights {
+            fields: vec![
+                field([9.0, 8.0, 6.0, -1.0]),
+                field([2.0, 2.0, 2.0, -1.0]),
+                field([2.0, 2.0, 2.0, -1.0]),
+            ],
+            prior: -10.0,
+        });
+        let queries: Vec<usize> = index.store().active_slots().collect();
+        let mut acronyms = 0;
+        for needed in [0.5, 1.0, 2.0, 3.0, 5.0, 6.0] {
+            let options = |every_lane| WeightedOptions {
+                min_probability: scale.weights.probability(needed),
+                limit: usize::MAX,
+                max_entries: usize::MAX,
+                every_lane,
+            };
+            let pairs = |kept: Kept| -> Vec<(usize, usize)> {
+                assert_eq!(kept.total, kept.heap.len());
+                let mut pairs: Vec<_> = kept.heap.iter().map(|p| (p.left, p.right)).collect();
+                pairs.sort_unstable();
+                pairs
+            };
+            let found = index
+                .pairs_by_value(&scale, needed, options(false))
+                .unwrap();
+            let found = pairs(found.expect("read by value"));
+            let every = index.pairs_by_search(&scale, needed, options(true), false, &queries);
+            assert_eq!(found, pairs(every.unwrap()), "{needed}");
+            acronyms += found
+                .iter()
+                .filter(|(left, right)| left ^ 1 == *right)
+                .count();
+        }
+        assert!(acronyms > 500, "{acronyms}");
+    }
+
+    #[test]
     fn an_object_field_is_bounded_by_its_partial_levels_too() {
         let index = index(240);
         let field = |bits: [f64; LEVELS]| FieldWeights {
@@ -739,10 +829,10 @@ mod tests {
     }
 
     #[test]
-    fn learning_keeps_counts_and_a_bounded_sample() {
+    fn learning_counts_the_pairs_of_one_combination() {
         // Every record equal to every other: each of the 1,000 sampled
-        // records has 2,000 candidates, itself included, and gives one in
-        // two of them, all of one combination of levels.
+        // records has 1,999 candidates, all of one combination of levels,
+        // counted once.
         let schema = Schema::builder()
             .text(path("a"), Text::default())
             .text(path("b"), Text::default())
@@ -761,12 +851,10 @@ mod tests {
         index.add(prepared).unwrap();
         let queries: Vec<usize> = index.store().active_slots().collect();
         let (weights, fit) = index.fit_weights(&queries, false).unwrap();
-        // One fewer where the record itself was among those kept.
-        assert!((1000 * 999..=1000 * 1000).contains(&fit.rows), "{fit:?}");
-        assert!(fit.rows <= FIT_QUERIES * FIT_PAIRS);
+        assert_eq!(fit.rows, 1000 * 1999, "{fit:?}");
         // One combination cannot be split in two classes, so the share is
-        // whatever the first rounds left. What was not kept still counts in
-        // the prior: most pairs match, and the odds are in favour.
+        // whatever the first rounds left: most pairs match, and the odds are
+        // in favour.
         assert!(weights.prior > 1.0, "{fit:?} {}", weights.prior);
     }
 
@@ -796,16 +884,15 @@ mod tests {
 
     #[test]
     fn duplicates_stored_next_to_each_other_are_learned_from() {
-        // One record in two is a query and gives one in two of its 2,048
-        // candidates. Taken at fixed places, both keep the even slots and
-        // no query ever meets its duplicate, at the next odd slot.
+        // One record in two is a query, whose 2,047 candidates share its
+        // city. Its duplicate is the one that shares anything else.
         let index = neighbours();
         let queries: Vec<usize> = index.store().active_slots().collect();
         let (weights, fit) = index.fit_weights(&queries, false).unwrap();
-        // One query in two keeps its duplicate: about 512 of the rows.
+        // Every query meets its duplicate.
         #[allow(clippy::cast_precision_loss)]
         let agreeing = fit.share * fit.rows as f64;
-        assert!((400.0..=624.0).contains(&agreeing), "{agreeing} {fit:?}");
+        assert!((1000.0..=1024.0).contains(&agreeing), "{agreeing} {fit:?}");
         for codes in &weights.fields[1..] {
             assert!(codes.m[Level::Equal as usize] > 0.99, "{codes:?}");
             assert!(codes.bits[Level::Different as usize] < -5.0, "{codes:?}");
@@ -831,7 +918,7 @@ mod tests {
                 .iter()
                 .all(|found| found.left % 2 == 0 && found.right == found.left + 1)
         );
-        // The prior counts what was not kept: a pair in about 2,047.
+        // One pair in 2,047.
         assert!(
             (-11.5..=-10.5).contains(&report.weights.prior),
             "{}",

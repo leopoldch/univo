@@ -354,6 +354,79 @@ impl LexicalIndex {
         Ok(result)
     }
 
+    /// Whether the texts of two indexed records may have a lexical
+    /// similarity of at least `threshold`: `false` only when the bounds of
+    /// their sizes and summaries prove they do not.
+    pub(crate) fn may_reach(&self, left: usize, right: usize, threshold: f32) -> bool {
+        let (a, b) = (&self.entries[left], &self.entries[right]);
+        let alone = [a.signature & !b.signature, b.signature & !a.signature].map(count_bits);
+        let sketch = |entry: &Entry, slot: usize| Sketch {
+            chars: entry.chars as usize,
+            trigrams: entry.trigrams as usize,
+            characters: &self.characters[slot],
+        };
+        sketch(a, left).may_reach(&sketch(b, right), alone, threshold)
+    }
+
+    /// The bounds of the texts of `slots`, in that order, with a batch of
+    /// nothing after the last.
+    pub(crate) fn block(&self, slots: &[u32]) -> TextBlock {
+        use rayon::prelude::*;
+        let bounds = |&slot: &u32| {
+            let entry = &self.entries[slot as usize];
+            (entry.signature, entry.sizes())
+        };
+        let (mut signatures, mut sizes): (Vec<_>, Vec<_>) =
+            if rayon::current_thread_index().is_some() {
+                slots.par_iter().map(bounds).unzip()
+            } else {
+                slots.iter().map(bounds).unzip()
+            };
+        signatures.extend([0; BATCH]);
+        sizes.extend([[0.0; 2]; BATCH]);
+        TextBlock { signatures, sizes }
+    }
+
+    /// [`Self::may_reach`] for the text of `left` and [`BATCH`] texts of
+    /// `block` from `first`, without the character counts, which only let
+    /// more pairs through.
+    #[allow(clippy::needless_bitwise_bool)] // Without branches, by several at once.
+    pub(crate) fn may_reach_block(
+        &self,
+        left: usize,
+        block: &TextBlock,
+        first: usize,
+        threshold: f32,
+    ) -> [bool; BATCH] {
+        #[allow(clippy::cast_precision_loss)]
+        const LONGEST: f32 = MAX_EDIT_CHARS as f32;
+        let entry = &self.entries[left];
+        let [chars, trigrams] = entry.sizes();
+        let mut signatures = [0; BATCH];
+        signatures.copy_from_slice(&block.signatures[first..first + BATCH]);
+        let alone = univo_simd::exclusive_bits(entry.signature, &signatures);
+        let sizes = &block.sizes[first..first + BATCH];
+        let mut reach = [false; BATCH];
+        // The arithmetic of `Sketch::may_reach` on the same whole numbers,
+        // as floats and without branches.
+        for ((reach, &[other_chars, other_trigrams]), &[missing, other_missing]) in
+            reach.iter_mut().zip(sizes).zip(&alone)
+        {
+            let shared = (trigrams - f32::from(missing))
+                .max(0.0)
+                .min((other_trigrams - f32::from(other_missing)).max(0.0));
+            let union = trigrams + other_trigrams - shared;
+            let longest = chars.max(other_chars);
+            let edits =
+                f32::from(missing.max(other_missing).div_ceil(3)).max((chars - other_chars).abs());
+            *reach = (union == 0.0)
+                | (shared / union >= threshold)
+                | ((longest <= LONGEST)
+                    & ((longest == 0.0) | (1.0 - edits / longest >= threshold)));
+        }
+        reach
+    }
+
     /// The entries of at most [`BATCH`] slots.
     fn fetch(&self, slots: &[u32]) -> [Entry; BATCH] {
         let mut entries = [Entry::default(); BATCH];
@@ -525,8 +598,23 @@ struct Entry {
     trigrams: u32,
 }
 
+impl Entry {
+    /// Characters and trigrams as floats, exact below 2^24.
+    #[allow(clippy::cast_precision_loss)]
+    fn sizes(&self) -> [f32; 2] {
+        [self.chars as f32, self.trigrams as f32]
+    }
+}
+
+/// What the bounds read first of several texts, copied next to each other: a
+/// text compared with all of them then reads memory in order.
+pub(crate) struct TextBlock {
+    signatures: Vec<u128>,
+    sizes: Vec<[f32; 2]>,
+}
+
 /// Entries fetched together by a search.
-const BATCH: usize = SIGNATURES;
+pub(crate) const BATCH: usize = SIGNATURES;
 
 /// Buckets of the character counts a [`Summary`] keeps.
 const BUCKETS: usize = 32;
@@ -770,6 +858,52 @@ mod tests {
             texts.push(name.into_iter().collect());
         }
         assert!(check_signatures(&texts) > 50_000);
+    }
+
+    #[test]
+    fn a_block_lets_through_every_text_that_may_reach_the_threshold() {
+        let schema = Schema::builder()
+            .text(FieldPath::parse("name").unwrap(), Text::default())
+            .build()
+            .unwrap();
+        let words = ["acme", "corp", "génie", "a", "of", "bank", "1950-03-12", ""];
+        let texts: Vec<String> = (0..75usize)
+            .map(|i| match i % 5 {
+                0 => format!("{} {}", words[i % 8], words[i / 8 % 8]),
+                1 => format!("{}{}", words[i % 7], i % 11),
+                2 => "ab ".repeat(i / 3),
+                3 => "a".repeat(i),
+                _ => words[i / 5 % 8].to_owned(),
+            })
+            .collect();
+        let record = |text: &String| {
+            let value = Map::new(vec![("name".into(), Value::Str(text.clone()))]).unwrap();
+            prepare(&schema, &Value::Map(value)).unwrap()
+        };
+        let mut store = RecordStore::new(schema.clone(), usize::MAX);
+        store.append(texts.iter().map(record).collect()).unwrap();
+        let index = LexicalIndex::new(&store, 0).unwrap();
+        // In another order than the slots, and read from every place.
+        let slots: Vec<u32> = (0..75).rev().collect();
+        let block = index.block(&slots);
+        let (mut let_through, mut rejected) = (0, 0);
+        for threshold in [0.3, 0.7, 0.88, 1.0] {
+            for left in 0..texts.len() {
+                for first in 0..slots.len() {
+                    let reach = index.may_reach_block(left, &block, first, threshold);
+                    for (&slot, reach) in slots[first..].iter().zip(reach) {
+                        let exact = index.may_reach(left, slot as usize, threshold);
+                        assert!(reach || !exact, "{left} {slot} {threshold}");
+                        let_through += usize::from(exact);
+                        rejected += usize::from(!reach);
+                    }
+                }
+            }
+        }
+        assert!(
+            let_through > 10_000 && rejected > 100_000,
+            "{let_through} {rejected}"
+        );
     }
 
     #[test]

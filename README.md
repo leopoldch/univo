@@ -88,7 +88,7 @@ Without `model`, Univo uses its 15 MB multilingual default. The model downloads 
 - **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
 - **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
 - **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.
-- **Fast, exact by default, and light.** 100,000 names deduplicated in 4.5 s. Search is exact by default, with explicit limits and optional approximate retrieval. One 2 MiB wheel, no Python dependency.
+- **Fast, exact by default, and light.** 100,000 names deduplicated by meaning in 4.5 s on an Apple M2 (1.0.2). Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.0 to 2.3 MiB, no Python dependency.
 
 ## New records as they arrive
 
@@ -120,21 +120,21 @@ Times depend on your data: they grow with the records of a partition and with th
 
 | Tool | Built for | Choose Univo when |
 | --- | --- | --- |
-| [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | Fast similarity between two strings | you want duplicate records, not string scores |
+| [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | Fast string similarity, one to one or one to many | you want duplicate records, not string scores |
 | [SemHash](https://github.com/MinishLab/semhash) | Semantic deduplication of text datasets | some fields must agree, such as IDs, tenants or environments |
 | [Dedupe](https://github.com/dedupeio/dedupe) | Matching learned from labelled examples | you want results without labelling or training |
-| [Splink](https://github.com/moj-analytical-services/splink) | Probabilistic record linkage at scale, on SQL engines | you want an in-process library that also checks records one at a time |
+| [Splink](https://github.com/moj-analytical-services/splink) | Probabilistic record linkage at scale, on SQL engines | you want one small wheel, no blocking rules to write, and an index updated and checked record by record |
 
-Against SemHash 0.5.0, with the same model, on an Apple M2 on mains power:
+Univo 1.0.2 against SemHash 0.5.0, with the same model, on an Apple M2 on mains power. SemHash 0.6.1 is out and faster: on a Ryzen 7 5800X3D it takes 4.0 s for these names, less than the 6.3 s of Univo 1.0.2. The quality rows have not been measured again:
 
 | | Univo | SemHash |
 | --- | --- | --- |
 | Deduplicate 100,000 names, semantic | **4.4–4.6 s**, 197 MiB | 7.8–8.3 s, 489 MiB |
 | Organization aliases (ROR), test precision / recall | **62.5% / 32.1%** | 48.0% / 30.1% |
 | Structured records: forbidden matches, of 44 | **0** | 35 |
-| Installed size | **4 MiB**, 1 package | 64 MiB, 30 packages |
+| Installed size, macOS arm64 | **4 MiB**, 1 package | 64 MiB, 30 packages |
 
-Univo's search is exact; SemHash's index is approximate. On names alone, neither tool is precise enough to merge automatically, so Univo returns scored candidates, not decisions. Method and every result: [benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md).
+Univo's search is exact; SemHash's index is approximate. On names alone, neither tool is precise enough to merge automatically, so Univo returns scored candidates, not decisions. `find` and `group` on more than 1,000 records with a semantic field in one partition need a larger `max_semantic_comparisons`, as in the timing above. Method and every result: [benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md).
 
 The default model loads in about 10 ms and adds 20 MiB of memory, a fifth of 1.0.1's 111 MiB.
 

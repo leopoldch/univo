@@ -208,6 +208,12 @@ pub fn similarities_with_vectors<'a>(
     ))
 }
 
+/// The similarity of two prepared values of `field` without embeddings: what
+/// [`compare`] gives as [`FieldComparison::similarity`] for this field alone.
+pub fn field_similarity(field: &Field, left: &PreparedField, right: &PreparedField) -> Option<f32> {
+    compare_field(field, left, right, None).similarity
+}
+
 fn field_comparisons<'a>(
     schema: &'a Schema,
     left: &'a PreparedRecord,

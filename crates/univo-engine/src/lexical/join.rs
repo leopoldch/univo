@@ -86,6 +86,17 @@ impl LexicalJoin {
     /// parallel inside a Rayon pool; `None` when the lists of the index
     /// serve the report better, or the entries exceed what a `u32` counts.
     pub(crate) fn new(index: &LexicalIndex, store: &RecordStore, threshold: f32) -> Option<Self> {
+        Self::among(index, store, threshold, &|slot| store.is_active(slot))
+    }
+
+    /// [`Self::new`] over the records of `index` that `filed` keeps, all of
+    /// them active: a search then finds no other record.
+    pub(crate) fn among(
+        index: &LexicalIndex,
+        store: &RecordStore,
+        threshold: f32,
+        filed: &(dyn Fn(usize) -> bool + Sync),
+    ) -> Option<Self> {
         if !(MIN_THRESHOLD..=1.0).contains(&threshold) || store.active_len() < MIN_PARTITION {
             return None;
         }
@@ -100,10 +111,15 @@ impl LexicalJoin {
         if index.entries.iter().filter(long).count() > index.len() / 2 {
             return None;
         }
-        Self::build(index, store, threshold)
+        Self::build(index, store, threshold, filed)
     }
 
-    fn build(index: &LexicalIndex, store: &RecordStore, threshold: f32) -> Option<Self> {
+    fn build(
+        index: &LexicalIndex,
+        store: &RecordStore,
+        threshold: f32,
+        filed: &(dyn Fn(usize) -> bool + Sync),
+    ) -> Option<Self> {
         let mut join = Self {
             threshold,
             distances: [0; MAX_EDIT_CHARS + 1],
@@ -130,7 +146,7 @@ impl LexicalJoin {
         let each = |visit: &(dyn Fn(usize, &PreparedRecord) + Sync)| {
             for_each_range(records.len(), &|range| {
                 for slot in range {
-                    if store.is_active(slot) {
+                    if filed(slot) {
                         visit(slot, &records[slot]);
                     }
                 }
@@ -149,7 +165,9 @@ impl LexicalJoin {
         let entries: usize = index
             .entries
             .iter()
-            .map(|entry| join.entries_of(entry))
+            .enumerate()
+            .filter(|&(slot, _)| filed(slot))
+            .map(|(_, entry)| join.entries_of(entry))
             .fold(0, usize::saturating_add);
         u32::try_from(entries).ok()?;
         let buckets = (entries / 2).max(1).next_power_of_two();
@@ -332,6 +350,30 @@ impl LexicalJoin {
         }
         ranked.sort_unstable();
         ranked.into_iter().map(|(_, trigram)| trigram).collect()
+    }
+
+    /// Entries that a search for `query` reads; `None` for a text of more
+    /// than [`MAX_TRIGRAMS`], which the join does not serve.
+    pub(crate) fn entries_read(
+        &self,
+        index: &LexicalIndex,
+        query: &PreparedRecord,
+    ) -> Option<usize> {
+        let Some((text, trigrams)) = indexed_text(query, index.field) else {
+            return Some(0);
+        };
+        if trigrams.len() > MAX_TRIGRAMS {
+            return None;
+        }
+        let sizes = SizeFilter::new(text.chars().count(), trigrams.len(), self.threshold);
+        let mask = self.starts.len() - 2;
+        let mut read = 0;
+        let partition = partition_fingerprint(query);
+        self.for_each_probe(partition, text, trigrams, &sizes, &mut |key| {
+            let bucket = bucket(key, mask);
+            read += (self.starts[bucket + 1] - self.starts[bucket]) as usize;
+        });
+        Some(read)
     }
 
     /// What [`LexicalIndex::search_from`] finds for `query` at the join's
@@ -705,9 +747,12 @@ mod tests {
         for threshold in THRESHOLDS {
             let texts = families(&mut random, 360);
             let (store, index) = store(&texts);
-            let join = LexicalJoin::build(&index, &store, threshold).unwrap();
+            let join = LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot))
+                .unwrap();
             let shared = pool
-                .install(|| LexicalJoin::build(&index, &store, threshold))
+                .install(|| {
+                    LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot))
+                })
                 .unwrap();
             assert_eq!(join.starts, shared.starts);
             assert_eq!(join.slots, shared.slots);
@@ -735,7 +780,8 @@ mod tests {
             check(
                 &store,
                 &index,
-                &LexicalJoin::build(&index, &store, threshold).unwrap(),
+                &LexicalJoin::build(&index, &store, threshold, &|slot| store.is_active(slot))
+                    .unwrap(),
             );
         }
     }
@@ -744,7 +790,7 @@ mod tests {
     fn a_search_above_the_work_limit_is_left_to_the_index() {
         let texts = vec![(0, "acme corporation".to_owned()); 20];
         let (store, index) = store(&texts);
-        let join = LexicalJoin::build(&index, &store, 0.8).unwrap();
+        let join = LexicalJoin::build(&index, &store, 0.8, &|slot| store.is_active(slot)).unwrap();
         let query = &store.records()[0];
         let search =
             |threshold, entries| join.search_from(&index, &store, query, threshold, entries, 0);
@@ -782,7 +828,7 @@ mod tests {
         }
         assert!(!built(&store(&texts), 0.8));
         let (store, index) = store(&texts[MIN_PARTITION..]);
-        let join = LexicalJoin::build(&index, &store, 0.8).unwrap();
+        let join = LexicalJoin::build(&index, &store, 0.8, &|slot| store.is_active(slot)).unwrap();
         let search = |slot: usize| {
             let query = &store.records()[slot];
             join.search_from(&index, &store, query, 0.8, usize::MAX, 0)

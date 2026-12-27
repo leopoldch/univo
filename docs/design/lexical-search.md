@@ -45,7 +45,7 @@ Every candidate is verified with the scoring function, so the index only has to 
 - **Work limit.** A query whose keys hold more than `max_entries` entries searches the index instead. The limit therefore truncates no query it did not truncate before, and fewer of them.
 - **Memory.** About 16 entries of 4 bytes per name of 20 characters, and one 4-byte bucket for every one to two entries, for the duration of the report.
 
-`find` by probability uses the index: the similarity it searches from differs from one record to the next.
+`find` by probability joins the distinct values of each field rather than its records ([pairs by value](search.md#pairs-by-value)). When it cannot, it searches the index: the similarity it searches from differs from one record to the next.
 
 ## Cost
 

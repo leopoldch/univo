@@ -657,6 +657,82 @@ Same machine, names and method as [int8 sketches](#int8-sketches); lexical `find
 - **What remains.** The keys of these names, made of 30 syllables, are shared by a number of records that grows with the partition: the time is still quadratic, with a constant about eight times smaller. 20,000 texts of 40 to 60 words take 14 s.
 - **Not measured.** Other CPUs, arm64 among them, and real names.
 
+## Pairs by value
+
+`find` by probability searched the trigram index from every record, for each field. On 100,000 persons with six text fields it took 19 s, and its cost was quadratic. It now reads the distinct values of the fields and lets each record choose the cheapest evidence that loses no pair ([method](../design/search.md#pairs-by-value)). Pairs, scores and probabilities are the same from a minimum probability of about 0.3 (lower ones search record by record since the fix of a lost-pair defect), compared by a digest at 20,000 and 100,000 persons and on the [record datasets](../benchmarks.md#record-datasets) `historical_50k` and `febrl3`.
+
+Synthetic persons: first name, surname, birth date, postcode, city and email, all lexical. Names and cities, with their frequencies, come from `historical_50k` and `febrl3`, with a synthetic tail of surnames; one record in five copies an earlier one with one to three fields damaged or missing. Ryzen 7 5800X3D, 16 threads, Python 3.13. Times go from a PyArrow table in memory to the pairs in Python. Splink 5.0.0 runs on DuckDB, with the comparisons and training of its `historical_50k` example and eight blocking rules on two fields or the email. Pairs of probability 0.9 or more; three runs at 100,000 and 300,000, two at 1,000,000, alternated. [Raw results](../../benchmarks/performance/pairs-by-value-linux-x86_64.jsonl).
+
+| Persons | Tool | Time | Peak memory | Planted recall | Precision |
+| --- | --- | --- | --- | --- | --- |
+| 100,000 | Univo, before (1 run) | 19.4 s | 635 MiB | 0.988 | 0.974 |
+| 100,000 | Univo | **3.1–3.3 s** | 639–645 MiB | 0.988 | 0.974 |
+| 100,000 | Splink, 1e7 pairs | 14.2–14.5 s | 617–657 MiB | 0.969 | 0.831 |
+| 300,000 | Univo | 16.7–17.4 s | 1,542–1,579 MiB | 0.983 | 0.973 |
+| 300,000 | Splink | **15.0–15.2 s** | 1,085–1,140 MiB | 0.966 | 0.687 |
+| 1,000,000 | Univo | **13.6 s** | 4,633–4,687 MiB | 0.958 | 0.999 |
+| 1,000,000 | Splink | 18.7–18.8 s | 4,122–4,165 MiB | 0.964 | 0.525 |
+
+- **Most of Splink's time here is one setting.** These runs draw 1e7 pairs to learn chance agreement. With its default of 1e6, it takes 3.0 s, 3.7 s and 7.3–7.8 s, for about the same quality at the first two sizes: Univo is level with it at 100,000 and slower beyond. GoldenMatch, with fields and blocking set, is faster than both at 100,000. See the [comparison at larger sizes](../benchmarks.md#larger-sizes-on-linux).
+- **Unstable at 1,000,000**, until the [next section](#weights-at-a-million-records). On a second sample of the same generator, the weights learned are poor: at 0.99, 93 s and a precision of 0.60. The figures above are those of one lucky sample. A record there has tens of thousands of candidates that share only a city or a first name, and true pairs are too rare among those the weights are learned from.
+- **Splink's threshold.** At 1,000,000, a stricter minimum helps its precision: 0.950 of recall at 0.954 of precision from a probability of 0.995, 0.938 at 0.990 from 0.999.
+- **Slower than Splink at 300,000**, and slower than Univo itself at 1,000,000: the weights learned there ask for the similar postcodes and emails, whose values are nearly all distinct and slow to join.
+- **Memory.** Univo uses more than Splink at 1,000,000, most of it for the prepared records and the trigram indexes.
+- **Real records.** On the halves of `historical_50k`, 2.1–2.8 s instead of 2.5–3.8 s.
+- **Not measured.** 1,000,000 persons before the change, and other shapes of records.
+
+## Weights at a million records
+
+On 1,000,000 persons, one of two samples of the same generator learned that a close city weighs more than an equal one, and its report was both slow and wrong. The weights come from the candidates of 1,024 records, split in two classes by expectation maximisation. There, a record has thousands of candidates that share a city or a first name for each one that is the same person, and the class sought, which started as three candidates in ten, filled with them.
+
+- **Method.** The combinations of levels of every candidate were written once for 100,000 persons (three samples), 1,000,000 persons, `historical_50k` and `febrl3`, and the split was run on them from several starts, on all of the candidates, on those the least likely by chance, and with the true pairs thinned to a hundredth to imitate rare duplicates.
+- **Result.** Starting from one candidate in a thousand, with every candidate, gave the same weights on every sample, down to about one duplicate in 500 records on persons. Starting from three in ten failed on the 1,000,000 persons with every candidate, and, with the least likely ones only, once duplicates were thinned to one record in 20 to 50. Keeping only the least likely candidates was no better, and worse on `historical_50k` with rare duplicates; that dataset thinned to a hundredth defeats every variant. The start was chosen on these, and the reports checked on validation halves.
+- **Correct weights made the report slow**, because the evidence they ask for was the slowest to read: 47 s of 94 s went to joining postcodes at 0.7, most of it for the 2% of records with an unusual set of missing fields, and 17 s to 650 million pairs of equal values, at several cache misses each. Records now choose what they read for each class of other records, count what different fields take away, and compare lists by blocks ([method](../design/search.md#pairs-by-value)). The report is the same, by a digest of its pairs, scores and probabilities on three samples of 100,000 persons and two of 1,000,000, where the correct weights alone took 105 s and 103 s.
+
+Same machine, data and program as above, at a minimum of 0.99. Medians of three alternated runs at 100,000 and 300,000; one run per version and sample at 1,000,000, where two earlier runs of the second sample, on nearly the same code, took 43.9 and 44.9 s. [Raw results](../../benchmarks/performance/learned-weights-linux-x86_64.jsonl).
+
+| Persons | Version | Time | Peak memory | Planted recall | Precision | F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100,000 | before | 2.75 s | 635 MiB | 0.979 | 0.994 | 0.987 |
+| 100,000 | after | 2.72 s | 634 MiB | 0.979 | 0.997 | 0.988 |
+| 300,000 | before | 10.9 s | 1,538 MiB | 0.974 | 0.995 | 0.984 |
+| 300,000 | after | **9.4 s** | 1,548 MiB | 0.976 | 0.993 | 0.984 |
+| 1,000,000, first sample | before | **12.8 s** | 4,599 MiB | 0.937 | 1.000 | 0.967 |
+| 1,000,000, first sample | after | 51.9 s | 4,735 MiB | 0.972 | 0.988 | **0.980** |
+| 1,000,000, second sample | before | 96.7 s | 5,537 MiB | 0.974 | 0.604 | 0.746 |
+| 1,000,000, second sample | after | **44.2 s** | 4,798 MiB | 0.972 | 0.989 | **0.980** |
+
+- **Slower on the first sample.** Its former weights were wrong too, in a way that left little to read and lost 3.5 points of recall.
+- **Real records.** `febrl3` and `febrl4` are unchanged. On `historical_50k`, F1 on pairs goes from 0.8808 to 0.8812 on the validation half and from 0.8790 to 0.8775 on the test half; on entities, from 0.9201 to 0.9211 and 0.9222 on both.
+- **Left.** In an instrumented run of 45 s, 34 s went to finding and comparing pairs, 23 s of them through alike values: 9 s for dates, which nearly all resemble hundreds of others, and 6 s for postcodes. The rest is reading, adding and learning.
+- **Not measured.** Rare duplicates in whole reports: they were only imitated on the counts. Few fields whose values are often altered can still mislead the split.
+
+## Long texts
+
+A lexical report on 100,000 news articles took 25 s, all of it in finding pairs. Each text of about 190 trigrams looked up its 40 rarest, and each of those was held by hundreds of other texts: 17,000 entries per text, each a cache miss.
+
+- **Method.** The pairs of texts of more than 48 trigrams are found by keys of several trigrams each ([design](../design/lexical-search.md#all-pairs)). A prototype counted the pairs that share a key on the same texts before any change to the engine: 25 per text instead of 17,000 at 0.8, 900 to 4,300 by shape instead of 48,000 at 0.7, and no gain at 0.6 with the smallest shapes, hence the choice of shapes.
+- **Same result.** A hash of every pair and score is equal before and after on 17 shapes of names and texts, eight more of long texts, mixed lengths, copies, templates and a long field by probability, AG News at 100,000 at 0.8 and at 20,000 at 0.6 and 0.7, and three sizes of persons by probability.
+- **Lists built on demand.** `find` and `group` no longer build the posting lists of their index when nothing searches it: 0.61 s to 0.18 s of `add` at 100,000 texts, and 78 MiB less. Learning weights does search it: the lists are then built one field per thread.
+- **At every size.** The join was kept for partitions of 4,000 records on average; without the lists to build it pays from the smallest measured, 250 records. 30,000 names in 100 partitions take about half as long.
+
+Ryzen 7 5800X3D, 16 threads, release wheels alternated, times of the whole report from Python records. Medians of three runs, two to four at 1,000,000; one before the change on texts, from the [previous campaign](../benchmarks.md#larger-sizes-on-linux). [Raw results](../../benchmarks/performance/long-texts-linux-x86_64.jsonl).
+
+| Report at 0.8 | Records | Before | After |
+| --- | --- | --- | --- |
+| News texts | 100,000 | 26 s | **0.45 s**, 335 MiB |
+| News texts, halves joined | 300,000 | 382 s | **1.4 s**, 1,123 MiB |
+| News texts, halves joined | 1,000,000 | not run | **6.2–6.5 s**, 3,143 MiB |
+| Place names | 100,000 | 0.27 s, 235 MiB | **0.22 s**, 224 MiB |
+| Place names | 1,000,000 | 6.3 s, 1,714 MiB | **5.8 s**, 1,622 MiB |
+| Synthetic names | 100,000 | 0.31 s, 154 MiB | **0.27 s**, 142 MiB |
+| Synthetic names | 1,000,000 | 10.9 s, 1,296 MiB | **10.5 s**, 1,181 MiB |
+
+- **Persons by probability** are as fast as before: 2.84 and 2.82 s at 100,000, 9.9 and 9.8 s at 300,000, 54.7 and 53.6 s at 1,000,000 (one run). A long field helps more: 13,000 records with an article each go from 3.8 s to 0.6 s, timed once.
+- **Tried and not kept.** Sorting keys by counting, and copying the parts of a group next to each other before reading them: at most 5%, for more memory and code.
+- **Wheel.** 2.345 to 2.371 MiB (+27 KiB) on Linux x86-64.
+- **Left.** Thousands of copies of one text still cost what they did: 20 s for 4,000 among 8,000, which makes eight million pairs. Below 0.7 the work still grows with the square of the records.
+
 ## Tables instead of dicts
 
 Reading persons of six fields into a temporary index, from a PyArrow table in memory: `to_pylist` then the dicts, or the table itself. Ryzen 7 5800X3D, Linux, Python 3.12, PyArrow 27, medians of three alternated runs, another program using one core. Peak memory is that of the process, table included.
@@ -667,3 +743,77 @@ Reading persons of six fields into a temporary index, from a PyArrow table in me
 | 1,000,000 | 5.13 s | 3.45 s | 3,073 MiB | 2,511 MiB |
 
 The values are converted by the workers without the interpreter, one row at a time. What remains is mostly the index itself, built by one thread. The data is synthetic. Dicts take the same time as before the change (5.19 s at 1,000,000).
+
+## Short codes and compact texts
+
+At 1,000,000 persons, most of the time of `find` by probability went to dates and postcodes: their segments of two or three characters are each shared by thousands of values, and each comparison of two values followed pointers into two records. Three changes, none of which alters a pair, a score or a weight:
+- **Short codes** are joined by what is left of them without a few characters, when a sample says that segments would read far more ([method](../design/lexical-search.md#all-pairs)).
+- **Values are compared from compact copies** of the short ASCII texts of each field, also to discard a pair before its full comparison ([method](../design/search.md#pairs-by-value)).
+- **Posting lists** built to learn the weights are freed before the pairs are read.
+
+Same machine, persons and settings as [above](#weights-at-a-million-records), but read from the table itself in both versions. Medians of three alternated runs, one per version for the second sample; another program used about one core. [Raw results](../../benchmarks/performance/short-codes-linux-x86_64.jsonl).
+
+| Data | Records | before | after | peak, before | peak, after |
+| --- | --- | --- | --- | --- | --- |
+| Persons | 100,000 | 2.62 s | **2.24 s** | 575 MiB | 568 MiB |
+| Persons | 300,000 | 9.32 s | **6.57 s** | 1,336 MiB | 1,409 MiB |
+| Persons, first sample | 1,000,000 | 52.3 s | **27.6 s** | 4,272 MiB | 3,960 MiB |
+| Persons, second sample | 1,000,000 | 43.6 s | **27.0 s** | 4,128 MiB | 3,922 MiB |
+| Synthetic names, score 0.8 | 1,000,000 | 11.0 s | 10.6 s | 1,182 MiB | 1,182 MiB |
+| Place names, score 0.8 | 1,000,000 | 5.9 s | 5.9 s | 1,624 MiB | 1,620 MiB |
+
+- **Same reports.** Digests of the pairs, scores, probabilities and weights are equal on every sample of persons, and on `historical_50k`, `febrl3` and `febrl4` at 0.5 and 0.99. The pairs of 17 shapes of names and texts and eight of long texts are equal too.
+- **No gain on real records.** `historical_50k`, eight fields, takes 5.3 s at 0.5 and 4.8–4.9 s at 0.99 before and after (medians of three): few of its values are short codes.
+- **Memory.** The copies cost up to 5% at 300,000 persons; at 1,000,000 the lists freed are worth more.
+- **Wheel.** 2.394 to 2.407 MiB (+13.5 KiB) on Linux x86-64.
+- **Left.** Still slower than Splink from 300,000 persons, about four times at 1,000,000, and the work still grows faster than the records. Lists of equal cities or first names are read whole, for pairs that must agree elsewhere too.
+- **Not measured.** Other CPUs.
+
+## Known alike values
+
+At 1,000,000 persons, 18 s of the 27 s of `find` by probability went to finding pairs: 7.6 s to joining postcodes at 0.7, and most of the rest to comparing the records of common cities and names, at 184 bytes and about 100 ns of one thread per pair. Four changes, none of which alters a pair, a score or a weight ([method](../design/search.md#pairs-by-value)):
+- **Alike values are found first.** All the likenesses of first names, surnames and cities are 6.4 million entries, less than 60 MB. A record marks those of its own values and reads the level of these fields from numbers, not from texts.
+- **Texts are bounded by level.** Two emails of one domain may always be partly alike; that they cannot be close was not used. A level an earlier lane reads now rules a pair out too.
+- **Pairs are found from the rarer class.** For the 0.6% of records with an unusual set of missing fields, 300,000 others searched partly alike dates. Those few records now search them.
+- **Bits left out are summed exactly.** Rounding them up lost up to 2.3 bits over six fields, where the cheapest choice had 2.2 to spare.
+
+With comparing cheap, few records ask for postcodes that are partly alike: more pairs are compared, 1.6 billion instead of 0.74, in less time.
+
+Same machine, persons and settings as [above](#short-codes-and-compact-texts). Medians of three alternated runs, two at 1,000,000; another program used about one core at the smaller sizes. [Raw results](../../benchmarks/performance/alike-values-linux-x86_64.jsonl).
+
+| Persons | Before | After | Peak, before | Peak, after |
+| --- | --- | --- | --- | --- |
+| 100,000 | 2.23 s | **1.88 s** | 575 MiB | 585 MiB |
+| 300,000 | 6.62 s | **5.83 s** | 1,346 MiB | 1,370 MiB |
+| 1,000,000, first sample | 27.2 s | **18.3 s** | 4,148 MiB | 4,074 MiB |
+| 1,000,000, second sample | 26.3 s | **18.2 s** | 4,206 MiB | 4,064 MiB |
+
+- **Same reports.** Digests of the pairs, scores, probabilities and weights are equal on every sample above, and those of `historical_50k`, `febrl3` and `febrl4` at 0.5 and 0.99.
+- **No gain measured on real records.** `historical_50k` was run for its results; its times before and after were not compared by alternated runs.
+- **Cost of joins.** The cost of reading an entry of a join, against a pair, was chosen by timing 0.5 to 6 at three sizes: from 1.5, times hardly change.
+- **Memory.** Up to 2% more at 100,000 and 300,000 persons.
+- **Wheel.** 2.250 to 2.267 MiB (+17 KiB) on Linux x86-64.
+- **Left.** At 1,000,000, Splink is still 2.4 times faster. About 5 s are spent adding the records, by one thread for most of it, 3 s learning the weights and 10 s on the pairs, whose number still grows with the square of the records.
+
+## Indexing and learning for a report
+
+At 1,000,000 persons, `find` by probability spent about 8 of its 18 s outside the pairs: 2.6 s indexing, by one thread for all of it, and most of the rest building every posting list of six fields so that 1,024 sampled records could search them. The pairs, scores and weights are the same after these changes:
+- **Lists of the sample only.** Only the trigrams of the sampled records are listed, each list cut after the 4,096 entries a search may read of it: 0.9 s becomes 0.5 s or less, and 0.3 to 0.4 GiB less are held.
+- **Levels before similarities.** Learning needs to know whether two values are equal, close, partly alike or different. The bounds of the lexical index tell most different texts without comparing them, and a value met again for the same record is not compared again.
+- **Records counted once.** The active records of a partition were counted again for each sampled record, a billion steps.
+- **Indexing in parallel.** Signatures, sizes and acronyms are computed on the Finder's worker pool from 512 records, as preparation already was. The explanations of the matches are too.
+
+Same machine, persons and settings as [above](#known-alike-values). Medians of three alternated runs, two for `historical_50k`, whose peak was not measured; another program used about half a core. [Raw results](../../benchmarks/performance/learning-lists-linux-x86_64.jsonl).
+
+| Records | Before | After | Peak, before | Peak, after |
+| --- | --- | --- | --- | --- |
+| Persons, 10,000 | 0.47 s | **0.38 s** | 177 MiB | 175 MiB |
+| Persons, 100,000 | 1.98 s | **1.39 s** | 586 MiB | 538 MiB |
+| Persons, 300,000 | 5.81 s | **4.51 s** | 1,356 MiB | 1,227 MiB |
+| Persons, 1,000,000, first sample | 18.2 s | **14.7 s** | 4,014 MiB | 3,595 MiB |
+| Persons, 1,000,000, second sample | 18.2 s | **14.7 s** | 4,041 MiB | 3,579 MiB |
+| `historical_50k`, 50,578 real persons, at 0.99 | 4.6 s | **3.6 s** | | |
+
+- **Same reports.** Digests of the pairs, scores, probabilities and weights are equal on every sample above and on `febrl3` and `febrl4`, at 0.5 and 0.99 for the record datasets. So are those of `find` by score on 22 shapes of names and texts, whose times do not change.
+- **Wheel.** 2.267 to 2.303 MiB (+37 KiB) on Linux x86-64.
+- **Left.** Splink takes 7.7 s at 1,000,000: still 1.9 times faster. About 10 of the 14.7 s are the pairs, whose number grows with the square of the records.
