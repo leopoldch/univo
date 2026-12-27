@@ -437,7 +437,7 @@ fn acronyms_are_alike_values_too() {
 
 #[test]
 fn joined_values_give_the_pairs_of_every_lane() {
-    // Above the 4,000 records per partition from which values are joined.
+    // Large enough for the lanes of a field to be sampled and shared out.
     let index = by_value(2_700, 3);
     let every = WeightedOptions {
         every_lane: true,

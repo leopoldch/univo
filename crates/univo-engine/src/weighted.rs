@@ -469,6 +469,9 @@ impl SearchIndex {
     /// agreement inside an entity from the candidates of records drawn
     /// over `queries`.
     fn fit_weights(&self, queries: &[usize], exhaustive: bool) -> Result<(Weights, Fit)> {
+        if !exhaustive {
+            self.build_lists();
+        }
         let chance = self.chance()?;
         let fields = self.schema().fields().len();
         let sample: Vec<usize> = one_in(

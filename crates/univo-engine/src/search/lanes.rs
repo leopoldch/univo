@@ -53,18 +53,13 @@ impl SearchIndex {
                 .joins
                 .and_then(|joins| joins.get(position)?.as_ref())
                 .and_then(|join| {
-                    let (entries, from) = (options.max_entries, query.min_slot);
-                    join.search_from(index, self.store(), query.record, lane, entries, from)
+                    let (record, from) = ((query.record, query.slot), query.min_slot);
+                    join.search_from(index, self.store(), record, lane, options.max_entries, from)
                 });
+            let (entries, from) = (options.max_entries, query.min_slot);
             let found = match joined {
                 Some(found) => found,
-                None => index.search_from(
-                    self.store(),
-                    query.record,
-                    lane,
-                    options.max_entries,
-                    query.min_slot,
-                )?,
+                None => index.search_from(self.store(), query.record, lane, entries, from)?,
             };
             result.truncated |= found.truncated;
             result.lanes.lexical += found.matches.len();

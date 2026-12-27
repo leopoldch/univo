@@ -149,8 +149,8 @@ def test_temporary_exhaustive_oracle_never_builds_an_ann_graph() -> None:
     created: list[_univo.Index] = []
     factory = index._new_index
 
-    def capture(*, exhaustive: bool = False) -> _univo.Index:
-        temporary = factory(exhaustive=exhaustive)
+    def capture(**options: bool) -> _univo.Index:
+        temporary = factory(**options)
         created.append(temporary)
         return temporary
 

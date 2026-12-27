@@ -39,6 +39,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
+use std::sync::OnceLock;
 
 use univo_core::{
     Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedRecord, Result, Signal, TextMode,
@@ -50,6 +51,7 @@ use univo_simd::SIGNATURES;
 use crate::store::RecordStore;
 
 pub(crate) mod join;
+mod long;
 
 /// A record whose text is similar enough to the query's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,10 +88,46 @@ pub struct LexicalIndex {
     /// Character counts of each record's text, by slot ([`Summary`]); read
     /// only for the candidates their [`Entry`] does not reject.
     characters: Vec<[u8; BUCKETS]>,
+    /// The lists a search reads, built at once by the first one when
+    /// `deferred`.
+    lists: OnceLock<Lists>,
+    deferred: bool,
+}
+
+/// The records of each partition by what a search looks them up with, in
+/// increasing order of slot.
+#[derive(Debug, Default)]
+struct Lists {
     postings: HashMap<(u64, u64), Vec<u32>>,
-    /// Records of each partition by character count, for texts short
-    /// enough to be compared by edit distance.
+    /// Records by character count, for texts short enough to be compared by
+    /// edit distance.
     lengths: HashMap<(u64, u32), Vec<u32>>,
+}
+
+impl Lists {
+    fn add(&mut self, record: &PreparedRecord, field: usize, slot: u32) {
+        let Some((text, trigrams)) = indexed_text(record, field) else {
+            return;
+        };
+        let partition = partition_fingerprint(record);
+        for trigram in trigrams {
+            let list = self.postings.entry((partition, *trigram)).or_default();
+            list.push(slot);
+        }
+        let chars = text.chars().count();
+        if let Ok(length) = u32::try_from(chars)
+            && chars <= MAX_EDIT_CHARS
+        {
+            let list = self.lengths.entry((partition, length)).or_default();
+            list.push(slot);
+        }
+    }
+
+    fn postings(&self, partition: u64, trigram: u64) -> &[u32] {
+        self.postings
+            .get(&(partition, trigram))
+            .map_or(&[], Vec::as_slice)
+    }
 }
 
 /// The normalized text and trigrams of a field that gives lexical evidence.
@@ -123,11 +161,35 @@ impl LexicalIndex {
             partition_sizes: HashMap::new(),
             entries: Vec::new(),
             characters: Vec::new(),
-            postings: HashMap::new(),
-            lengths: HashMap::new(),
+            lists: OnceLock::new(),
+            deferred: false,
         };
         index.update(store)?;
         Ok(index)
+    }
+
+    /// Leaves the lists of an empty index to the first search that reads
+    /// them: a report by a [`join::LexicalJoin`] reads none.
+    pub(crate) fn defer_lists(&mut self) {
+        if self.is_empty() {
+            self.lists = OnceLock::new();
+            self.deferred = true;
+        }
+    }
+
+    /// Builds the lists now if no search has.
+    pub(crate) fn build_lists(&self, store: &RecordStore) {
+        self.lists(store);
+    }
+
+    fn lists(&self, store: &RecordStore) -> &Lists {
+        self.lists.get_or_init(|| {
+            let mut lists = Lists::default();
+            for (record, slot) in store.records()[..self.len()].iter().zip(0..) {
+                lists.add(record, self.field, slot);
+            }
+            lists
+        })
     }
 
     /// The schema field indexed.
@@ -153,14 +215,15 @@ impl LexicalIndex {
                 .sum::<usize>()
                 + map.capacity() * (size_of::<(u64, u64)>() + size_of::<Vec<u32>>() + 1)
         };
-        let lengths: usize = self
-            .lengths
-            .values()
-            .map(|slots| slots.capacity() * 4)
-            .sum::<usize>()
-            + self.lengths.capacity() * (size_of::<(u64, u32)>() + size_of::<Vec<u32>>() + 1);
-        lists(&self.postings)
-            + lengths
+        let lengths = |map: &HashMap<(u64, u32), Vec<u32>>| -> usize {
+            map.values()
+                .map(|slots| slots.capacity() * 4)
+                .sum::<usize>()
+                + map.capacity() * (size_of::<(u64, u32)>() + size_of::<Vec<u32>>() + 1)
+        };
+        self.lists
+            .get()
+            .map_or(0, |held| lists(&held.postings) + lengths(&held.lengths))
             + self.partition_sizes.capacity() * (size_of::<(u64, usize)>() + 1)
             + self.entries.capacity() * size_of::<Entry>()
             + self.characters.capacity() * BUCKETS
@@ -178,6 +241,10 @@ impl LexicalIndex {
         }
         slot_number(store.len())?;
         let records = &store.records()[self.entries.len()..];
+        let mut lists = self.lists.take();
+        if lists.is_none() && !self.deferred {
+            lists = Some(Lists::default());
+        }
         for record in records {
             let slot = slot_number(self.entries.len())?;
             let partition = partition_fingerprint(record);
@@ -186,29 +253,18 @@ impl LexicalIndex {
             if let Some((text, trigrams)) = indexed_text(record, self.field) {
                 let summary = Summary::new(text, trigrams);
                 (entry.signature, characters) = (summary.signature, summary.characters);
-                for trigram in trigrams {
-                    self.postings
-                        .entry((partition, *trigram))
-                        .or_default()
-                        .push(slot);
-                }
                 let chars = text.chars().count();
-                if let Some(chars) = u32::try_from(chars)
-                    .ok()
-                    .filter(|_| chars <= MAX_EDIT_CHARS)
-                {
-                    self.lengths
-                        .entry((partition, chars))
-                        .or_default()
-                        .push(slot);
-                }
                 entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
                 entry.trigrams = u32::try_from(trigrams.len()).unwrap_or(u32::MAX);
+            }
+            if let Some(lists) = &mut lists {
+                lists.add(record, self.field, slot);
             }
             *self.partition_sizes.entry(partition).or_default() += 1;
             self.entries.push(entry);
             self.characters.push(characters);
         }
+        self.lists = lists.map_or_else(OnceLock::new, OnceLock::from);
         Ok(())
     }
 
@@ -270,7 +326,7 @@ impl LexicalIndex {
             return Ok(result);
         };
         let partition = partition_fingerprint(query);
-        let lists = self.plan(partition, text, trigrams, threshold);
+        let lists = self.lists(store).plan(partition, text, trigrams, threshold);
 
         let chars = text.chars().count();
         let filter = SizeFilter::new(chars, trigrams.len(), threshold);
@@ -435,13 +491,9 @@ impl LexicalIndex {
         }
         entries
     }
+}
 
-    fn postings(&self, partition: u64, trigram: u64) -> &[u32] {
-        self.postings
-            .get(&(partition, trigram))
-            .map_or(&[], Vec::as_slice)
-    }
-
+impl Lists {
     /// The posting lists and length buckets one search must read, rarest
     /// first.
     fn plan(&self, partition: u64, text: &str, trigrams: &[u64], threshold: f32) -> Vec<&[u32]> {
@@ -904,6 +956,40 @@ mod tests {
             let_through > 10_000 && rejected > 100_000,
             "{let_through} {rejected}"
         );
+    }
+
+    #[test]
+    fn lists_left_to_the_first_search_find_the_same() {
+        let schema = Schema::builder()
+            .text(FieldPath::parse("name").unwrap(), Text::default())
+            .build()
+            .unwrap();
+        let record = |i: usize| {
+            let name = format!("{} {}", ["acme corp", "acne", "", "globex"][i % 4], i % 7);
+            let value = Map::new(vec![("name".into(), Value::Str(name))]).unwrap();
+            prepare(&schema, &Value::Map(value)).unwrap()
+        };
+        let mut store = RecordStore::new(schema.clone(), usize::MAX);
+        let mut index = LexicalIndex::new(&store, 0).unwrap();
+        let mut deferred = LexicalIndex::new(&store, 0).unwrap();
+        deferred.defer_lists();
+        // Appended before the first search, then after it.
+        for from in [0, 40] {
+            store
+                .append((from..from + 40).map(record).collect())
+                .unwrap();
+            index.update(&store).unwrap();
+            deferred.update(&store).unwrap();
+            assert_eq!(deferred.lists.get().is_some(), from > 0);
+            for query in &store.records()[..10] {
+                let found = index.search(&store, query, 0.4, usize::MAX).unwrap();
+                let later = deferred.search(&store, query, 0.4, usize::MAX).unwrap();
+                assert_eq!(found, later);
+            }
+        }
+        // Too late to forget lists already built.
+        index.defer_lists();
+        assert!(index.lists.get().is_some());
     }
 
     #[test]

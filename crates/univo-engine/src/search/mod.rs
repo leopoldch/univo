@@ -269,6 +269,26 @@ impl SearchIndex {
         Ok(self)
     }
 
+    /// Leaves out of `add` what only searches of one record read, and builds
+    /// it if one comes: for an index that reports on its records once.
+    #[must_use]
+    pub fn for_reports(mut self) -> Self {
+        self.lexical.iter_mut().for_each(LexicalIndex::defer_lists);
+        self
+    }
+
+    /// Builds what [`Self::for_reports`] left out, one field per thread
+    /// inside a Rayon pool, for searches about to read all of it.
+    pub(crate) fn build_lists(&self) {
+        use rayon::prelude::*;
+        if rayon::current_thread_index().is_some() {
+            let store = self.store();
+            self.lexical
+                .par_iter()
+                .for_each(|index| index.build_lists(store));
+        }
+    }
+
     /// Sets the candidates one all-pairs block may hold before it is split,
     /// [`crate::blocks::DENSE_BLOCK_BUDGET`] by default. For tests and
     /// measurements; results do not depend on it.

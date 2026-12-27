@@ -103,7 +103,7 @@ Each scenario runs five independent repetitions (index rebuilt each time) of 1,0
 
 The pairs, scores and probabilities are those of reading every lane of every record: the choice changes the time only. A schema with a semantic field, a record with an object, and an explicit `max_entries`, which counts the entries of a search, use a search per record instead.
 
-`crates/univo-engine/tests/weighted_find.rs` compares both on texts, codes, blanks, acronyms, vetoes, removed records and two partitions, below and above the size from which values are joined, for minimum probabilities from 10⁻⁶ to 1. The tests fail when bits left out are under-counted, when the acronyms are not read, when the bounds ignore them, and when a pair found by two fields is kept twice.
+`crates/univo-engine/tests/weighted_find.rs` compares both on texts, codes, blanks, acronyms, vetoes, removed records and two partitions, from a hundred to thousands of records, for minimum probabilities from 10⁻⁶ to 1. The tests fail when bits left out are under-counted, when the acronyms are not read, when the bounds ignore them, and when a pair found by two fields is kept twice.
 
 Semantic fields can use optional [HNSW routing](approximate-search.md). The dense default
 and exhaustive oracle remain complete within their declared limits. Reports

@@ -300,7 +300,8 @@ impl NativeIndex {
 #[pymethods]
 impl NativeIndex {
     #[new]
-    #[pyo3(signature = (schema, max_records, model=None, pool=None, cache=None, ann=None))]
+    #[pyo3(signature = (schema, max_records, model=None, pool=None, cache=None, ann=None, temporary=false))]
+    #[allow(clippy::too_many_arguments)] // Named in Python.
     fn new(
         py: Python<'_>,
         schema: &PySchema,
@@ -309,9 +310,17 @@ impl NativeIndex {
         pool: Option<&PyWorkerPool>,
         cache: Option<&PyEmbeddingCache>,
         ann: Option<(usize, usize)>,
+        temporary: bool,
     ) -> PyResult<Self> {
         py.detach(|| Self::build(&schema.schema, max_records, model, pool, cache, ann))
-            .map(|(index, pool)| Self::assemble(index, 0, max_records, pool))
+            .map(|(index, pool)| {
+                let index = if temporary {
+                    index.for_reports()
+                } else {
+                    index
+                };
+                Self::assemble(index, 0, max_records, pool)
+            })
             .map_err(|e| to_py_err(py, &e))
     }
 

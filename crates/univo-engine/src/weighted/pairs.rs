@@ -946,9 +946,9 @@ impl<'a> Report<'a> {
         let query = &records[first];
         let lexical = &self.index.lexical[position];
         let (every, from) = (usize::MAX, if later { first + 1 } else { 0 });
-        let found = match join
-            .and_then(|join| join.search_from(lexical, store, query, threshold, every, from))
-        {
+        let found = match join.and_then(|join| {
+            join.search_from(lexical, store, (query, Some(first)), threshold, every, from)
+        }) {
             Some(found) => found,
             None => lexical.search_from(store, query, threshold, every, from)?,
         };
