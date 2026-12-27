@@ -187,7 +187,9 @@ impl Kept {
 /// value of each field is among the active records.
 struct Scale {
     weights: Weights,
-    counts: Vec<HashMap<u64, u32>>,
+    /// How many active records hold the value of each record, by field then
+    /// by slot; 0 without a value.
+    counts: Vec<Vec<u32>>,
     valued: Vec<u32>,
     /// Fields compared by equality.
     exact: Vec<bool>,
@@ -199,9 +201,11 @@ impl Scale {
     /// How many active records hold the value of `field` in the record at
     /// `slot`, and the share of the other records it is; `None` without a
     /// value.
-    fn common(&self, index: &SearchIndex, field: usize, slot: usize) -> Option<(u32, f64)> {
-        let key = index.store().records()[slot].fields()[field].value_key()?;
-        let (count, valued) = (*self.counts[field].get(&key)?, self.valued[field]);
+    fn common(&self, field: usize, slot: usize) -> Option<(u32, f64)> {
+        let (count, valued) = (self.counts[field][slot], self.valued[field]);
+        if count == 0 {
+            return None;
+        }
         let others = f64::from(valued.saturating_sub(1).max(1));
         let share =
             (f64::from(count.saturating_sub(1)) / others).max(1.0 / f64::from(valued.max(1)));
@@ -220,7 +224,7 @@ impl Scale {
     ) -> f64 {
         let level = level(index, field, left, right, similarity);
         let share = (level == Level::Equal)
-            .then(|| self.common(index, field, left))
+            .then(|| self.common(field, left))
             .flatten()
             .map(|(_, share)| share);
         self.weights.fields[field].weight(level, share)
@@ -262,9 +266,8 @@ impl Scale {
         let fields = self.weights.fields.len();
         lanes.clear();
         lanes.resize(fields, PARTIAL_SIMILARITY);
-        let valued: Vec<Option<(u32, f64)>> = (0..fields)
-            .map(|field| self.common(index, field, slot))
-            .collect();
+        let valued: Vec<Option<(u32, f64)>> =
+            (0..fields).map(|field| self.common(field, slot)).collect();
         let mut left_out = vec![0.0f64; fields];
         let mut spent = self.different;
 
@@ -362,6 +365,7 @@ impl SearchIndex {
         // Learned from the lanes in either mode, so that an exhaustive report
         // decides by the same weights and checks which pairs are read.
         let (weights, fit) = self.fit_weights(&self.learned_from(), false)?;
+        crate::search::release_after(self.store().len());
         let scale = self.scale(weights);
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
@@ -660,6 +664,43 @@ impl SearchIndex {
         Ok(())
     }
 
+    /// Adds the level of each field between two stored records of one
+    /// partition to `counts`, in schema order. As in [`Self::level_codes`],
+    /// bounds tell most texts that differ; `lexical` is
+    /// [`Self::lexical_positions`].
+    fn count_levels(
+        &self,
+        counts: &mut [[u64; LEVELS]],
+        lexical: &[Option<usize>],
+        (left, right): (u32, u32),
+    ) -> Result<()> {
+        let (left, right) = (left as usize, right as usize);
+        let mut count = |field: usize, similarity: Option<f32>| {
+            if let Some(similarity) = similarity {
+                counts[field][level(self, field, left, right, similarity) as usize] += 1;
+            }
+        };
+        if self.vectors.is_some() {
+            return self.similarities(left, right, &mut count);
+        }
+        let records = self.store().records();
+        let values = records[left].fields().iter().zip(records[right].fields());
+        let threshold = lane_threshold(PARTIAL_SIMILARITY);
+        for (field, (described, (a, b))) in self.schema().fields().iter().zip(values).enumerate() {
+            let reach = match lexical[field] {
+                Some(position) => self.lexical[position].reach(left, right, threshold),
+                None => Some(true),
+            };
+            let similarity = match reach {
+                None => None,
+                Some(false) if !a.acronym_keys().may_match(&b.acronym_keys()) => Some(0.0),
+                Some(_) => field_similarity(described, a, b),
+            };
+            count(field, similarity);
+        }
+        Ok(())
+    }
+
     /// `u` of each field: its levels over pairs of one partition taken at
     /// random, or over every pair when there are few.
     fn chance(&self) -> Result<Vec<[f64; LEVELS]>> {
@@ -689,19 +730,7 @@ impl SearchIndex {
             before.push(pairs);
             pairs = pairs.saturating_add(self.store().pairs_among(slots));
         }
-        let count = |counts: &mut Vec<[u64; LEVELS]>, left: u32, right: u32| -> Result<()> {
-            if let Some(comparison) = self.compare_pair(left as usize, right as usize)? {
-                let fields = counts.iter_mut().zip(comparison.fields.iter());
-                for (position, (counted, compared)) in fields.enumerate() {
-                    if let Some(similarity) = compared.similarity {
-                        // Counted in order: `field` is the position.
-                        counted[level(self, position, left as usize, right as usize, similarity)
-                            as usize] += 1;
-                    }
-                }
-            }
-            Ok(())
-        };
+        let lexical = self.lexical_positions();
         let batch = |number: usize| -> Result<Vec<[u64; LEVELS]>> {
             let mut counts = vec![[0u64; LEVELS]; fields];
             if pairs <= CHANCE_PAIRS {
@@ -711,7 +740,7 @@ impl SearchIndex {
                     let lefts = &slots[..first.unwrap_or(slots.len())];
                     for (position, &left) in lefts.iter().enumerate() {
                         for &right in &slots[first.unwrap_or(position + 1)..] {
-                            count(&mut counts, left, right)?;
+                            self.count_levels(&mut counts, &lexical, (left, right))?;
                         }
                     }
                 }
@@ -729,7 +758,7 @@ impl SearchIndex {
                     let right = (left + 1 + random.below(slots.len() - 1)) % slots.len();
                     (left, right)
                 };
-                count(&mut counts, slots[left], slots[right])?;
+                self.count_levels(&mut counts, &lexical, (slots[left], slots[right]))?;
             }
             Ok(counts)
         };
@@ -763,18 +792,31 @@ impl SearchIndex {
             .map(|field| field.bits[Level::Different as usize].max(0.0))
             .sum();
         let records = self.store().records();
-        let counts = crate::in_parallel(fields, |field| {
-            let mut counts: HashMap<u64, u32> = HashMap::new();
+        let counted = crate::in_parallel(fields, |field| {
+            // The first record of each value, which counts for all.
+            let mut firsts: HashMap<u64, u32, _> = HashMap::with_hasher(FxBuildHasher);
+            let mut counts = vec![0u32; records.len()];
+            let (mut first, mut valued) = (vec![u32::MAX; records.len()], 0);
             for slot in self.store().active_slots() {
                 if let Some(key) = records[slot].fields()[field].value_key() {
-                    *counts.entry(key).or_default() += 1;
+                    #[allow(clippy::cast_possible_truncation)] // Slots are below 2^32.
+                    let own = *firsts.entry(key).or_insert(slot as u32);
+                    first[slot] = own;
+                    counts[own as usize] += 1;
+                    valued += 1;
                 }
             }
-            counts
+            for (slot, first) in first.into_iter().enumerate() {
+                if first != u32::MAX {
+                    counts[slot] = counts[first as usize];
+                }
+            }
+            (counts, valued)
         });
+        let (counts, valued) = counted.into_iter().unzip();
         Scale {
             weights,
-            valued: counts.iter().map(|counts| counts.values().sum()).collect(),
+            valued,
             counts,
             exact: self
                 .schema()
@@ -789,7 +831,9 @@ impl SearchIndex {
 
 #[cfg(test)]
 mod tests {
-    use univo_core::{Exact, FieldPath, Map, PreparedRecord, Schema, Text, Value, prepare};
+    use univo_core::{
+        Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, Value, prepare,
+    };
 
     use super::*;
 
@@ -856,6 +900,31 @@ mod tests {
             }
         }
         assert!(objects > 5_000 && equal > 5_000, "{objects} {equal}");
+    }
+
+    #[test]
+    fn each_record_counts_the_active_ones_of_its_value() {
+        let mut index = index(240);
+        // The first record of a name and of a phone, then one in the middle.
+        index.remove(&[0, 1, 100].map(RecordId::Int)).unwrap();
+        let queries: Vec<usize> = index.store().active_slots().collect();
+        let (weights, _) = index.fit_weights(&queries, false).unwrap();
+        let scale = index.scale(weights);
+        let records = index.store().records();
+        for field in 0..3 {
+            let key = |slot: usize| records[slot].fields()[field].value_key();
+            for (slot, &count) in scale.counts[field].iter().enumerate() {
+                let same = queries.iter().filter(|&&other| key(other) == key(slot));
+                let expected = if index.store().is_active(slot) {
+                    same.count()
+                } else {
+                    0
+                };
+                assert_eq!(count as usize, expected, "{field} {slot}");
+            }
+            assert_eq!(scale.valued[field] as usize, queries.len());
+        }
+        assert_eq!(scale.common(0, 0), None);
     }
 
     #[test]
@@ -982,7 +1051,7 @@ mod tests {
             prior: -10.0,
         });
         // A code is equal or different; a contact can be close.
-        let common = scale.common(&index, 2, 1).unwrap().1;
+        let common = scale.common(2, 1).unwrap().1;
         assert!(scale.at_best(1, common, false) < 2.0);
         assert!((scale.at_best(2, common, true) - 9.0).abs() < 1e-12);
         let mut lanes = Vec::new();

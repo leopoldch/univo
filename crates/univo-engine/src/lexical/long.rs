@@ -86,7 +86,7 @@ impl LongPairs {
         let smallest = ceil_count(threshold * exact(RANKED_TRIGRAMS + 1) - 1e-3);
         // Smallest texts first: each class is a range of them.
         let mut texts: Vec<(u32, u32)> = index
-            .entries
+            .outlines
             .iter()
             .zip(0u32..)
             .filter(|&(entry, slot)| entry.trigrams as usize >= smallest && filed(slot as usize))
@@ -303,7 +303,10 @@ impl<'a> Class<'a> {
         let fill = |((sums, partition), &(_, slot)): ((&mut [u16], &mut u64), &(u32, u32))| {
             let record = &store.records()[slot as usize];
             *partition = partition_fingerprint(record);
-            for &trigram in indexed_text(record, index.field).map_or(&[][..], |text| text.1) {
+            let Some(indexed) = indexed_text(record, index.field) else {
+                return;
+            };
+            for trigram in indexed.trigrams().iter() {
                 let sum = &mut sums[places[frequency_slot(trigram)]];
                 // The high bits of the product, 16 of them.
                 #[allow(clippy::cast_possible_truncation)]

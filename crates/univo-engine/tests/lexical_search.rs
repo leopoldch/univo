@@ -3,7 +3,7 @@
 //! reaches the threshold.
 
 use univo_core::{
-    ErrorCode, FieldPath, FieldState, Map, PreparedRecord, Schema, Text, TextMode, Value,
+    ErrorCode, FieldPath, FieldState, Map, PreparedRecord, Schema, Text, TextMode, Trigrams, Value,
     lexical_similarity, prepare,
 };
 use univo_engine::{LexicalIndex, LexicalMatch, RecordStore};
@@ -95,17 +95,17 @@ fn corpus(schema: &Schema, count: usize, seed: u64) -> Vec<PreparedRecord> {
         .collect()
 }
 
-fn text(record: &PreparedRecord) -> Option<(&str, &[u64])> {
+fn text(record: &PreparedRecord) -> Option<(&str, Option<&Trigrams>)> {
     let field = &record.fields()[0];
     match &field.state {
-        FieldState::Text(text) if !text.trim().is_empty() => Some((text, field.trigrams()?)),
+        FieldState::Text(text) if !text.trim().is_empty() => Some((text, field.kept_trigrams())),
         _ => None,
     }
 }
 
 /// Every record of the query's partition at or above the threshold.
 fn scan(records: &[PreparedRecord], query: &PreparedRecord, threshold: f32) -> Vec<LexicalMatch> {
-    let Some((query_text, query_trigrams)) = text(query) else {
+    let Some(query_text) = text(query) else {
         return Vec::new();
     };
     let mut found: Vec<LexicalMatch> = records
@@ -113,9 +113,8 @@ fn scan(records: &[PreparedRecord], query: &PreparedRecord, threshold: f32) -> V
         .enumerate()
         .filter(|(_, record)| record.partition() == query.partition())
         .filter_map(|(slot, record)| {
-            let (other, other_trigrams) = text(record)?;
-            let (similarity, signal) =
-                lexical_similarity(query_text, query_trigrams, other, other_trigrams);
+            let other = text(record)?;
+            let (similarity, signal) = lexical_similarity(query_text, other);
             (similarity >= threshold).then_some(LexicalMatch {
                 slot,
                 similarity,

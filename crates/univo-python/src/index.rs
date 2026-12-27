@@ -1,15 +1,19 @@
 //! The native index behind a Finder: locking, generations and reports.
 //! Comparison and retrieval are delegated to the Rust crates.
 
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyString};
 use rayon::prelude::*;
-use univo_core::{Comparison, Error, PreparedRecord, RecordId, Schema, exact_match};
-use univo_core::{Level, Weights};
+use univo_core::{
+    Comparison, Error, ExactMatch, Level, PreparedRecord, RecordId, Schema, Signal, Transforms,
+    Weights, exact_match,
+};
 use univo_engine::{
-    Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedOptions,
+    Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedMatch,
+    WeightedOptions,
 };
 
 use crate::cache::PyEmbeddingCache;
@@ -79,16 +83,14 @@ impl OutputId {
 struct MatchData {
     left: OutputId,
     right: OutputId,
-    score: Option<f32>,
-    coverage: f32,
-    exact: bool,
-    field_scores: Vec<(String, Option<f32>)>,
-    reasons: Vec<String>,
-    conflicts: Vec<String>,
+    comparison: Comparison,
+    exact: Option<ExactMatch>,
 }
 
 #[derive(Debug, Default)]
 struct ReportData {
+    /// The path of each field.
+    paths: Vec<String>,
     matches: Vec<MatchData>,
     total: usize,
     candidates: usize,
@@ -103,70 +105,96 @@ fn match_data(
     left: &PreparedRecord,
     left_slot: usize,
     right_slot: usize,
-    comparison: &Comparison,
+    comparison: Comparison,
 ) -> univo_core::Result<MatchData> {
     let right = &index.store().records()[right_slot];
-    let exact = exact_match(index.schema(), left, right)?;
-    let mut field_scores = Vec::new();
-    let mut reasons = Vec::new();
-    let mut conflicts = Vec::new();
-    for (field, score) in index.schema().fields().iter().zip(comparison.fields.iter()) {
-        let path = field.path.to_string();
-        reasons.push(format!("{path}: {}", score.signal.name()));
-        if score.contradiction {
-            conflicts.push(path.clone());
-        }
-        field_scores.push((path, score.similarity));
-    }
-    if let Some(exact) = &exact {
-        for (field, steps) in &exact.normalized_fields {
-            reasons.push(format!(
-                "{}: normalized ({})",
-                index.schema().fields()[*field].path,
-                steps.names().collect::<Vec<_>>().join(", ")
-            ));
-        }
-    }
     Ok(MatchData {
         left: OutputId::of(left, left_slot),
         right: OutputId::of(right, index.position(right_slot)),
-        score: comparison.score,
-        coverage: comparison.coverage,
-        exact: exact.is_some(),
-        field_scores,
-        reasons,
-        conflicts,
+        exact: exact_match(index.schema(), left, right)?,
+        comparison,
     })
 }
 
+fn paths(index: &SearchIndex) -> Vec<String> {
+    let fields = index.schema().fields().iter();
+    fields.map(|field| field.path.to_string()).collect()
+}
+
 /// `data` of each match, in order, on `pool` if there is one.
-fn matches_data<T: Sync>(
+fn matches_data<T: Send>(
     pool: Option<&rayon::ThreadPool>,
-    matches: &[T],
-    data: impl Fn(&T) -> univo_core::Result<MatchData> + Sync + Send,
+    matches: Vec<T>,
+    data: impl Fn(T) -> univo_core::Result<MatchData> + Sync + Send,
 ) -> univo_core::Result<Vec<MatchData>> {
     match pool {
-        Some(pool) => pool.install(|| matches.par_iter().map(data).collect()),
-        None => matches.iter().map(data).collect(),
+        Some(pool) => pool.install(|| matches.into_par_iter().map(data).collect()),
+        None => matches.into_iter().map(data).collect(),
     }
 }
 
-fn match_dict<'py>(py: Python<'py>, found: &MatchData) -> PyResult<Bound<'py, PyDict>> {
-    let out = PyDict::new(py);
-    out.set_item("left_id", found.left.to_py(py)?)?;
-    out.set_item("right_id", found.right.to_py(py)?)?;
-    out.set_item("score", found.score)?;
-    out.set_item("coverage", found.coverage)?;
-    out.set_item("kind", if found.exact { "exact" } else { "candidate" })?;
-    let fields = PyDict::new(py);
-    for (path, similarity) in &found.field_scores {
-        // The same names in every match: one string for all.
-        fields.set_item(PyString::intern(py, path), similarity)?;
+/// The strings of the matches of a report, each made once: a report of many
+/// matches would otherwise hold as many copies of a few.
+struct Names<'a, 'py> {
+    py: Python<'py>,
+    paths: &'a [String],
+    keys: Vec<Bound<'py, PyString>>,
+    /// By field, and by signal or, for the steps that made two values equal,
+    /// by those.
+    reasons: HashMap<(usize, Result<Signal, Transforms>), Bound<'py, PyString>>,
+}
+
+impl<'a, 'py> Names<'a, 'py> {
+    fn new(py: Python<'py>, paths: &'a [String]) -> Self {
+        Self {
+            py,
+            paths,
+            keys: paths.iter().map(|p| PyString::intern(py, p)).collect(),
+            reasons: HashMap::new(),
+        }
     }
-    out.set_item("field_scores", fields)?;
-    out.set_item("reasons", &found.reasons)?;
-    out.set_item("conflicts", &found.conflicts)?;
-    Ok(out)
+
+    fn reason(&mut self, field: usize, why: Result<Signal, Transforms>) -> Bound<'py, PyString> {
+        let made = self.reasons.entry((field, why)).or_insert_with(|| {
+            let path = &self.paths[field];
+            let reason = match why {
+                Ok(signal) => format!("{path}: {}", signal.name()),
+                Err(steps) => {
+                    let steps = steps.names().collect::<Vec<_>>().join(", ");
+                    format!("{path}: normalized ({steps})")
+                }
+            };
+            PyString::new(self.py, &reason)
+        });
+        made.clone()
+    }
+
+    fn match_dict(&mut self, found: &MatchData) -> PyResult<Bound<'py, PyDict>> {
+        let py = self.py;
+        let out = PyDict::new(py);
+        out.set_item("left_id", found.left.to_py(py)?)?;
+        out.set_item("right_id", found.right.to_py(py)?)?;
+        out.set_item("score", found.comparison.score)?;
+        out.set_item("coverage", found.comparison.coverage)?;
+        let exact = found.exact.as_ref();
+        out.set_item("kind", exact.map_or("candidate", |_| "exact"))?;
+        let scores = PyDict::new(py);
+        let (reasons, conflicts) = (PyList::empty(py), PyList::empty(py));
+        for (field, compared) in found.comparison.fields.iter().enumerate() {
+            scores.set_item(&self.keys[field], compared.similarity)?;
+            reasons.append(self.reason(field, Ok(compared.signal)))?;
+            if compared.contradiction {
+                conflicts.append(&self.keys[field])?;
+            }
+        }
+        for &(field, steps) in exact.iter().flat_map(|exact| &exact.normalized_fields) {
+            reasons.append(self.reason(field, Err(steps)))?;
+        }
+        out.set_item("field_scores", scores)?;
+        out.set_item("reasons", reasons)?;
+        out.set_item("conflicts", conflicts)?;
+        Ok(out)
+    }
 }
 
 /// Learned weights: the prior and, for each field, the bits of each level.
@@ -189,10 +217,12 @@ fn weights_dict<'py>(
     Ok(out)
 }
 
-fn report_dict<'py>(py: Python<'py>, report: &ReportData) -> PyResult<Bound<'py, PyDict>> {
+fn report_dict(py: Python<'_>, report: ReportData) -> PyResult<Bound<'_, PyDict>> {
     let matches = PyList::empty(py);
-    for found in &report.matches {
-        matches.append(match_dict(py, found)?)?;
+    let mut names = Names::new(py, &report.paths);
+    // Each match is freed once its objects exist.
+    for found in report.matches {
+        matches.append(names.match_dict(&found)?)?;
     }
     let out = PyDict::new(py);
     out.set_item("matches", &matches)?;
@@ -200,7 +230,7 @@ fn report_dict<'py>(py: Python<'py>, report: &ReportData) -> PyResult<Bound<'py,
     out.set_item("candidates", report.candidates)?;
     out.set_item("candidate_truncated", report.truncated)?;
     out.set_item("approximate", report.approximate)?;
-    out.set_item("output_truncated", report.total > report.matches.len())?;
+    out.set_item("output_truncated", report.total > matches.len())?;
     out.set_item("processed", report.processed)?;
     out.set_item("generation", report.generation)?;
     Ok(out)
@@ -210,14 +240,15 @@ fn report_dict<'py>(py: Python<'py>, report: &ReportData) -> PyResult<Bound<'py,
 fn search_report(
     state: &IndexState,
     query: &PreparedRecord,
-    result: &univo_engine::SearchResult,
+    result: univo_engine::SearchResult,
 ) -> univo_core::Result<ReportData> {
     let matches = result
         .matches
-        .iter()
-        .map(|found| match_data(&state.index, query, 0, found.slot, &found.comparison))
+        .into_iter()
+        .map(|found| match_data(&state.index, query, 0, found.slot, found.comparison))
         .collect::<univo_core::Result<_>>()?;
     Ok(ReportData {
+        paths: paths(&state.index),
         matches,
         total: result.total_matches,
         candidates: result.candidates,
@@ -461,10 +492,10 @@ impl NativeIndex {
                     state
                         .index
                         .search_encoded(&query, vectors.as_ref(), options, exhaustive)?;
-                search_report(&state, &query, &result)
+                search_report(&state, &query, result)
             })
             .map_err(|e| to_py_err(py, &e))?;
-        report_dict(py, &report)
+        report_dict(py, report)
     }
 
     /// Searches for `input` and adds it if nothing reaches `min_score`, under
@@ -500,7 +531,7 @@ impl NativeIndex {
                 let inserted = outcome
                     .slot
                     .map(|slot| OutputId::of(&state.index.store().records()[slot], slot));
-                let report = search_report(&state, &query, &outcome.result)?;
+                let report = search_report(&state, &query, outcome.result)?;
                 Ok((outcome.decision, inserted, report))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
@@ -514,7 +545,7 @@ impl NativeIndex {
             },
         )?;
         out.set_item("id", inserted.map(|id| id.to_py(py)).transpose()?)?;
-        out.set_item("report", report_dict(py, &report)?)?;
+        out.set_item("report", report_dict(py, report)?)?;
         Ok(out)
     }
 
@@ -545,12 +576,13 @@ impl NativeIndex {
                 })?;
                 let records = state.index.store().records();
                 let pool = self.report_pool(result.matches.len())?;
-                let matches = matches_data(pool.as_deref(), &result.matches, |found| {
+                let matches = matches_data(pool.as_deref(), result.matches, |found| {
                     let left = &records[found.left];
                     let slots = (found.left, found.right);
-                    match_data(&state.index, left, slots.0, slots.1, &found.comparison)
+                    match_data(&state.index, left, slots.0, slots.1, found.comparison)
                 })?;
                 let report = ReportData {
+                    paths: paths(&state.index),
                     matches,
                     total: result.total_matches,
                     candidates: result.candidates,
@@ -559,12 +591,12 @@ impl NativeIndex {
                     processed: state.index.len(),
                     generation: state.generation,
                 };
-                drop((result, state));
+                drop(state);
                 self.release()?;
                 Ok(report)
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
-        report_dict(py, &report)
+        report_dict(py, report)
     }
 
     /// Pairs of the indexed records by probability, with weights learned
@@ -584,7 +616,7 @@ impl NativeIndex {
             max_entries,
             every_lane: false,
         };
-        let (report, weighed, paths, weights, learned_from, unlike_left_out) = py
+        let (report, weighed, weights, learned_from, unlike_left_out) = py
             .detach(|| {
                 let state = self.read()?;
                 let result = run(self.report_pool(state.index.len())?.as_deref(), || {
@@ -594,24 +626,20 @@ impl NativeIndex {
                 })?;
                 let records = state.index.store().records();
                 let pool = self.report_pool(result.matches.len())?;
-                let matches = matches_data(pool.as_deref(), &result.matches, |found| {
-                    let left = &records[found.left];
-                    let slots = (found.left, found.right);
-                    match_data(&state.index, left, slots.0, slots.1, &found.comparison)
-                })?;
+                let mut result = result;
+                let bits = |found: &mut WeightedMatch| std::mem::take(&mut found.bits);
                 let weighed: Vec<_> = result
                     .matches
-                    .iter()
-                    .map(|found| (found.probability, found.weight, found.bits.to_vec()))
+                    .iter_mut()
+                    .map(|found| (found.probability, found.weight, bits(found)))
                     .collect();
-                let paths: Vec<String> = state
-                    .index
-                    .schema()
-                    .fields()
-                    .iter()
-                    .map(|field| field.path.to_string())
-                    .collect();
+                let matches = matches_data(pool.as_deref(), result.matches, |found| {
+                    let left = &records[found.left];
+                    let slots = (found.left, found.right);
+                    match_data(&state.index, left, slots.0, slots.1, found.comparison)
+                })?;
                 let report = ReportData {
+                    paths: paths(&state.index),
                     matches,
                     total: result.total_matches,
                     candidates: result.candidates,
@@ -621,22 +649,24 @@ impl NativeIndex {
                     generation: state.generation,
                 };
                 let learned = (result.weights, result.fit.rows, result.unlike_left_out);
-                drop((result.matches, state));
+                drop(state);
                 self.release()?;
-                Ok((report, weighed, paths, learned.0, learned.1, learned.2))
+                Ok((report, weighed, learned.0, learned.1, learned.2))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
-        let out = report_dict(py, &report)?;
+        let paths = report.paths.clone();
+        let out = report_dict(py, report)?;
         let matches = out
             .get_item("matches")?
             .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("matches"))?;
+        let keys: Vec<_> = paths.iter().map(|p| PyString::intern(py, p)).collect();
         for (found, (probability, weight, bits)) in matches.try_iter()?.zip(weighed) {
             let found = found?;
             found.set_item("probability", probability)?;
             found.set_item("weight", weight)?;
             let fields = PyDict::new(py);
-            for (path, bits) in paths.iter().zip(bits) {
-                fields.set_item(PyString::intern(py, path), bits)?;
+            for (path, bits) in keys.iter().zip(bits) {
+                fields.set_item(path, bits)?;
             }
             found.set_item("field_weights", fields)?;
         }

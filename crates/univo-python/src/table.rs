@@ -7,7 +7,9 @@ use pyo3::exceptions::{PyException, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyCapsule, PyDict, PyList};
 use rayon::prelude::*;
-use univo_core::{Error, FieldPath, Limits, Map, PreparedRecord, Schema, Value, prepare};
+use univo_core::{
+    Error, FieldPath, Limits, Map, PreparedRecord, RepeatedTexts, Schema, Value, prepare_repeated,
+};
 use univo_simd::arrow::{Cell, Column, Stream, StreamError, Type};
 
 use crate::errors::to_py_err;
@@ -122,10 +124,14 @@ fn read(
 ) -> Result<Vec<PreparedRecord>, Failure> {
     let keys = selected(schema, |_| ())?;
     check_columns(&*stream.rows_type()?, &keys)?;
+    let repeated = RepeatedTexts::new(schema);
     let mut records: Vec<PreparedRecord> = Vec::new();
     while let Some(batch) = stream.next_batch()? {
         let rows = batch.rows()?;
-        let one = |row: usize| prepare(schema, &record(&rows, row, &keys, schema.limits())?);
+        let one = |row: usize| {
+            let record = record(&rows, row, &keys, schema.limits())?;
+            prepare_repeated(schema, &record, &repeated)
+        };
         // A row above the capacity is refused after the errors before it.
         let len = rows.len().min(max - records.len());
         for start in (0..len).step_by(WINDOW) {

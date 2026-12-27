@@ -12,9 +12,11 @@
 pub mod arrow;
 mod bits;
 mod codes;
+mod heap;
 
 pub use bits::{SIGNATURES, exclusive_bits};
 pub use codes::{
     CodeGroup, FIRST_CODES, GROUP, Hit, QueryCodes, RowCodes, SECOND_CODES, SHARED_CODES, scan,
     scan_is_fast,
 };
+pub use heap::release_free_memory;

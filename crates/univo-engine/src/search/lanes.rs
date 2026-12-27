@@ -39,7 +39,7 @@ impl SearchIndex {
         let threshold = lane_threshold(options.min_score);
         let mut candidates: Vec<usize> = Vec::new();
 
-        let exact = self.exact.matching_slots(query.record)?;
+        let exact = self.exact.equal_slots(query.record, query.slot)?;
         result.lanes.exact = exact.len();
         candidates.extend(exact);
 

@@ -508,6 +508,7 @@ impl<'a> Report<'a> {
             }
             self.alike.push(alike.unwrap_or_default());
         }
+        crate::search::release_after(self.numbers.len() / self.fields);
         let mut kept = Kept::new(self.options.limit);
         for field in 0..self.fields {
             let block = self.block(field);
@@ -562,7 +563,7 @@ impl<'a> Report<'a> {
                     }
                     last = Some((partition, key));
                     starts.push(place as u32);
-                    let share = scale.common(index, field, slot).map(|(_, share)| share);
+                    let share = scale.common(field, slot).map(|(_, share)| share);
                     equal.push(single(
                         scale.weights.fields[field].weight(Level::Equal, share),
                     ));
@@ -632,7 +633,7 @@ impl<'a> Report<'a> {
             let first = (0..values.len()).map(|value| values.first(value));
             CompactTexts::new(
                 &self.index.schema().fields()[field],
-                first.map(|slot| &records[slot].fields()[field]),
+                first.map(|slot| &*records[slot].fields()[field]),
             )
         };
         if rayon::current_thread_index().is_some() {

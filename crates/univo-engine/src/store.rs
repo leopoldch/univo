@@ -16,7 +16,9 @@ pub struct RecordStore {
     schema: Schema,
     max_records: usize,
     records: Vec<PreparedRecord>,
+    /// The slot of each active ID; empty between two batches when `for_reports`.
     ids: HashMap<RecordId, usize>,
+    for_reports: bool,
     active: Vec<bool>,
     live: usize,
     /// The first slot of the second source, when two are linked.
@@ -32,10 +34,25 @@ impl RecordStore {
             max_records,
             records: Vec::new(),
             ids: HashMap::new(),
+            for_reports: false,
             active: Vec::new(),
             live: 0,
             second: None,
         }
+    }
+
+    /// Keeps the IDs in their records only, once each batch is checked: a
+    /// report never looks a record up by its ID.
+    pub(crate) fn for_reports(&mut self) {
+        self.for_reports = true;
+        self.ids = HashMap::new();
+    }
+
+    /// The active records of the source being filled, with their slots.
+    fn filled(&self) -> impl Iterator<Item = (usize, &PreparedRecord)> {
+        let slots = self.second.unwrap_or(0)..self.records.len();
+        let slots = slots.filter(|&slot| self.active[slot]);
+        slots.map(|slot| (slot, &self.records[slot]))
     }
 
     /// The records appended from here on are those of a second source, to be
@@ -137,10 +154,14 @@ impl RecordStore {
     }
 
     pub fn contains_id(&self, id: &RecordId) -> bool {
-        self.ids.contains_key(id)
+        self.slot(id).is_some()
     }
 
     pub(crate) fn slot(&self, id: &RecordId) -> Option<usize> {
+        if self.for_reports {
+            let mut filled = self.filled();
+            return filled.find_map(|(slot, record)| (record.id() == Some(id)).then_some(slot));
+        }
         self.ids.get(id).copied()
     }
 
@@ -193,7 +214,7 @@ impl RecordStore {
         }
         let missing = ids
             .iter()
-            .filter(|id| !self.ids.contains_key(*id))
+            .filter(|id| !self.contains_id(id))
             .cloned()
             .collect();
         for id in ids {
@@ -244,6 +265,11 @@ impl RecordStore {
             ));
         }
         if self.schema.id_field().is_some() {
+            if self.for_reports {
+                let ids = self.filled();
+                let ids = ids.filter_map(|(slot, record)| Some((record.id()?.clone(), slot)));
+                self.ids = ids.collect();
+            }
             self.ids.reserve(records.len());
         }
         for (index, record) in records.iter().enumerate() {
@@ -265,11 +291,17 @@ impl RecordStore {
             for id in records[..index].iter().filter_map(PreparedRecord::id) {
                 self.ids.remove(id);
             }
+            if self.for_reports {
+                self.ids = HashMap::new();
+            }
             return Err(refused.with_record(index, record.id().cloned()));
         }
         self.active.extend(std::iter::repeat_n(true, records.len()));
         self.live += records.len();
         self.records.extend(records);
+        if self.for_reports {
+            self.ids = HashMap::new();
+        }
         Ok(start..end)
     }
 }

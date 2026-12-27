@@ -9,7 +9,7 @@ use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString};
 use rayon::prelude::*;
 use univo_core::{
     Conflict, Error, Exact, ExactNormalizer, FieldKind, FieldPath, Limits, Map, PreparedRecord,
-    RecordId, Schema, Text, TextMode, Value, prepare,
+    RecordId, RepeatedTexts, Schema, Text, TextMode, Value, prepare, prepare_repeated,
 };
 
 use crate::errors::to_py_err;
@@ -417,6 +417,7 @@ pub(crate) fn batch(
         return crate::table::batch(py, schema, stream, max, workers);
     }
     let selection = Selection::new(py, schema);
+    let repeated = RepeatedTexts::new(schema);
     let mut inputs = inputs.try_iter()?;
     let mut records: Vec<PreparedRecord> = Vec::new();
     loop {
@@ -461,7 +462,7 @@ pub(crate) fn batch(
         // The records before an invalid one may hold an earlier error.
         let start = records.len();
         let prepared = py
-            .detach(|| prepare_all(schema, &values, &workers))
+            .detach(|| prepare_all(schema, &values, &repeated, &workers))
             .map_err(|e| to_py_err(py, &e))?;
         for (offset, record) in prepared.into_iter().enumerate() {
             records.push(record.map_err(|e| to_py_err(py, &e.with_record(start + offset, None)))?);
@@ -475,11 +476,12 @@ pub(crate) fn batch(
 fn prepare_all(
     schema: &Schema,
     values: &[Value],
+    repeated: &RepeatedTexts,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>>,
 ) -> univo_core::Result<Vec<univo_core::Result<PreparedRecord>>> {
     // The caller drops the values, which it allocated: freed by the workers,
     // they would contend for the lock of its heap.
-    let one = |value: &Value| prepare(schema, value);
+    let one = |value: &Value| prepare_repeated(schema, value, repeated);
     Ok(match workers(values.len())? {
         Some(pool) => run(Some(&pool), || {
             values.par_iter().with_min_len(64).map(one).collect()

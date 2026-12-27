@@ -16,6 +16,7 @@ mod lexical;
 mod normalize;
 mod path;
 mod prepare;
+mod repeated;
 mod schema;
 mod semantic;
 pub mod snapshot;
@@ -38,13 +39,17 @@ pub use exact::{
     ExactMatch, exact_fingerprint, exact_match, has_exact_evidence, is_exact_match,
     partition_fingerprint, value_fingerprint,
 };
-pub use lexical::{MAX_EDIT_CHARS, edit_similarity, jaccard, positional_trigrams, trigrams};
+pub use lexical::{
+    MAX_EDIT_CHARS, ShortText, Trigrams, edit_similarity, jaccard, positional_trigrams,
+    trigram_codes,
+};
 pub use normalize::{
     InvalidHostname, KeyCollision, NORMALIZER_VERSION, NormalizedValue, Transforms,
     normalize_hostname, normalize_text, normalize_value,
 };
 pub use path::FieldPath;
-pub use prepare::{FieldState, PreparedField, PreparedRecord, RecordId, prepare};
+pub use prepare::{FieldState, PreparedField, PreparedRecord, RecordId, prepare, prepare_repeated};
+pub use repeated::RepeatedTexts;
 pub use schema::{
     Conflict, Exact, ExactNormalizer, Field, FieldKind, Limits, MAX_NESTING_DEPTH, Schema,
     SchemaBuilder, Text, TextMode,

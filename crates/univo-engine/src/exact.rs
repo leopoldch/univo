@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
+use rustc_hash::FxBuildHasher;
 use univo_core::{
     ExactMatch, PreparedRecord, RecordId, Result, Schema, exact_fingerprint, exact_match,
     has_exact_evidence, is_exact_match,
@@ -16,7 +17,14 @@ use crate::store::{RecordStore, id_text_bytes};
 pub struct ExactIndex {
     store: RecordStore,
     buckets: HashMap<u64, Bucket>,
+    /// For an index that only serves reports, instead of `buckets`.
+    repeated: Option<Repeated>,
 }
+
+/// The active slots of each fingerprint that several records have, in order.
+/// The queries of a report are stored records: one
+/// whose fingerprint is not here is equal to no other.
+type Repeated = HashMap<u64, Vec<u32>, FxBuildHasher>;
 
 #[derive(Debug, Default)]
 struct Bucket {
@@ -118,6 +126,7 @@ impl ExactIndex {
         Self {
             store: RecordStore::new(schema, max_records),
             buckets: HashMap::new(),
+            repeated: None,
         }
     }
 
@@ -150,7 +159,12 @@ impl ExactIndex {
                     + id_text_bytes(bucket.ids.keys())
             })
             .sum();
+        let repeated = self.repeated.as_ref().map_or(0, |repeated| {
+            let slots: usize = repeated.values().map(Vec::capacity).sum();
+            slots * size_of::<u32>() + repeated.capacity() * (size_of::<(u64, Vec<u32>)>() + 1)
+        });
         buckets
+            + repeated
             + self.buckets.capacity() * (size_of::<u64>() + size_of::<Bucket>() + 1)
             + self.store.id_heap_bytes()
     }
@@ -185,7 +199,32 @@ impl ExactIndex {
         self.store.remove(ids)
     }
 
+    /// Lists, of an empty index, only the fingerprints of several records.
+    pub(crate) fn for_reports(&mut self) {
+        if self.is_empty() {
+            self.store.for_reports();
+            self.repeated = Some(Repeated::default());
+        }
+    }
+
+    fn repeated(&self) -> Result<Repeated> {
+        let (schema, records) = (self.store.schema(), self.store.records());
+        let slots = self.store.active_slots();
+        let found = slots.map(|slot| Ok((exact_fingerprint(schema, &records[slot])?, slot)));
+        let mut found: Vec<(u64, usize)> = found.collect::<Result<_>>()?;
+        found.sort_unstable();
+        let lists = found.chunk_by(|a, b| a.0 == b.0);
+        let lists = lists.filter(|list| list.len() > 1);
+        #[allow(clippy::cast_possible_truncation)] // Slots are below 2^32.
+        let slots = |list: &[(u64, usize)]| list.iter().map(|&(_, slot)| slot as u32).collect();
+        Ok(lists.map(|list| (list[0].0, slots(list))).collect())
+    }
+
     fn index_slots(&mut self, slots: Range<usize>) -> Result<()> {
+        if self.repeated.is_some() {
+            self.repeated = Some(self.repeated()?);
+            return Ok(());
+        }
         for slot in slots.clone() {
             let record = &self.store.records()[slot];
             let fingerprint = exact_fingerprint(self.store.schema(), record)?;
@@ -204,18 +243,47 @@ impl ExactIndex {
     /// # Errors
     /// Rejects a query prepared with an incompatible schema.
     pub fn matching_slots(&self, query: &PreparedRecord) -> Result<Vec<usize>> {
+        self.equal_slots(query, None)
+    }
+
+    /// [`Self::matching_slots`], for the stored record at `slot` if any.
+    pub(crate) fn equal_slots(
+        &self,
+        query: &PreparedRecord,
+        slot: Option<usize>,
+    ) -> Result<Vec<usize>> {
         // A query without exact evidence matches nothing: its bucket, which
         // holds every blank record, is not scanned.
         if !has_exact_evidence(self.store.schema(), query)? {
             return Ok(Vec::new());
         }
         let fingerprint = exact_fingerprint(self.store.schema(), query)?;
+        if let Some(repeated) = &self.repeated {
+            if slot.is_none() {
+                // Not a query of a report: every record is read.
+                return self.equal_among(query, 0..self.store.len());
+            }
+            let slots = repeated.get(&fingerprint).into_iter().flatten();
+            return self.equal_among(query, slots.map(|&slot| slot as usize));
+        }
         let Some(bucket) = self.buckets.get(&fingerprint) else {
             return Ok(Vec::new());
         };
+        self.equal_among(
+            query,
+            bucket.slots.iter().copied().chain(bucket.ids.values()),
+        )
+    }
+
+    /// The active records among `slots` that equal `query`.
+    fn equal_among(
+        &self,
+        query: &PreparedRecord,
+        among: impl Iterator<Item = usize>,
+    ) -> Result<Vec<usize>> {
         let records = self.store.records();
         let mut slots = Vec::new();
-        for slot in bucket.slots.iter().copied().chain(bucket.ids.values()) {
+        for slot in among {
             if !self.store.is_active(slot) {
                 continue;
             }
@@ -339,5 +407,91 @@ mod tests {
         assert_eq!(result.total_matches, 1);
         assert_eq!(result.candidates_examined, 3);
         assert_eq!(result.matches[0].slot, 0);
+    }
+
+    fn numbered(id: i64, tenant: &str, name: &str) -> Value {
+        Value::Map(
+            Map::new(vec![
+                ("id".into(), Value::Int(id)),
+                ("tenant".into(), Value::Str(tenant.into())),
+                ("name".into(), Value::Str(name.into())),
+            ])
+            .unwrap(),
+        )
+    }
+
+    fn with_ids() -> Schema {
+        Schema::builder()
+            .id_field(FieldPath::parse("id").unwrap())
+            .partition_by(FieldPath::parse("tenant").unwrap())
+            .text(FieldPath::parse("name").unwrap(), Text::default())
+            .build()
+            .unwrap()
+    }
+
+    fn sorted(mut slots: Vec<usize>) -> Vec<usize> {
+        slots.sort_unstable();
+        slots
+    }
+
+    #[test]
+    fn an_index_for_reports_finds_the_same_equal_records() {
+        let schema = with_ids();
+        let names = ["Lyon", "lyon", "nice", "", "  ", "only once"];
+        let records: Vec<_> = (0..60i64)
+            .map(|id| {
+                let at = usize::try_from(id).unwrap();
+                let name = if id == 59 { names[5] } else { names[at % 5] };
+                let tenant = ["a", "b", "c"][at % 3];
+                prepare(&schema, &numbered(id, tenant, name)).unwrap()
+            })
+            .collect();
+        let mut full = ExactIndex::new(schema.clone(), 100);
+        let mut light = ExactIndex::new(schema.clone(), 100);
+        light.for_reports();
+        // In two batches: records of the first are equal to some of the second.
+        for batch in records.chunks(37) {
+            full.add(batch.to_vec()).unwrap();
+            light.add(batch.to_vec()).unwrap();
+        }
+        assert!(light.buckets.is_empty());
+        let mut found = 0;
+        for (slot, query) in records.iter().enumerate() {
+            let expected = sorted(full.matching_slots(query).unwrap());
+            let stored = light.equal_slots(query, Some(slot)).unwrap();
+            assert_eq!(stored, expected, "{slot}");
+            assert_eq!(light.matching_slots(query).unwrap(), expected, "{slot}");
+            found += expected.len();
+        }
+        assert!(found > 100);
+        // A query from outside, equal to a record no other is equal to.
+        let outside = prepare(&schema, &numbered(1_000, "c", "ONLY once")).unwrap();
+        assert_eq!(light.matching_slots(&outside).unwrap(), [59]);
+    }
+
+    #[test]
+    fn an_index_for_reports_still_checks_ids() {
+        let schema = with_ids();
+        let record = |id| prepare(&schema, &numbered(id, "a", "same")).unwrap();
+        let mut index = ExactIndex::new(schema.clone(), 10);
+        index.for_reports();
+        index.add(vec![record(1), record(2)]).unwrap();
+        for refused in [vec![record(3), record(2)], vec![record(3), record(3)]] {
+            let error = index.add(refused).unwrap_err();
+            assert_eq!(error.code().as_str(), "record.duplicate_id");
+            assert_eq!(index.len(), 2);
+            assert!(!index.store().contains_id(&RecordId::Int(3)));
+        }
+        assert!(index.store().contains_id(&RecordId::Int(2)));
+        let missing = index.remove(&[RecordId::Int(1), RecordId::Int(9)]);
+        assert_eq!(missing.unwrap(), [RecordId::Int(9)]);
+        // Free again, once removed.
+        index.add(vec![record(1)]).unwrap();
+        assert_eq!(index.equal_slots(&record(1), Some(2)).unwrap(), [1]);
+        // An ID of the first source says nothing of the second.
+        index.begin_second();
+        index.add(vec![record(2), record(4)]).unwrap();
+        assert!(index.add(vec![record(4)]).is_err());
+        assert_eq!(index.len(), 5);
     }
 }

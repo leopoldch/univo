@@ -1,0 +1,48 @@
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "ed46c20", "seconds": 1.33, "peak_rss_mib": 450, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "after", "seconds": 1.24, "peak_rss_mib": 409, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "ed46c20", "seconds": 4.03, "peak_rss_mib": 959, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "after", "seconds": 3.7, "peak_rss_mib": 696, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "ed46c20", "seconds": 13.52, "peak_rss_mib": 2285, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "after", "seconds": 12.27, "peak_rss_mib": 1822, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "ed46c20", "seconds": 0.238, "peak_rss_mib": 127, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "after", "seconds": 0.239, "peak_rss_mib": 115, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "ed46c20", "seconds": 0.133, "peak_rss_mib": 129, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "after", "seconds": 0.12, "peak_rss_mib": 115, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "ed46c20", "seconds": 0.616, "peak_rss_mib": 303, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "after", "seconds": 0.595, "peak_rss_mib": 284, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "ed46c20", "seconds": 2.034, "peak_rss_mib": 994, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "after", "seconds": 1.72, "peak_rss_mib": 817, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "ed46c20", "seconds": 10.378, "peak_rss_mib": 938, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "after", "seconds": 10.451, "peak_rss_mib": 857, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "after", "seconds": 1.17, "peak_rss_mib": 400, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "ed46c20", "seconds": 1.23, "peak_rss_mib": 459, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "after", "seconds": 3.5, "peak_rss_mib": 704, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "ed46c20", "seconds": 3.78, "peak_rss_mib": 1009, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "after", "seconds": 12.19, "peak_rss_mib": 1863, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "ed46c20", "seconds": 13.12, "peak_rss_mib": 2404, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "after", "seconds": 0.235, "peak_rss_mib": 116, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "ed46c20", "seconds": 0.236, "peak_rss_mib": 127, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "after", "seconds": 0.121, "peak_rss_mib": 116, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "ed46c20", "seconds": 0.129, "peak_rss_mib": 129, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "after", "seconds": 0.598, "peak_rss_mib": 285, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "ed46c20", "seconds": 0.618, "peak_rss_mib": 304, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "after", "seconds": 1.731, "peak_rss_mib": 817, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "ed46c20", "seconds": 2.011, "peak_rss_mib": 996, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "after", "seconds": 10.454, "peak_rss_mib": 857, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "ed46c20", "seconds": 10.366, "peak_rss_mib": 937, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "ed46c20", "seconds": 1.24, "peak_rss_mib": 452, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 100000, "build": "after", "seconds": 1.16, "peak_rss_mib": 405, "pairs": 24782, "digest": "f8eb5beafa35236d", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "ed46c20", "seconds": 3.81, "peak_rss_mib": 955, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 300000, "build": "after", "seconds": 3.5, "peak_rss_mib": 704, "pairs": 74328, "digest": "012347ccb854f145", "threads": 16, "date": "2026-12-26", "seed": 11}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "ed46c20", "seconds": 13.2, "peak_rss_mib": 2271, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic persons, by probability", "records": 1000000, "build": "after", "seconds": 12.25, "peak_rss_mib": 1830, "pairs": 244291, "digest": "f78a82e34016a5b5", "threads": 16, "date": "2026-12-26", "seed": 31}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "ed46c20", "seconds": 0.238, "peak_rss_mib": 128, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 100000, "build": "after", "seconds": 0.235, "peak_rss_mib": 116, "pairs": 8356, "digest": "a56098849422", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "ed46c20", "seconds": 0.131, "peak_rss_mib": 128, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 100000, "build": "after", "seconds": 0.122, "peak_rss_mib": 116, "pairs": 12227, "digest": "a3dc0a2a168d", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "ed46c20", "seconds": 0.61, "peak_rss_mib": 302, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Places, lexical", "records": 300000, "build": "after", "seconds": 0.595, "peak_rss_mib": 285, "pairs": 20584, "digest": "56cda95fcd94", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "ed46c20", "seconds": 1.995, "peak_rss_mib": 997, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, edit", "records": 1000000, "build": "after", "seconds": 1.715, "peak_rss_mib": 818, "pairs": 130813, "digest": "eff37450081e", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "ed46c20", "seconds": 10.352, "peak_rss_mib": 938, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}
+{"data": "Synthetic names, lexical", "records": 1000000, "build": "after", "seconds": 10.401, "peak_rss_mib": 857, "pairs": 86755, "digest": "c909850a3bcd", "threads": 16, "date": "2026-12-26"}

@@ -538,6 +538,50 @@ def test_search_options_are_keyword_only_and_reasons_use_documented_signals() ->
         assert signal in signals or signal.startswith("normalized ("), reason
 
 
+@pytest.mark.parametrize("by_probability", [False, True])
+def test_matches_hold_their_own_lists_of_shared_names(by_probability: bool) -> None:
+    finder = Finder(
+        schema=Schema(
+            fields={"name": Text(mode="lexical"), "code": Exact()},
+            id_field="id",
+        ),
+        offline=True,
+    )
+    rows = [
+        {"id": 1, "name": "Marie Curie", "code": "a"},
+        {"id": 2, "name": "marie curie", "code": "a"},
+        {"id": 3, "name": "marie curia", "code": "a"},
+        {"id": 4, "name": "MARIE CURIE", "code": "a"},
+    ]
+    # Others, for the weights to be learned from.
+    words = ["lyon", "nantes", "quimper", "bordeaux", "toulouse", "vichy", "zurich"]
+    rows += [
+        {"id": 10 + n, "name": f"{words[n % 7]} {words[n // 7]}", "code": f"c{n}"}
+        for n in range(49)
+    ]
+    if by_probability:
+        report = finder.find(rows, limit=10_000, min_probability=0.01)
+    else:
+        report = finder.find(rows, limit=10_000, min_score=0.5)
+    matches = {(m.left_id, m.right_id): m for m in report.matches}
+    assert len(matches) == report.total_matches >= 3
+    first, second = matches[1, 2], matches[1, 4]
+    assert first.kind == second.kind == "exact"
+    exact = ["name: edit_distance", "code: exact", "name: normalized (case)"]
+    assert first.reasons == second.reasons == exact
+    assert matches[1, 3].reasons == exact[:2]
+    assert matches[1, 3].kind == "candidate"
+    assert matches[1, 3].field_scores["name"] == pytest.approx(10 / 11)
+    # The same strings, in lists and dicts of their own.
+    assert all(a is b for a, b in zip(first.reasons, second.reasons, strict=True))
+    first.reasons.clear()
+    first.field_scores.clear()
+    first.conflicts.append("name")
+    assert second.reasons == exact
+    assert list(second.field_scores) == ["name", "code"]
+    assert second.conflicts == []
+
+
 def test_the_reported_versions_are_the_native_ones() -> None:
     config = Finder().config()
     assert (config["scoring_version"], config["search_version"], config["normalizer_version"]) == (

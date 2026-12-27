@@ -566,6 +566,9 @@ class Finder:
             warnings.append("Candidate work limit reached; matches may be missing.")
         if result["output_truncated"]:
             warnings.append("Output limit reached; total_matches includes omitted matches.")
+        # Taken one by one: each dict is freed once its match exists.
+        found = result["matches"]
+        found.reverse()
         weights = result.get("weights")
         if weights is not None and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
             warnings.append(
@@ -578,7 +581,7 @@ class Finder:
             )
         return Report(
             weights=None if weights is None else Weights(**weights),
-            matches=tuple(Match(**match) for match in result["matches"]),
+            matches=tuple(Match(**found.pop()) for _ in range(len(found))),
             processed=result["processed"],
             total_matches=result["total_matches"],
             candidates=result["candidates"],
