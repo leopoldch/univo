@@ -135,7 +135,7 @@ fn examples() -> Vec<Error> {
         Error::snapshot_limit(),
         Error::semantic_comparison_limit(1_000_001, 1_000_000),
         Error::pair_limit(1_000_001, 1_000_000),
-        Error::invalid_option("mode", "lexical, semantic or hybrid"),
+        Error::invalid_option("mode", "lexical, semantic, hybrid or edit"),
         schema_error(Schema::builder()),
         schema_error({
             let mut builder = Schema::builder();

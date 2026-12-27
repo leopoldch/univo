@@ -1,0 +1,37 @@
+{"shape": "20,000 news texts", "build": "9a2ac39", "run": 1, "milliseconds": 129.9, "peak_rss_mib": 110, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts", "build": "after", "run": 1, "milliseconds": 124.3, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "9a2ac39", "run": 1, "milliseconds": 841.0, "peak_rss_mib": 112, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "after", "run": 1, "milliseconds": 121.6, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "9a2ac39", "run": 1, "milliseconds": 230.3, "peak_rss_mib": 69, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "after", "run": 1, "milliseconds": 110.1, "peak_rss_mib": 71, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "9a2ac39", "run": 1, "milliseconds": 497.5, "peak_rss_mib": 75, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "after", "run": 1, "milliseconds": 163.5, "peak_rss_mib": 75, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "9a2ac39", "run": 1, "milliseconds": 3601.0, "peak_rss_mib": 96, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "after", "run": 1, "milliseconds": 478.3, "peak_rss_mib": 97, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts", "build": "9a2ac39", "run": 2, "milliseconds": 122.3, "peak_rss_mib": 110, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts", "build": "after", "run": 2, "milliseconds": 128.8, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "9a2ac39", "run": 2, "milliseconds": 823.3, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "after", "run": 2, "milliseconds": 126.5, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "9a2ac39", "run": 2, "milliseconds": 226.4, "peak_rss_mib": 69, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "after", "run": 2, "milliseconds": 114.1, "peak_rss_mib": 70, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "9a2ac39", "run": 2, "milliseconds": 499.5, "peak_rss_mib": 75, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "after", "run": 2, "milliseconds": 177.5, "peak_rss_mib": 76, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "9a2ac39", "run": 2, "milliseconds": 3562.6, "peak_rss_mib": 96, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "after", "run": 2, "milliseconds": 474.5, "peak_rss_mib": 97, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts", "build": "9a2ac39", "run": 3, "milliseconds": 131.2, "peak_rss_mib": 110, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts", "build": "after", "run": 3, "milliseconds": 123.3, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "9a2ac39", "run": 3, "milliseconds": 828.9, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts and one of 35,000 characters or so", "build": "after", "run": 3, "milliseconds": 123.9, "peak_rss_mib": 111, "pairs": 3372, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "9a2ac39", "run": 3, "milliseconds": 223.6, "peak_rss_mib": 69, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 450 characters", "build": "after", "run": 3, "milliseconds": 114.5, "peak_rss_mib": 70, "pairs": 477, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "9a2ac39", "run": 3, "milliseconds": 489.2, "peak_rss_mib": 75, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 600 characters", "build": "after", "run": 3, "milliseconds": 161.4, "peak_rss_mib": 76, "pairs": 434, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "9a2ac39", "run": 3, "milliseconds": 3590.4, "peak_rss_mib": 96, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 1,000 characters", "build": "after", "run": 3, "milliseconds": 483.0, "peak_rss_mib": 97, "pairs": 487, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 2,000 characters", "build": "after", "run": 1, "milliseconds": 4905.1, "peak_rss_mib": 158, "pairs": 449, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts, minimum 0.75", "build": "after", "run": 1, "milliseconds": 4462.1, "peak_rss_mib": 133, "pairs": 4282, "min_score": 0.75, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 2,000 characters", "build": "after", "run": 2, "milliseconds": 4911.9, "peak_rss_mib": 167, "pairs": 449, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts, minimum 0.75", "build": "after", "run": 2, "milliseconds": 4313.8, "peak_rss_mib": 132, "pairs": 4282, "min_score": 0.75, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 2,000 characters", "build": "after", "run": 3, "milliseconds": 4920.8, "peak_rss_mib": 159, "pairs": 449, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}
+{"shape": "20,000 news texts, minimum 0.75", "build": "after", "run": 3, "milliseconds": 4567.2, "peak_rss_mib": 133, "pairs": 4282, "min_score": 0.75, "threads": 16, "date": "2026-12-26"}
+{"shape": "5,000 texts of 2,000 characters", "build": "9a2ac39", "run": 1, "milliseconds": 95048.8, "peak_rss_mib": 157, "pairs": 449, "min_score": 0.85, "threads": 16, "date": "2026-12-26"}

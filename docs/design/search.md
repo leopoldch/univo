@@ -22,7 +22,7 @@ A record's score is a weighted mean of its field similarities, so a score of at 
 
 | Field | Lane | Why it finds every candidate |
 | --- | --- | --- |
-| Text, lexical or hybrid | [Trigram index](lexical-search.md) | Complete for the lexical similarity at any threshold |
+| Text, lexical, hybrid or edit | [Trigram index](lexical-search.md) | Complete for the field's similarity at any threshold |
 | Text, semantic | [Vector search](vector-search.md) over the query's partition | Scans every embedding |
 | Exact scalar or list | Records with an equal value | The similarity is 1 for an equal value, 0 otherwise |
 | Exact object | Records sharing one equal leaf, or both empty | A positive similarity needs an equal leaf |

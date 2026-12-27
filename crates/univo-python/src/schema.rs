@@ -60,10 +60,11 @@ impl PySchema {
                                 "hybrid" => TextMode::Hybrid,
                                 "lexical" => TextMode::Lexical,
                                 "semantic" => TextMode::Semantic,
+                                "edit" => TextMode::Edit,
                                 _ => {
                                     return Err(Error::invalid_option(
                                         "mode",
-                                        "lexical, semantic or hybrid",
+                                        "lexical, semantic, hybrid or edit",
                                     ));
                                 }
                             },

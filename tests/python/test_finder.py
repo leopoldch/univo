@@ -3,6 +3,7 @@
 import copy
 import datetime
 import pathlib
+import random
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
@@ -408,6 +409,120 @@ def test_names_with_distinct_words_score_lower_and_conflict() -> None:
     assert template[0].score < extended[0].score
 
 
+def _edits(left: str, right: str) -> int:
+    row = list(range(len(right) + 1))
+    for at, letter in enumerate(left, 1):
+        above, row[0] = row[0], at
+        for place, other in enumerate(right, 1):
+            above, row[place] = (
+                row[place],
+                min(above + (letter != other), row[place] + 1, row[place - 1] + 1),
+            )
+    return row[-1]
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+def test_edit_mode_scores_by_edit_distance_at_any_length(
+    threads: int, tmp_path: pathlib.Path
+) -> None:
+    article = "Oil prices rose on Monday after two producers cut their exports by a tenth. " * 3
+    texts = [
+        article,
+        article.replace("Monday", "Tuesday").replace("tenth", "third"),
+        article[:-20],
+        article.upper(),
+        "Invoice 10482",
+        "Invoice 10483",
+        "Institut national de la santé",
+        "Institut national de la sante et de la recherche",
+    ]
+    rows = [{"row": row, "text": text} for row, text in enumerate(texts)]
+    schema = Schema(id_field="row", fields={"text": Text(mode="edit")})
+    finder = Finder(schema=schema, threads=threads, offline=True)
+    folded = [text.casefold() for text in texts]
+    expected = {}
+    for right in range(len(texts)):
+        for left in range(right):
+            longest = max(len(texts[left]), len(texts[right]))
+            score = 1 - _edits(folded[left], folded[right]) / longest
+            if score >= 0.85:
+                expected[left, right] = pytest.approx(score, abs=1e-6)
+    for exhaustive in (False, True):
+        report = finder.find(rows, min_score=0.85, exhaustive=exhaustive)
+        found = {(m.left_id, m.right_id): m.score for m in report.matches}
+        assert found == expected
+        assert len(found) == 6
+        reasons = {reason for m in report.matches for reason in m.reasons if "normal" not in reason}
+        assert reasons <= {"text: edit_distance", "text: exact"}
+        assert not any(m.conflicts for m in report.matches)
+
+    # One query, before and after a snapshot.
+    finder.add(rows)
+    query = {"row": "query", "text": article.replace("Monday", "Friday")}
+    before = finder.search(query, min_score=0.85).matches
+    assert {m.right_id for m in before} == {0, 1, 2, 3}
+    finder.save(tmp_path / "index")
+    assert Finder.load(tmp_path / "index").search(query, min_score=0.85).matches == before
+
+
+@pytest.mark.parametrize("min_score", [1e-3, 1e-9])
+def test_edit_mode_takes_the_smallest_minimum(min_score: float) -> None:
+    # The lengths that such a score allows are billions: only those held count.
+    texts = ["hello world", "xyz", "hello " * 40]
+    finder = Finder(schema=Schema(fields={"text": Text(mode="edit")}), offline=True)
+    rows = [{"text": text} for text in texts]
+    exhaustive = finder.find(rows, min_score=min_score, exhaustive=True)
+    assert finder.find(rows, min_score=min_score).matches == exhaustive.matches
+    finder.add(rows)
+    found = finder.search({"text": "hello"}, min_score=min_score).matches
+    assert [match.right_id for match in found] == [0, 2]
+
+
+@pytest.mark.parametrize("threads", [1, 4])
+def test_edit_mode_pairs_texts_of_any_length_together(threads: int) -> None:
+    # Above 32,767 characters, texts are compared apart from the others.
+    rng = random.Random(4)
+    words = ["".join(rng.choice("abcdefgh") for _ in range(rng.randint(2, 9))) for _ in range(400)]
+
+    def text(length: int) -> str:
+        return " ".join(rng.choice(words) for _ in range(length // 3))[:length]
+
+    def damaged(text: str, edits: int) -> str:
+        letters = list(text)
+        for _ in range(edits):
+            letters[rng.randrange(len(letters))] = "z"
+        return "".join(letters)
+
+    huge, large = text(40_000), text(32_767)
+    texts = [text(rng.choice([30, 90, 600, 1_500])) for _ in range(40)]
+    texts += [damaged(text, len(text) // 12) for text in texts[:20]]
+    texts += [huge, damaged(huge, 900), huge[:36_000], text(40_000)]
+    texts += [large, large + "z", damaged(large, 500) + "zz"]
+    rows = [{"row": row, "text": text, "tenant": "a"} for row, text in enumerate(texts)]
+    rows.append({"row": len(rows), "text": huge, "tenant": "b"})
+    schema = Schema(id_field="row", fields={"text": Text(mode="edit")}, partition_by=["tenant"])
+    finder = Finder(schema=schema, threads=threads, offline=True)
+    found = finder.find(rows, min_score=0.85)
+    assert found.matches == finder.find(rows, min_score=0.85, exhaustive=True).matches
+    # The copies, and three pairs of each of the two longest texts.
+    assert found.total_matches == 20 + 3 + 3
+
+
+def test_edit_mode_has_no_rule_on_acronyms_or_distinct_words() -> None:
+    names = [
+        "National Institute of Epidemiology",
+        "National Institute of Oncology",
+        "National Institute for Occupational Safety and Health",
+        "NIOSH",
+    ]
+    rows = [{"name": name} for name in names]
+    finder = Finder(schema=Schema(fields={"name": Text(mode="edit")}), offline=True)
+    matches = finder.find(rows, min_score=0.75).matches
+    assert [(m.left_id, m.right_id, m.conflicts) for m in matches] == [(0, 1, [])]
+    expected = 1 - _edits(names[0].casefold(), names[1].casefold()) / len(names[0])
+    assert matches[0].score == pytest.approx(expected)
+
+
 def test_search_options_are_keyword_only_and_reasons_use_documented_signals() -> None:
     finder = Finder(fields=["name"], offline=True)
     finder.add([{"name": "Amazon"}, {"name": "Amiazon"}])
@@ -520,3 +635,18 @@ def test_an_interruption_is_not_hidden_by_an_invalid_record() -> None:
 
     with pytest.raises(KeyboardInterrupt):
         Finder(fields=["name"]).add(rows())
+
+
+def test_a_minimum_probability_below_that_of_unlike_records_warns() -> None:
+    rng = random.Random(2)
+    names = ["".join(rng.choice("abcdefghij") for _ in range(6)) for _ in range(40)]
+    records = [{"first": rng.choice(names), "last": rng.choice(names)} for _ in range(300)]
+    finder = Finder(fields=["first", "last"], offline=True)
+
+    def warned(min_probability: float, *, exhaustive: bool = False) -> bool:
+        report = finder.find(records, min_probability=min_probability, exhaustive=exhaustive)
+        return any("agree on no field" in warning for warning in report.warnings)
+
+    assert warned(1e-12)
+    assert not warned(1e-12, exhaustive=True)
+    assert not warned(0.9999)

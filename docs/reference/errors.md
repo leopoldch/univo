@@ -154,7 +154,7 @@ An API option is invalid.
 Example:
 
 ```text
-option `mode` must be lexical, semantic or hybrid
+option `mode` must be lexical, semantic, hybrid or edit
 hint: Use one of the documented values for this option.
 code: parameter.invalid_option (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#parameterinvalid_option)
 ```
@@ -479,13 +479,13 @@ code: state.schema_mismatch (https://github.com/leopoldch/univo/blob/main/docs/r
 A record identifier is already present.
 
 - Kind: `DuplicateId` (Python: `univo.DuplicateIdError`)
-- Fix: Give each record a distinct identifier; replacing an existing record requires upsert, when available.
+- Fix: Give each record a distinct identifier; use upsert to replace an existing record.
 
 Example:
 
 ```text
 record 1: the record identifier is already present in the index or batch
-hint: Give each record a distinct identifier; replacing an existing record requires upsert, when available.
+hint: Give each record a distinct identifier; use upsert to replace an existing record.
 code: record.duplicate_id (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#recordduplicate_id)
 ```
 

@@ -817,3 +817,40 @@ Same machine, persons and settings as [above](#known-alike-values). Medians of t
 - **Same reports.** Digests of the pairs, scores, probabilities and weights are equal on every sample above and on `febrl3` and `febrl4`, at 0.5 and 0.99 for the record datasets. So are those of `find` by score on 22 shapes of names and texts, whose times do not change.
 - **Wheel.** 2.267 to 2.303 MiB (+37 KiB) on Linux x86-64.
 - **Left.** Splink takes 7.7 s at 1,000,000: still 1.9 times faster. About 10 of the 14.7 s are the pairs, whose number grows with the square of the records.
+
+## Edit distance at any length
+
+`Text(mode="edit")` compares by edit distance alone. Its pairs above 64 characters have [a join of their own](../design/lexical-search.md#all-pairs). `find` at 0.85 and 0.9 on the data of the [comparison](../benchmarks.md#larger-sizes-on-linux), Ryzen 7 5800X3D, 16 threads; medians of three runs, two at 1,000,000, alternated with the lexical mode. [Raw results](../../benchmarks/comparison/results/large-edit-linux-x86_64.jsonl).
+
+| Records | Edit, 0.85 | Edit, 0.9 | Lexical, 0.8 | Peak, edit 0.85 | Peak, lexical |
+| --- | --- | --- | --- | --- | --- |
+| Synthetic names, 100,000 | 0.16 s | | 0.27 s | 145 MiB | 144 MiB |
+| Synthetic names, 1,000,000 | 2.5 s | | 11.0 s | 1,288 MiB | 1,170 MiB |
+| Places, 100,000 | 0.17 s | | 0.22 s | 231 MiB | 240 MiB |
+| Places, 1,000,000 | 3.9 s | | 6.0 s | 1,676 MiB | 1,638 MiB |
+| News texts, 100,000 | 0.84 s | 0.49 s | 0.44 s | 408 MiB | 339 MiB |
+| News texts, 300,000 | 4.2 s | 1.5 s | 1.4 s | 1,355 MiB | 1,116 MiB |
+| News texts, 1,000,000 | 34 s | 6.9 s | 5.9 s | 3,866 MiB | 3,129 MiB |
+
+- **What each filter gives**, on 100,000 news texts at 0.85, one run each: 1.13 s with one substring in common; 32.7 million pairs to verify instead of 56 once the shift is bounded with both lengths; 3.1 million with two in common; 0.80 s in the end, with counts in a table rather than sorted.
+- **Tried and left out.** Filing a substring with its range of positions: 192 million entries read instead of 227, but more lists to look up, and no time gained at 0.85, while the join took a third longer at 0.9. Three or four in common: more to read than it spares to verify.
+- **Same results.** Every pair is the one that comparing all of them gives, on families of up to 1,120 characters. The other modes return the same pairs as before on 17 shapes of names and texts, in the same time.
+- **Wheel.** 2.303 to 2.335 MiB (+32 KiB) on Linux x86-64.
+- **Left.** The entries read still grow with the square of the records, and at 0.85 there are seven times as many as at 0.9: at 1,000,000, Rensa's approximate candidates take 22 s.
+
+### Longer texts
+
+The first version was measured on texts of about 240 characters only. A review found two cliffs. Above 420 characters, 0.85 allows more than 63 edits, and every cell of the distance was then computed, without stopping: slower than RapidFuzz comparing every pair, on 2,000 characters. And one text of 32,768 characters or more left all the others without a join. The distance now computes the cells that the edits allowed can reach, and stops when no path can stay within; texts that long are compared apart. AG News articles joined and cut, one in ten an edited copy, at 0.85, same machine, medians of three alternated runs, same number of pairs. [Raw results](../../benchmarks/performance/edit-bands-linux-x86_64.jsonl).
+
+| Texts | Before | After |
+| --- | --- | --- |
+| 20,000 news texts | 0.13 s | 0.12 s |
+| The same, and one of about 35,000 characters | 0.83 s | 0.12 s |
+| 5,000 of 450 characters | 0.23 s | 0.11 s |
+| 5,000 of 600 characters | 0.50 s | 0.16 s |
+| 5,000 of 1,000 characters | 3.6 s | 0.48 s |
+| 5,000 of 2,000 characters | 95 s (1 run) | 4.9 s |
+| 20,000 news texts, at 0.75 | not measured | 4.5 s |
+
+- **Wheel.** 2,468,181 to 2,471,782 bytes (+3.5 KiB) on Linux x86-64.
+- **Left.** Long texts and low minimums are still far slower than in the default mode. Texts made from one template, most of which match, have their distance computed three times: 1,000 of 1,100 characters, 294,000 matches, take 8.6 s, on one thread because the records are few.

@@ -8,6 +8,7 @@ mod budget;
 mod compact;
 mod compare;
 mod distinct;
+mod edits;
 mod error;
 mod exact;
 mod fingerprint;
@@ -31,6 +32,7 @@ pub use compare::{
     field_similarity, has_value, lexical_similarity, score_with_vectors, similarities_with_vectors,
 };
 pub use distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
+pub use edits::{EditPattern, full_edit_similarity};
 pub use error::{Detail, Error, ErrorCode, ErrorKind, RecordLocation, Result};
 pub use exact::{
     ExactMatch, exact_fingerprint, exact_match, has_exact_evidence, is_exact_match,

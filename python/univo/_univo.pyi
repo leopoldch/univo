@@ -80,6 +80,7 @@ class RawWeights(TypedDict):
 class RawReport(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
+    unlike_left_out: NotRequired[bool]
     matches: list[RawMatch]
     processed: int
     total_matches: int

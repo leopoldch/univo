@@ -17,10 +17,11 @@ Otherwise each field yields a similarity in `[0, 1]`, or no similarity when it g
 | --- | --- | --- |
 | absent, null or blank on at least one side | none; `incomplete` when the other side has a value | `missing` |
 | text, lexical mode | the larger of the edit similarity and the trigram similarity | `edit_distance` or `trigrams` |
+| text, edit mode | the edit similarity alone, whatever the length ([edit mode](#edit-mode)) | `edit_distance` |
 | text, semantic mode | the cosine of the two embeddings, clamped to `[0, 1]`; none without both embeddings | `semantic` |
 | text, hybrid mode | as lexical mode; hybrid fields are not embedded until a combination is validated | `edit_distance` or `trigrams` |
-| text, any mode, one side the acronym of the other's words | at least 0.9: the larger of 0.9 and the mode's similarity | `acronym` when 0.9 is larger |
-| text, any mode, names with distinct words | 0.8 × the mode's similarity, with a contradiction (never a veto) | the mode's signal |
+| text, any mode but edit, one side the acronym of the other's words | at least 0.9: the larger of 0.9 and the mode's similarity | `acronym` when 0.9 is larger |
+| text, any mode but edit, names with distinct words | 0.8 × the mode's similarity, with a contradiction (never a veto) | the mode's signal |
 | exact, scalar or list | 1 when equal after normalization, 0 otherwise, with a contradiction | `exact` |
 | exact, object | equal leaves / leaves present on both sides, compared key by key at every depth; a differing leaf is a contradiction, a key on one side only makes the field `incomplete` | `keys` |
 
@@ -33,13 +34,24 @@ Objects are compared key by key, recursively: nested objects present on both sid
 Both work on the normalized text: NFC, case folded unless the field disables it.
 
 - **Edit similarity**: `1 - levenshtein(a, b) / max(len a, len b)`, over characters.
-  - It is computed only when both strings have at most 64 characters, by the bit-parallel algorithm of Myers (in Hyyrö's formulation for the global distance), which keeps a column of the dynamic-programming matrix in one machine word.
+  - Outside the [edit mode](#edit-mode), it is computed only when both strings have at most 64 characters, by the bit-parallel algorithm of Myers (in Hyyrö's formulation for the global distance), which keeps a column of the dynamic-programming matrix in one machine word.
   - It catches typos in short strings, where trigrams are least informative.
 - **Trigram similarity**: Jaccard index of the sets of character trigrams of the text padded with two spaces at each end.
 
 `lexical_similarity` is this rule, shared with the lexical index ([lexical candidates](../design/lexical-search.md)), so that candidates and scores never disagree.
   - Trigrams are extracted once, when a record is prepared, and kept sorted, so a comparison is a linear merge.
-  - Only lexical and hybrid text fields keep them, which is why the text mode belongs to the schema's preparation fingerprint.
+  - Text fields keep them in every mode but semantic, which is why the text mode belongs to the schema's preparation fingerprint.
+
+## Edit mode
+
+`Text(mode="edit")` scores two texts by their edit similarity, whatever their length, and by nothing else: no trigrams, no acronyms, no rule on distinct words, so never a contradiction. It is the measure of edited copies, where the other modes are made for names:
+
+- **Long texts.** One edit changes three trigrams, so a copy with one edit in 25 characters keeps an edit similarity of 0.96 and a trigram similarity near 0.79.
+- **Numbers and short words.** A typo in a word of fewer than five characters makes a word that the other name lacks (in a longer one, the two words stay 0.8 alike, and count as related): the rule on distinct words lowers the score by a fifth, on purpose, since two numbers often are two entities. The edit mode does not know numbers from words.
+
+Above 64 characters the distance is computed on one word of 128 bits that follows the main diagonal, for at most 63 edits (`crates/univo-core/src/edits.rs`). With more, the cells that so many edits can reach take several words, and unrelated texts are left as soon as no path can stay within: the cost grows with the length times the edits allowed. Searches stop at the largest distance the minimum score allows; scoring a pair whatever its distance is only for `exhaustive=True` and for pairs that another field proposes.
+
+The mode adds a similarity and changes none, so `SCORING_VERSION` stays 4. A version without it refuses a snapshot whose schema has it.
 
 ## Acronym signal
 
@@ -50,7 +62,7 @@ A text is the acronym of another when it is one word of 5 to 10 letters or digit
 - **Names, not descriptions.** A text with 20 spaces or more has no initials.
 - **Cost.** The acronym and the initials are hashed once, when the record is prepared, and when a snapshot is loaded. A comparison first compares these hashes, then confirms on the texts.
 
-The rule applies to lexical, hybrid and semantic fields alike, and the [acronym lane](../design/search.md) finds these pairs whatever their lexical or semantic similarity.
+The rule applies to lexical, hybrid and semantic fields alike, not to the edit mode, and the [acronym lane](../design/search.md) finds these pairs whatever their lexical or semantic similarity.
 
 ## Distinct words
 
@@ -102,7 +114,7 @@ The score is a mean: every field counts the same whatever its values, and a diff
 
 **What it assumes.** Fields are taken as independent given that two records are, or are not, one entity. Two fields that always agree together, such as a name and a full name, are counted twice: compare one of them. The probability is the model's own, not a guarantee. Against labels on the 50,000 persons of the [record benchmark](../benchmarks.md#record-datasets), pairs given 0.9 to 0.99 are true 96.0 times in 100, and pairs given 0.5 to 0.9, 0.73 on average, are true 79 times in 100.
 
-**Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out, at the least expected cost ([pairs by value](../design/search.md#pairs-by-value)), as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything. The exception is a `min_probability` so low, a few percent, that a pair which agrees on nothing reaches it: only `exhaustive=True` then returns those pairs.
+**Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out, at the least expected cost ([pairs by value](../design/search.md#pairs-by-value)), as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything. The exception is a `min_probability` so low that a pair which agrees on nothing reaches it: a few percent usually, more when the fields say little. The report then has a warning, and only `exhaustive=True` returns those pairs.
 
 **Hard rules stay.** Partitions and vetoes apply before any weight: a vetoed pair is never returned.
 
@@ -119,7 +131,7 @@ The comparison lists, for each field in schema order, its similarity, its signal
 - `crates/univo-engine/tests/semantic_corpus.rs`: with the default model's embeddings, the AUC is 0.776 at first and 0.827 with distinct words, guarded at 0.756; it runs when the model's files are available, as in CI.
 - `crates/univo-core/tests/semantic_comparison.rs`: cosine and clamping, no evidence without both embeddings, lexical and hybrid fields unaffected by embeddings.
 - `crates/univo-core/tests/object_comparison.rs`: nested nulls are unknown, nested differences veto, one-sided keys lower the coverage, objects of unknown values give no evidence, empty objects are equal.
-- `crates/univo-core/tests/lexical_properties.rs`: edit similarity and trigram Jaccard against naive reference implementations.
+- `crates/univo-core/tests/lexical_properties.rs`: edit similarity and trigram Jaccard against naive reference implementations; for the edit mode, texts of up to 300 characters and up to 90 edits, with every limit around their distance.
 - `crates/univo-core/src/acronym.rs`: acronyms and initials, skipped words, case and accents, the 20-space limit, and prepared hashes that select exactly the pairs the text rule accepts.
 - Release budgets: one million comparisons of standard records in 550 ms (311 ms measured at first, 333 ms with acronym evidence) and of configurations with nested parameters in 250 ms (143 ms, then 158 ms).
 

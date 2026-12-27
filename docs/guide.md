@@ -59,6 +59,7 @@ Record 3 has another VAT number, and record 4 belongs to another tenant: neither
 | Field | Compares | Use it for |
 | --- | --- | --- |
 | `Text()` | Spelling: edit distance and shared trigrams, ignoring case | Names, addresses, titles, short text with typos |
+| `Text(mode="edit")` | The share of characters to change, at any length, and nothing else | [Copies with typos](#copies-with-typos): messages, news, names whose numbers do not tell them apart |
 | `Text(mode="semantic")` | Meaning, with a local model | Descriptions and rewordings ([models](#semantic-fields-and-models)) |
 | `Exact()` | Equality: codes, numbers, emails, booleans, lists, objects | Identifiers and values that are right or wrong |
 | `Exact(normalizer="hostname")` | Equality, ignoring ASCII case and a trailing dot | Hostnames and domains |
@@ -71,7 +72,56 @@ Record 3 has another VAT number, and record 4 belongs to another tenant: neither
 
 Values can be strings, integers, floats, booleans, `None`, lists and dicts. Fields outside the schema are ignored and records are never modified. Text is compared in Unicode NFC and case folded, but whitespace is compared as it is. Five-letter acronyms and longer, such as "NIOSH", match their full names.
 
+An accent counts as an edit: "José" and "Jose" are 0.75 alike. When one of your sources drops accents, remove them everywhere first:
+
+```python
+import unicodedata
+
+
+def without_accents(text: str) -> str:
+    letters = unicodedata.normalize("NFD", text)
+    return "".join(letter for letter in letters if not unicodedata.combining(letter))
+
+
+print(without_accents("Société Générale"))
+```
+
+```text
+Societe Generale
+```
+
+## Copies with typos
+
+*New after 1.0.2.*
+
+The default comparison is made for names: it lowers the score of two names that each have a word of their own, since they are often two entities, and compares texts of more than 64 characters by their shared trigrams, of which one typo changes three. To find edited copies of a text, compare by edit distance alone:
+
+```python
+from univo import Finder, Schema, Text
+
+report = Finder(schema=Schema(fields={"text": Text(mode="edit")})).find(
+    [
+        {"text": "Oil prices rose on Monday after two producers cut their exports by a tenth."},
+        {"text": "Oil price rose on Monday after two producers cut ther exports by a tenht."},
+        {"text": "Oil prices fell on Friday after two producers raised their output."},
+    ],
+    min_score=0.85,
+)
+print([(match.left_id, match.right_id, round(match.score, 2)) for match in report.matches])
+```
+
+```text
+[(0, 1, 0.95)]
+```
+
+- **The score** is 1 minus the characters to insert, remove or replace, divided by the length of the longer text. At 0.85, a text of 20 characters may have three edits.
+- **Threshold.** 0.85 gave the best balance on names, places and news texts ([benchmarks](benchmarks.md#larger-sizes-on-linux)). For many long texts, 0.9 is faster: five times at 1,000,000 news texts. Cost also grows with the length of the texts, and below 0.8 quickly: 5,000 texts of 1,000 characters take 0.5 s at 0.85 and 5,000 of 2,000 take 5 s, as do 20,000 news texts at 0.75, against 0.1 s at 0.85 ([measurements](development/performance.md#longer-texts)). For articles, start at 0.9.
+- **Other fields.** A pair whose `Exact` field is equal is compared in full, however far apart its texts: put a language or a category in `partition_by` instead.
+- **What it gives up.** Acronyms, words in another order and distinct words mean nothing to it: "Air Max size 42" and "Air Max size 43" are 0.93 alike, where the default gives 0.75. In both modes, one changed digit in a number of five digits or more is a typo: "Invoice 10482" and "Invoice 10483" are 0.92 alike. Compare numbers that identify a record with `Exact(conflict="reject")`.
+
 ## Give a table
+
+*New after 1.0.2.*
 
 `find`, `group`, `add` and `upsert` also take a table: a pandas or Polars DataFrame, a PyArrow table or a DuckDB relation. Each row is a record, and each column a field:
 
@@ -95,7 +145,7 @@ print(pl.DataFrame(report.matches).select("left_id", "right_id", "score").rows()
 - **Files.** Open them with the library you use, such as `duckdb.sql("from 'customers.parquet'")` or `pl.read_csv("customers.csv")`.
 - **Columns.** The schema's columns must be in the table; the others are ignored. A null is a missing value. Convert dates, times and decimals to text or numbers first, such as `select born::varchar as born, price::double as price` in DuckDB, whose `1.5` and sums of integers are decimals. A dot in a path means a nested field: rename a column such as `address.city`.
 - **Row numbers.** Without `id_field`, IDs are positions in the table, not the labels of a pandas index: read them with `df.iloc`.
-- **One record.** `search` and `check_or_add` take a dict: `row.to_dict()` in pandas, `df.row(0, named=True)` in Polars. `remove` takes IDs: `finder.remove(df["id"])`.
+- **One record.** `search` and `check_or_add` take a dict: `row.to_dict()` in pandas, `df.row(0, named=True)` in Polars. `remove` takes IDs: `finder.remove(df["id"])`, or `table["id"].to_pylist()` in PyArrow.
 - **Series.** Without a schema, a column of texts is a list of records: `Finder().find(customers["name"])`.
 - **pandas** needs PyArrow for this, and says so when it is missing.
 
@@ -219,6 +269,8 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 - **Approximate semantic search.** Semantic search is exact by default. `Finder(retrieval="hnsw")` uses a graph for partitions of 10,000 records or more. It serves single searches. In our measurements it made `find` over a whole table slower than the exact scan, at 100,000 names and at 300,000, and it can miss matches: compare it with the default on your data. Reports then say `search_profile == "approximate"`.
 
 ## Decide by probability
+
+*New after 1.0.2.*
 
 A score is a mean of field similarities: it ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With several fields and at least a few hundred records, `find` can instead learn from the records what each field is worth, without labels, and return probabilities.
 

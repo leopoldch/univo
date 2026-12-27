@@ -60,7 +60,7 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 | `limit` | `1000` | Matches returned. `total_matches` counts all of them. |
 | `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. With `min_probability`, any value makes each record search on its own, which is slower, and changes what `candidates` counts. |
 | `exhaustive` | `False` | Compare every pair, without candidate search, within `max_exhaustive_pairs`. The reference for any other mode. |
-| `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. |
+| `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. New after 1.0.2. |
 
 Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before any result.
 
@@ -197,7 +197,7 @@ A text field.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `mode` | `"hybrid"` | `"lexical"` compares spelling: edit distance and trigrams. `"semantic"` compares meaning with the model. `"hybrid"` is lexical for now. |
+| `mode` | `"hybrid"` | `"lexical"` compares spelling: edit distance and trigrams. `"semantic"` compares meaning with the model. `"hybrid"` is lexical for now. `"edit"` compares by edit distance alone, whatever the length ([scoring](scoring.md#edit-mode)); new after 1.0.2. |
 | `weight` | `1.0` | Weight of the field in the score. |
 | `case_fold` | `True` | Ignore case. |
 | `required` | `False` | A record without this field raises `InvalidRecordError`. Otherwise a missing value gives no evidence. |

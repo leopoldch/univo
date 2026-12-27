@@ -243,6 +243,15 @@ fn prepare_partition(
         .0)
 }
 
+/// What the rules on acronyms and distinct words read first of a text;
+/// nothing in the mode that has neither.
+pub(crate) fn name_keys(text: &str, mode: TextMode) -> (AcronymKeys, u64) {
+    if mode == TextMode::Edit {
+        return (AcronymKeys::default(), 0);
+    }
+    (AcronymKeys::of(text), word_bits(text))
+}
+
 fn prepare_text(input: &str, options: Text) -> PreparedField {
     let mut out = String::with_capacity(input.len());
     let mut composed = None;
@@ -257,9 +266,10 @@ fn prepare_text(input: &str, options: Text) -> PreparedField {
         stages.0[1] = composed.unwrap_or_else(|| fingerprint::text(input));
     }
     let trigrams = (options.mode != TextMode::Semantic).then(|| lexical::trigrams(&out));
+    let (acronyms, word_bits) = name_keys(&out, options.mode);
     PreparedField {
-        acronyms: AcronymKeys::of(&out),
-        word_bits: word_bits(&out),
+        acronyms,
+        word_bits,
         state: FieldState::Text(out.into_boxed_str()),
         transforms,
         stages,

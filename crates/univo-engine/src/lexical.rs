@@ -3,7 +3,8 @@
 //! index of character trigrams instead of comparing every pair.
 //!
 //! The search is complete for the field's similarity, the larger of the
-//! edit similarity and the trigram Jaccard index (`docs/reference/scoring.md`), unless
+//! edit similarity and the trigram Jaccard index, or in the edit mode the edit
+//! similarity alone (`docs/reference/scoring.md`), unless
 //! the work limit truncates it, which the result reports. Two filters give
 //! the guarantee, where `A` is the query's trigram set:
 //!
@@ -42,8 +43,8 @@ use std::ops::RangeInclusive;
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use univo_core::{
-    Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedRecord, Result, Signal, TextMode,
-    lexical_similarity, partition_fingerprint, positional_trigrams,
+    EditPattern, Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedRecord, Result, Signal,
+    TextMode, edit_similarity, lexical_similarity, partition_fingerprint, positional_trigrams,
 };
 
 use rustc_hash::FxBuildHasher;
@@ -51,6 +52,7 @@ use univo_simd::SIGNATURES;
 
 use crate::store::RecordStore;
 
+mod edits;
 pub(crate) mod join;
 mod long;
 
@@ -76,12 +78,77 @@ pub struct LexicalSearch {
     pub truncated: bool,
 }
 
-/// An inverted index of the trigrams of one lexical or hybrid text field,
+/// The similarity an index finds texts by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    /// The larger of the edit similarity, for texts of at most
+    /// [`MAX_EDIT_CHARS`] characters, and the trigram Jaccard index.
+    Larger,
+    /// The edit similarity, whatever the length.
+    Edit,
+}
+
+impl Rule {
+    /// Characters of the longest text compared by edit distance.
+    fn longest(self) -> usize {
+        match self {
+            Self::Larger => MAX_EDIT_CHARS,
+            Self::Edit => usize::MAX,
+        }
+    }
+}
+
+/// One text compared with many others by a [`Rule`].
+struct Compared<'a> {
+    rule: Rule,
+    text: &'a str,
+    trigrams: &'a [u64],
+    /// The positions of the characters of `text`, for the first long text it
+    /// is compared with to compute.
+    pattern: Option<EditPattern>,
+}
+
+impl<'a> Compared<'a> {
+    fn new(rule: Rule, text: &'a str, trigrams: &'a [u64]) -> Self {
+        Self {
+            rule,
+            text,
+            trigrams,
+            pattern: None,
+        }
+    }
+
+    /// The similarity with another text of `chars` characters, when it is at
+    /// least `threshold`.
+    fn reaching(
+        &mut self,
+        (other, trigrams, chars): (&str, &[u64], usize),
+        own_chars: usize,
+        threshold: f32,
+    ) -> Option<(f32, Signal)> {
+        let found = if self.rule == Rule::Larger {
+            lexical_similarity(self.text, self.trigrams, other, trigrams)
+        } else if let Some(similarity) = edit_similarity(self.text, other) {
+            (similarity, Signal::EditDistance)
+        } else {
+            let longest = chars.max(own_chars);
+            let distance = self
+                .pattern
+                .get_or_insert_with(|| EditPattern::new(self.text))
+                .within(other, chars, most_edits(longest, f64::from(threshold)))?;
+            (1.0 - ratio(distance, longest), Signal::EditDistance)
+        };
+        (found.0 >= threshold).then_some(found)
+    }
+}
+
+/// An inverted index of the trigrams of one text field that is not semantic,
 /// per partition, covering the first records of one [`RecordStore`].
 #[derive(Debug)]
 pub struct LexicalIndex {
     store: u64,
     field: usize,
+    rule: Rule,
     /// Indexed records of each partition.
     partition_sizes: HashMap<u64, usize>,
     /// What a search reads first of each record, by slot.
@@ -103,6 +170,8 @@ pub(crate) struct Lists {
     /// Records by character count, for texts short enough to be compared by
     /// edit distance.
     lengths: HashMap<(u64, u32), Vec<u32>>,
+    /// The largest of these counts, in any partition.
+    longest: u32,
     /// How many records each posting list stands for, when it holds the first
     /// ones only ([`LexicalIndex::lists_for`]).
     frequencies: Option<HashMap<(u64, u64), u32>>,
@@ -115,7 +184,7 @@ const LENGTH_KEY: u64 = 1 << 63;
 const LIST_PARTS: usize = 32;
 
 impl Lists {
-    fn add(&mut self, record: &PreparedRecord, field: usize, slot: u32) {
+    fn add(&mut self, record: &PreparedRecord, (field, rule): (usize, Rule), slot: u32) {
         let Some((text, trigrams)) = indexed_text(record, field) else {
             return;
         };
@@ -126,10 +195,11 @@ impl Lists {
         }
         let chars = text.chars().count();
         if let Ok(length) = u32::try_from(chars)
-            && chars <= MAX_EDIT_CHARS
+            && chars <= rule.longest()
         {
             let list = self.lengths.entry((partition, length)).or_default();
             list.push(slot);
+            self.longest = self.longest.max(length);
         }
     }
 
@@ -166,19 +236,24 @@ fn slot_number(slot: usize) -> Result<u32> {
 
 impl LexicalIndex {
     /// An index of field `field` of `store`'s schema, which must be a
-    /// lexical or hybrid text field, covering the records already stored.
+    /// text field that is not semantic, covering the records already stored.
     ///
     /// # Errors
     ///
     /// Returns `state.schema_mismatch` for any other field.
     pub fn new(store: &RecordStore, field: usize) -> Result<Self> {
-        match store.schema().fields().get(field).map(|field| &field.kind) {
-            Some(FieldKind::Text(text)) if text.mode != TextMode::Semantic => {}
+        let rule = match store.schema().fields().get(field).map(|field| &field.kind) {
+            Some(FieldKind::Text(text)) => match text.mode {
+                TextMode::Lexical | TextMode::Hybrid => Rule::Larger,
+                TextMode::Edit => Rule::Edit,
+                TextMode::Semantic => return Err(Error::schema_mismatch()),
+            },
             _ => return Err(Error::schema_mismatch()),
-        }
+        };
         let mut index = Self {
             store: store.id(),
             field,
+            rule,
             partition_sizes: HashMap::new(),
             entries: Vec::new(),
             characters: Vec::new(),
@@ -216,7 +291,7 @@ impl LexicalIndex {
             held.get_or_insert_with(|| {
                 let mut lists = Lists::default();
                 for (record, slot) in store.records()[..self.len()].iter().zip(0..) {
-                    lists.add(record, self.field, slot);
+                    lists.add(record, (self.field, self.rule), slot);
                 }
                 lists
             });
@@ -243,6 +318,14 @@ impl LexicalIndex {
             let next = u32::try_from(numbers.len()).unwrap_or(u32::MAX);
             numbers.entry(key).or_insert(next);
         };
+        // Lengths above those compared by edit distance in every mode.
+        let mut long: Vec<u64> = Vec::new();
+        if self.rule == Rule::Edit {
+            let chars = self.entries.iter().map(|entry| u64::from(entry.chars));
+            long.extend(chars.filter(|&chars| chars > MAX_EDIT_CHARS as u64));
+            long.sort_unstable();
+            long.dedup();
+        }
         for &slot in slots {
             let Some((_, trigrams)) = indexed_text(&records[slot], self.field) else {
                 continue;
@@ -251,6 +334,9 @@ impl LexicalIndex {
             let lengths = (1..=MAX_EDIT_CHARS as u64).map(|length| LENGTH_KEY | length);
             for code in trigrams.iter().copied().chain(lengths) {
                 number((partition, code));
+            }
+            for &length in &long {
+                number((partition, LENGTH_KEY | length));
             }
         }
         let wanted = |slot: usize, visit: &mut dyn FnMut(usize)| {
@@ -313,6 +399,9 @@ impl LexicalIndex {
                 frequencies.insert((partition, code), totals[number as usize]);
                 lists.postings.insert((partition, code), slots);
             } else if let Ok(length) = u32::try_from(code ^ LENGTH_KEY) {
+                if !slots.is_empty() {
+                    lists.longest = lists.longest.max(length);
+                }
                 lists.lengths.insert((partition, length), slots);
             }
         }
@@ -392,10 +481,10 @@ impl LexicalIndex {
         }
         self.entries.resize(store.len(), Entry::default());
         self.characters.resize(store.len(), [0; BUCKETS]);
-        let field = self.field;
+        let (field, longest) = (self.field, self.rule.longest());
         let fill = |((record, entry), characters): Filled<'_>| {
             if let Some((text, trigrams)) = indexed_text(record, field) {
-                let summary = Summary::new(text, trigrams);
+                let summary = Summary::new(text, trigrams, longest);
                 (entry.signature, *characters) = (summary.signature, summary.characters);
                 let chars = text.chars().count();
                 entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
@@ -413,7 +502,7 @@ impl LexicalIndex {
         }
         if let Some(lists) = &mut lists {
             for (record, slot) in records.iter().zip(first..) {
-                lists.add(record, field, slot_number(slot)?);
+                lists.add(record, (field, self.rule), slot_number(slot)?);
             }
         }
         // Neighbours often share a partition: counted by runs.
@@ -500,12 +589,14 @@ impl LexicalIndex {
             return Ok(result);
         };
         let partition = partition_fingerprint(query);
-        let lists = lists.plan(partition, text, trigrams, threshold);
+        let lists = lists.plan(partition, (text, trigrams, self.rule), threshold);
 
         let chars = text.chars().count();
-        let filter = SizeFilter::new(chars, trigrams.len(), threshold);
-        let summary = Summary::new(text, trigrams);
+        let filter = SizeFilter::new(chars, trigrams.len(), threshold, self.rule);
+        let summary = Summary::new(text, trigrams, self.rule.longest());
+        let mut compared = Compared::new(self.rule, text, trigrams);
         let sketch = Sketch {
+            rule: self.rule,
             chars,
             trigrams: trigrams.len(),
             characters: &summary.characters,
@@ -543,6 +634,7 @@ impl LexicalIndex {
                         continue;
                     }
                     let other = Sketch {
+                        rule: self.rule,
                         chars: entry.chars as usize,
                         trigrams: entry.trigrams as usize,
                         characters: &self.characters[slot],
@@ -565,9 +657,8 @@ impl LexicalIndex {
                         continue;
                     };
                     result.candidates_verified += 1;
-                    let (similarity, signal) =
-                        lexical_similarity(text, trigrams, other, other_trigrams);
-                    if similarity >= threshold {
+                    let other = (other, other_trigrams, entry.chars as usize);
+                    if let Some((similarity, signal)) = compared.reaching(other, chars, threshold) {
                         result.matches.push(LexicalMatch {
                             slot,
                             similarity,
@@ -612,6 +703,7 @@ impl LexicalIndex {
         let (a, b) = (&self.entries[left], &self.entries[right]);
         let alone = [a.signature & !b.signature, b.signature & !a.signature].map(count_bits);
         let sketch = |entry: &Entry, slot: usize| Sketch {
+            rule: self.rule,
             chars: entry.chars as usize,
             trigrams: entry.trigrams as usize,
             characters: &self.characters[slot],
@@ -649,7 +741,8 @@ impl LexicalIndex {
         first: usize,
     ) -> [f32; BATCH] {
         #[allow(clippy::cast_precision_loss)]
-        const LONGEST: f32 = MAX_EDIT_CHARS as f32;
+        let longest_edited = self.rule.longest() as f32;
+        let trigrams_count = self.rule == Rule::Larger;
         let entry = &self.entries[left];
         let [chars, trigrams] = entry.sizes();
         let mut signatures = [0; BATCH];
@@ -670,12 +763,17 @@ impl LexicalIndex {
             let edits =
                 f32::from(missing.max(other_missing).div_ceil(3)).max((chars - other_chars).abs());
             let jaccard = if union == 0.0 { 1.0 } else { shared / union };
+            let jaccard = if trigrams_count { jaccard } else { 0.0 };
             let edited = if longest == 0.0 {
                 1.0
             } else {
                 1.0 - edits / longest
             };
-            let edited = if longest <= LONGEST { edited } else { 0.0 };
+            let edited = if longest <= longest_edited {
+                edited
+            } else {
+                0.0
+            };
             *most = f32::max(jaccard, edited);
         }
         most
@@ -694,29 +792,39 @@ impl LexicalIndex {
 impl Lists {
     /// The posting lists and length buckets one search must read, rarest
     /// first.
-    fn plan(&self, partition: u64, text: &str, trigrams: &[u64], threshold: f32) -> Vec<&[u32]> {
+    fn plan(
+        &self,
+        partition: u64,
+        (text, trigrams, rule): (&str, &[u64], Rule),
+        threshold: f32,
+    ) -> Vec<&[u32]> {
         let frequency = |trigram: u64| (self.frequency(partition, trigram), trigram);
         let mut chosen: Vec<u64> = Vec::new();
 
         // Jaccard filter: the rarest trigrams of the query.
-        let size = trigrams.len();
-        let shared = ceil_count(f64::from(threshold) * exact(size) - 1e-4).max(1);
-        let mut rarest = trigrams.to_vec();
-        rarest.sort_unstable_by_key(|trigram| frequency(*trigram));
-        chosen.extend(&rarest[..(size.saturating_sub(shared) + 1).min(size)]);
+        if rule == Rule::Larger {
+            let size = trigrams.len();
+            let shared = ceil_count(f64::from(threshold) * exact(size) - 1e-4).max(1);
+            let mut rarest = trigrams.to_vec();
+            rarest.sort_unstable_by_key(|trigram| frequency(*trigram));
+            chosen.extend(&rarest[..(size.saturating_sub(shared) + 1).min(size)]);
+        }
 
         // Edit filter, for each edit distance the candidate lengths allow.
         let mut scanned = Vec::new();
         let chars = text.chars().count();
-        if chars <= MAX_EDIT_CHARS {
+        if chars <= rule.longest() {
             let positions = positional_trigrams(text);
             let padded = chars + 4;
-            for (distance, lengths) in edit_bands(chars, threshold) {
+            let mut bands = edit_bands(chars, threshold, self.longest as usize);
+            let scan = bands.partition_point(|(distance, _)| 3 * (distance + 1) <= padded);
+            scanned.extend(bands.drain(scan..).map(|(_, lengths)| lengths));
+            if chars > MAX_EDIT_CHARS {
+                // What the largest distance reads is enough for the others.
+                bands.drain(..bands.len().saturating_sub(1));
+            }
+            for (distance, _) in bands {
                 let segments = distance + 1;
-                if 3 * segments > padded {
-                    scanned.push(lengths);
-                    continue;
-                }
                 let (base, longer) = (padded / segments, padded % segments);
                 let mut start = 0;
                 for segment in 0..segments {
@@ -751,23 +859,27 @@ impl Lists {
 /// For a query of `chars` characters, the lengths a text can have while its
 /// edit similarity reaches `threshold`, grouped by the largest edit
 /// distance each allows: `1 - d / max(m, n) ≥ t` gives `t·m ≤ n ≤ m / t`
-/// and `d ≤ (1 - t)·max(m, n)`. Bounds are widened slightly against
+/// and `d ≤ (1 - t)·max(m, n)`. Lengths stop at `most`. Bounds are widened slightly against
 /// rounding.
-fn edit_bands(chars: usize, threshold: f32) -> Vec<(usize, RangeInclusive<usize>)> {
+fn edit_bands(chars: usize, threshold: f32, most: usize) -> Vec<(usize, RangeInclusive<usize>)> {
     let (length, threshold) = (exact(chars), f64::from(threshold));
     let shortest = ceil_count(threshold * length - 1e-3).max(1);
-    let longest = floor_count(length / threshold + 1e-3)
-        .min(MAX_EDIT_CHARS)
-        .max(chars);
+    let longest = floor_count(length / threshold + 1e-3).min(most).max(chars);
     let mut bands: Vec<(usize, RangeInclusive<usize>)> = Vec::new();
     for other in shortest..=longest {
-        let distance = floor_count((1.0 - threshold) * exact(chars.max(other)) + 1e-3);
+        let distance = most_edits(chars.max(other), threshold);
         match bands.last_mut() {
             Some((last, lengths)) if *last == distance => *lengths = *lengths.start()..=other,
             _ => bands.push((distance, other..=other)),
         }
     }
     bands
+}
+
+/// The largest distance of two texts, the longer one of `longest`
+/// characters, whose edit similarity reaches `threshold`.
+fn most_edits(longest: usize, threshold: f64) -> usize {
+    floor_count((1.0 - threshold) * exact(longest) + 1e-3)
 }
 
 /// Records already read during one search: a bitmap over every slot when
@@ -810,16 +922,20 @@ struct SizeFilter {
 }
 
 impl SizeFilter {
-    fn new(chars: usize, trigrams: usize, threshold: f32) -> Self {
+    fn new(chars: usize, trigrams: usize, threshold: f32, rule: Rule) -> Self {
         let threshold = f64::from(threshold);
         let range = |size: usize| {
             ceil_count(threshold * exact(size) - 1e-3)..=floor_count(exact(size) / threshold + 1e-3)
         };
         Self {
-            trigrams: range(trigrams),
-            chars: (chars <= MAX_EDIT_CHARS).then(|| {
+            trigrams: match rule {
+                Rule::Larger => range(trigrams),
+                // The size of no text.
+                Rule::Edit => usize::MAX..=usize::MAX,
+            },
+            chars: (chars <= rule.longest()).then(|| {
                 let lengths = range(chars);
-                *lengths.start()..=(*lengths.end()).min(MAX_EDIT_CHARS)
+                *lengths.start()..=(*lengths.end()).min(rule.longest())
             }),
         }
     }
@@ -874,21 +990,23 @@ const BUCKETS: usize = 32;
 struct Summary {
     /// The bit of each trigram's hash.
     signature: u128,
-    /// Characters by hashed bucket, for texts of at most
-    /// [`MAX_EDIT_CHARS`] characters, so a count never exceeds 64; zeros
-    /// for longer texts, which edit distance does not compare.
+    /// Characters by hashed bucket, for the texts that are compared by edit
+    /// distance, zeros for the others. A count stops at 255, which only
+    /// hides differences.
     characters: [u8; BUCKETS],
 }
 
 impl Summary {
-    fn new(text: &str, trigrams: &[u64]) -> Self {
+    fn new(text: &str, trigrams: &[u64], longest: usize) -> Self {
         let signature = trigrams.iter().fold(0, |bits, &trigram| {
             bits | 1 << (trigram.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57)
         });
         let mut characters = [0u8; BUCKETS];
-        if text.chars().nth(MAX_EDIT_CHARS).is_none() {
+        if text.chars().nth(longest).is_none() {
             for character in text.chars() {
-                characters[(u32::from(character).wrapping_mul(0x9E37_79B9) >> 27) as usize] += 1;
+                let bucket = u32::from(character).wrapping_mul(0x9E37_79B9) >> 27;
+                let count = &mut characters[bucket as usize];
+                *count = count.saturating_add(1);
             }
         }
         Self {
@@ -919,6 +1037,7 @@ fn bag_distance(characters: &[u8; BUCKETS], other: &[u8; BUCKETS]) -> usize {
 /// [`Summary`], but for the signatures, compared a batch at a time. The character counts are behind a reference, so that a
 /// candidate rejected without them does not read them.
 struct Sketch<'a> {
+    rule: Rule,
     chars: usize,
     trigrams: usize,
     characters: &'a [u8; BUCKETS],
@@ -937,13 +1056,13 @@ impl Sketch<'_> {
             .saturating_sub(missing)
             .min(other.trigrams.saturating_sub(other_missing));
         let union = self.trigrams + other.trigrams - shared;
-        if union == 0 || ratio(shared, union) >= threshold {
+        if self.rule == Rule::Larger && (union == 0 || ratio(shared, union) >= threshold) {
             return true;
         }
-        if self.chars > MAX_EDIT_CHARS || other.chars > MAX_EDIT_CHARS {
+        let longest = self.chars.max(other.chars);
+        if longest > self.rule.longest() {
             return false;
         }
-        let longest = self.chars.max(other.chars);
         let reaches = |edits| longest == 0 || 1.0 - ratio(edits, longest) >= threshold;
         let edits = missing
             .max(other_missing)
@@ -986,11 +1105,12 @@ mod tests {
 
     fn summary(text: &str) -> (Summary, Box<[u64]>) {
         let grams = trigrams(text);
-        (Summary::new(text, &grams), grams)
+        (Summary::new(text, &grams, MAX_EDIT_CHARS), grams)
     }
 
     fn sketch<'a>(text: &str, (summary, grams): &'a (Summary, Box<[u64]>)) -> Sketch<'a> {
         Sketch {
+            rule: Rule::Larger,
             chars: text.chars().count(),
             trigrams: grams.len(),
             characters: &summary.characters,

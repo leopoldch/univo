@@ -51,13 +51,13 @@
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use univo_core::{MAX_EDIT_CHARS, PreparedRecord, lexical_similarity, partition_fingerprint};
+use univo_core::{MAX_EDIT_CHARS, PreparedRecord, partition_fingerprint};
 use univo_simd::exclusive_bits;
 
 use super::long::LongPairs;
 use super::{
-    BATCH, Entry, LexicalIndex, LexicalMatch, LexicalSearch, SizeFilter, Sketch, Summary,
-    ceil_count, edit_bands, exact, indexed_text,
+    BATCH, Compared, Entry, LexicalIndex, LexicalMatch, LexicalSearch, Rule, SizeFilter, Sketch,
+    Summary, ceil_count, edit_bands, exact, indexed_text,
 };
 use crate::store::RecordStore;
 
@@ -92,6 +92,7 @@ pub(super) const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
 /// threshold share.
 pub(crate) struct LexicalJoin {
     threshold: f32,
+    rule: Rule,
     /// Largest edit distance of two texts, by the length of the longer one.
     distances: [usize; MAX_EDIT_CHARS + 1],
     /// Lengths a text of each length can match by edit similarity.
@@ -106,8 +107,9 @@ pub(crate) struct LexicalJoin {
     /// Where each bucket starts in `slots`, and the end of the last one.
     starts: Vec<u32>,
     slots: Vec<u32>,
-    /// The pairs of long texts by Jaccard index, which have no key then;
-    /// `None` when they would be too many, or left to the index.
+    /// The pairs of long texts, by Jaccard index or by edit distance, which
+    /// have no key then; `None` when they would be too many, or left to the
+    /// index.
     long: Option<LongPairs>,
 }
 
@@ -138,6 +140,7 @@ impl LexicalJoin {
 
     /// `effort` scales the work that pairing long texts may take: none in
     /// tests of what replaces it.
+    #[allow(clippy::too_many_lines)] // One step after the other.
     fn build(
         index: &LexicalIndex,
         store: &RecordStore,
@@ -147,6 +150,7 @@ impl LexicalJoin {
     ) -> Option<Self> {
         let mut join = Self {
             threshold,
+            rule: index.rule,
             distances: [0; MAX_EDIT_CHARS + 1],
             lengths: vec![0..0; MAX_EDIT_CHARS + 1],
             filed: [0; MAX_EDIT_CHARS + 1],
@@ -157,7 +161,7 @@ impl LexicalJoin {
             long: None,
         };
         for chars in 1..=MAX_EDIT_CHARS {
-            for (distance, lengths) in edit_bands(chars, threshold) {
+            for (distance, lengths) in edit_bands(chars, threshold, MAX_EDIT_CHARS) {
                 for other in lengths {
                     join.distances[chars.max(other)] = distance;
                 }
@@ -165,7 +169,7 @@ impl LexicalJoin {
         }
         join.shortened = join.choose_shortened(index, store, (filed, share));
         for chars in 1..=MAX_EDIT_CHARS {
-            let bands = edit_bands(chars, threshold);
+            let bands = edit_bands(chars, threshold, MAX_EDIT_CHARS);
             let (first, last) = (bands.first()?, bands.last()?);
             join.lengths[chars] = *first.1.start()..*last.1.end() + 1;
             for (distance, lengths) in bands {
@@ -177,6 +181,7 @@ impl LexicalJoin {
             }
         }
 
+        let edited = index.rule == Rule::Edit;
         let frequencies = counters(1 << FREQUENCY_BITS);
         let records = store.records();
         let each = |visit: &(dyn Fn(usize, &PreparedRecord) + Sync)| {
@@ -188,16 +193,26 @@ impl LexicalJoin {
                 }
             });
         };
-        each(&|_, record| {
-            if let Some((_, trigrams)) = indexed_text(record, index.field) {
-                for &trigram in trigrams {
-                    frequencies[frequency_slot(trigram)].fetch_add(1, Ordering::Relaxed);
+        if edited {
+            join.long = LongPairs::by_edits((index, store, threshold), filed, effort);
+        } else {
+            each(&|_, record| {
+                if let Some((_, trigrams)) = indexed_text(record, index.field) {
+                    for &trigram in trigrams {
+                        frequencies[frequency_slot(trigram)].fetch_add(1, Ordering::Relaxed);
+                    }
                 }
+            });
+            join.frequencies = plain(frequencies);
+            join.long = LongPairs::new((index, store, threshold), filed, &join.frequencies, effort);
+        }
+        let long = |entry: &&Entry| {
+            if edited {
+                entry.chars as usize > MAX_EDIT_CHARS
+            } else {
+                entry.trigrams as usize > MAX_TRIGRAMS
             }
-        });
-        join.frequencies = plain(frequencies);
-        join.long = LongPairs::new((index, store, threshold), filed, &join.frequencies, effort);
-        let long = |entry: &&Entry| entry.trigrams as usize > MAX_TRIGRAMS;
+        };
         if join.long.is_none() && index.entries.iter().filter(long).count() > index.len() / 2 {
             return None;
         }
@@ -332,7 +347,7 @@ impl LexicalJoin {
             let left = |longest: usize| subsets(chars, self.distances[longest] - (longest - chars));
             segments += self.longer(chars).map(left).sum::<usize>();
         }
-        if trigrams > RANKED_TRIGRAMS && self.long.is_some() {
+        if self.rule == Rule::Edit || trigrams > RANKED_TRIGRAMS && self.long.is_some() {
             return segments;
         }
         segments + prefix_len(trigrams, self.threshold)
@@ -378,7 +393,7 @@ impl LexicalJoin {
         };
         let partition = partition_fingerprint(record);
         let size = trigrams.len();
-        let keyed = size <= RANKED_TRIGRAMS || self.long.is_none();
+        let keyed = self.rule == Rule::Larger && (size <= RANKED_TRIGRAMS || self.long.is_none());
         let rarest = if keyed {
             self.rarest(trigrams)
         } else {
@@ -420,7 +435,8 @@ impl LexicalJoin {
         visit: &mut dyn FnMut(u64),
     ) {
         let (smallest, largest) = (*sizes.trigrams.start(), *sizes.trigrams.end());
-        let keyed = smallest <= RANKED_TRIGRAMS || self.long.is_none();
+        let keyed =
+            self.rule == Rule::Larger && (smallest <= RANKED_TRIGRAMS || self.long.is_none());
         let rarest = if keyed {
             self.rarest(trigrams)
         } else {
@@ -491,6 +507,26 @@ impl LexicalJoin {
         }
     }
 
+    /// Whether a text of these sizes may have pairs found beforehand.
+    fn is_paired(&self, sizes: &SizeFilter) -> bool {
+        match self.rule {
+            Rule::Larger => *sizes.trigrams.end() > RANKED_TRIGRAMS,
+            Rule::Edit => sizes
+                .chars
+                .as_ref()
+                .is_some_and(|chars| *chars.end() > MAX_EDIT_CHARS),
+        }
+    }
+
+    /// Whether the index serves a text of these sizes when long texts are not
+    /// paired.
+    fn is_left(&self, sizes: &SizeFilter, trigrams: usize) -> bool {
+        match self.rule {
+            Rule::Larger => trigrams > MAX_TRIGRAMS,
+            Rule::Edit => self.is_paired(sizes),
+        }
+    }
+
     /// The rarest trigrams of a set, rarest first, as many as the Jaccard
     /// filter needs whatever the size of the other set.
     fn rarest(&self, trigrams: &[u64]) -> Vec<u64> {
@@ -517,12 +553,18 @@ impl LexicalJoin {
         let Some((text, trigrams)) = indexed_text(query, index.field) else {
             return Some(0);
         };
-        if trigrams.len() > MAX_TRIGRAMS && self.long.is_none() {
+        let sizes = SizeFilter::new(
+            text.chars().count(),
+            trigrams.len(),
+            self.threshold,
+            self.rule,
+        );
+        if self.long.is_none() && self.is_left(&sizes, trigrams.len()) {
             return None;
         }
-        let sizes = SizeFilter::new(text.chars().count(), trigrams.len(), self.threshold);
         let mask = self.starts.len() - 2;
         let mut read = match &self.long {
+            Some(long) if self.rule == Rule::Edit && self.is_paired(&sizes) => long.read,
             Some(long) if trigrams.len() > RANKED_TRIGRAMS => long.read,
             _ => 0,
         };
@@ -561,6 +603,8 @@ impl LexicalJoin {
         let Some((text, trigrams)) = indexed_text(query, index.field) else {
             return Some(result);
         };
+        let chars = text.chars().count();
+        let mut compared = Compared::new(self.rule, text, trigrams);
         for slot in passed {
             let slot = slot as usize;
             let candidate = &store.records()[slot];
@@ -571,8 +615,8 @@ impl LexicalJoin {
                 continue;
             };
             result.candidates_verified += 1;
-            let (similarity, signal) = lexical_similarity(text, trigrams, other, other_trigrams);
-            if similarity >= threshold {
+            let other = (other, other_trigrams, index.entries[slot].chars as usize);
+            if let Some((similarity, signal)) = compared.reaching(other, chars, threshold) {
                 result.matches.push(LexicalMatch {
                     slot,
                     similarity,
@@ -598,17 +642,17 @@ impl LexicalJoin {
             return Some((Vec::new(), 0));
         };
         let chars = text.chars().count();
-        let sizes = SizeFilter::new(chars, trigrams.len(), threshold);
+        let sizes = SizeFilter::new(chars, trigrams.len(), threshold, self.rule);
         // Few candidates pass the bounds: those found under several keys
         // are told apart afterwards.
         let mut passed: Vec<u32> = Vec::new();
         match &self.long {
-            Some(long) if *sizes.trigrams.end() > RANKED_TRIGRAMS => {
+            Some(long) if self.is_paired(&sizes) => {
                 let partners = long.partners(slot?);
                 entries_read += partners.len();
                 passed.extend(partners.iter().filter(|&&slot| slot as usize >= min_slot));
             }
-            None if trigrams.len() > MAX_TRIGRAMS => return None,
+            None if self.is_left(&sizes, trigrams.len()) => return None,
             _ => {}
         }
         let mask = self.starts.len() - 2;
@@ -631,8 +675,9 @@ impl LexicalJoin {
             return None;
         }
 
-        let summary = Summary::new(text, trigrams);
+        let summary = Summary::new(text, trigrams, self.rule.longest());
         let sketch = Sketch {
+            rule: self.rule,
             chars,
             trigrams: trigrams.len(),
             characters: &summary.characters,
@@ -643,6 +688,7 @@ impl LexicalJoin {
             let alone = exclusive_bits(summary.signature, &signatures);
             for ((entry, &alone), &slot) in entries.iter().zip(&alone).zip(slots) {
                 let other = Sketch {
+                    rule: self.rule,
                     chars: entry.chars as usize,
                     trigrams: entry.trigrams as usize,
                     characters: &index.characters[slot as usize],
@@ -692,7 +738,7 @@ impl LexicalJoin {
 
 /// Runs `visit` over ranges that cover `0..len`: in parallel inside a Rayon
 /// pool, in order otherwise.
-fn for_each_range(len: usize, visit: &(dyn Fn(Range<usize>) + Sync)) {
+pub(super) fn for_each_range(len: usize, visit: &(dyn Fn(Range<usize>) + Sync)) {
     use rayon::prelude::*;
     if rayon::current_thread_index().is_none() {
         visit(0..len);
@@ -706,13 +752,13 @@ fn for_each_range(len: usize, visit: &(dyn Fn(Range<usize>) + Sync)) {
         });
 }
 
-fn counters(len: usize) -> Vec<AtomicU32> {
+pub(super) fn counters(len: usize) -> Vec<AtomicU32> {
     std::iter::repeat_with(|| AtomicU32::new(0))
         .take(len)
         .collect()
 }
 
-fn plain(counters: Vec<AtomicU32>) -> Vec<u32> {
+pub(super) fn plain(counters: Vec<AtomicU32>) -> Vec<u32> {
     counters.into_iter().map(AtomicU32::into_inner).collect()
 }
 
@@ -860,7 +906,10 @@ pub(super) fn frequency_slot(trigram: u64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use univo_core::{FieldPath, Map, Schema, Text, Value, prepare};
+    use univo_core::{
+        FieldPath, Map, Schema, Text, TextMode, Value, full_edit_similarity, lexical_similarity,
+        prepare,
+    };
 
     struct Random(u64);
 
@@ -874,9 +923,17 @@ mod tests {
     }
 
     fn store(texts: &[(usize, String)]) -> (RecordStore, LexicalIndex) {
+        store_of(TextMode::Hybrid, texts)
+    }
+
+    fn store_of(mode: TextMode, texts: &[(usize, String)]) -> (RecordStore, LexicalIndex) {
+        let text = Text {
+            mode,
+            ..Text::default()
+        };
         let schema = Schema::builder()
             .partition_by(FieldPath::parse("tenant").unwrap())
-            .text(FieldPath::parse("name").unwrap(), Text::default())
+            .text(FieldPath::parse("name").unwrap(), text)
             .build()
             .unwrap();
         let records = texts
@@ -946,8 +1003,12 @@ mod tests {
                 .flat_map(|(text, trigrams)| {
                     records.iter().enumerate().filter_map(move |(slot, other)| {
                         let (other_text, other_trigrams) = indexed_text(other, 0)?;
-                        let (similarity, signal) =
-                            lexical_similarity(text, trigrams, other_text, other_trigrams);
+                        let (similarity, signal) = if index.rule == Rule::Edit {
+                            let similarity = full_edit_similarity(text, other_text);
+                            (similarity, univo_core::Signal::EditDistance)
+                        } else {
+                            lexical_similarity(text, trigrams, other_text, other_trigrams)
+                        };
                         (store.is_active(slot)
                             && other.partition() == query.partition()
                             && similarity >= threshold)
@@ -960,16 +1021,16 @@ mod tests {
                 })
                 .collect();
             for from in [0, slot + 1] {
-                let found = join
-                    .search_from(
-                        index,
-                        store,
-                        (query, Some(slot)),
-                        threshold,
-                        usize::MAX,
-                        from,
-                    )
-                    .unwrap();
+                let search = (query, Some(slot));
+                let found = join.search_from(index, store, search, threshold, usize::MAX, from);
+                // Long texts by edit distance may be left to the index.
+                assert!(found.is_some() || index.rule == Rule::Edit && join.long.is_none());
+                let found = found.unwrap_or_else(|| {
+                    let found = index.search_from(store, query, threshold, usize::MAX, from);
+                    let mut found = found.unwrap();
+                    found.matches.sort_by_key(|found| found.slot);
+                    found
+                });
                 let later: Vec<_> = expected
                     .iter()
                     .filter(|found| found.slot >= from)
@@ -1018,6 +1079,187 @@ mod tests {
             assert_eq!(entries, join.slots.len());
             let matches = check(&store, &index, &join);
             assert!(matches > 10, "{threshold}: {matches}");
+        }
+    }
+
+    /// Families of texts of up to `most` characters, a few edits apart, of
+    /// words that many share.
+    fn edited_families(random: &mut Random, count: usize, most: usize) -> Vec<(usize, String)> {
+        let words = [
+            "the", "report", "année", "of", "漢字", "market", "said", "1999",
+        ];
+        let mut texts = Vec::new();
+        while texts.len() < count {
+            let length = 1 + random.below(most);
+            let mut base: Vec<char> = Vec::new();
+            while base.len() < length {
+                let number = random.below(4).pow(3).to_string();
+                let word = words[random.below(words.len())];
+                base.extend(if random.below(3) == 0 { &number } else { word }.chars());
+                base.push(' ');
+            }
+            base.truncate(length);
+            for _ in 0..4 {
+                let mut text = base.clone();
+                let copied = random.below(3) == 0;
+                let edits = if copied {
+                    0
+                } else {
+                    random.below(2 + length / 6)
+                };
+                for _ in 0..edits {
+                    let at = random.below(text.len());
+                    match random.below(3) {
+                        0 => text.insert(at, 'x'),
+                        1 if text.len() > 1 => drop(text.remove(at)),
+                        _ => text[at] = 'e',
+                    }
+                }
+                texts.push((random.below(8) / 7, text.into_iter().collect()));
+            }
+        }
+        texts
+    }
+
+    #[test]
+    fn edits_are_found_as_scoring_every_pair_does() {
+        std::thread::scope(|scope| {
+            for threshold in THRESHOLDS.into_iter().chain([0.85]) {
+                for most in [90, 300] {
+                    scope.spawn(move || check_edits(threshold, most));
+                }
+            }
+        });
+    }
+
+    fn check_edits(threshold: f32, most: usize) {
+        let mut random = Random(0x94D0_49BB_1331_11EB ^ u64::from(threshold.to_bits()));
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let mut texts = edited_families(&mut random, 160, most);
+        // More of a character than a count holds.
+        for length in [500, 520, 560] {
+            texts.push((0, "ab".repeat(length)));
+            texts.push((0, "a".repeat(length)));
+        }
+        let (store, index) = store_of(TextMode::Edit, &texts);
+        let build = |filed: &(dyn Fn(usize) -> bool + Sync), effort| {
+            LexicalJoin::build(&index, &store, threshold, (filed, 1), effort)
+        };
+        // The index alone, with bounds that let through every match.
+        let block = index.block(&(0u32..).take(store.len()).collect::<Vec<_>>());
+        let queries: Vec<usize> = (0..store.len()).step_by(7).collect();
+        index.release_lists();
+        let lists = index.lists_for(&store, &queries, usize::MAX).unwrap();
+        for &left in &queries {
+            let query = &store.records()[left];
+            let (text, _) = indexed_text(query, 0).unwrap_or(("", &[][..]));
+            let mut expected = Vec::new();
+            for (right, other) in store.records().iter().enumerate() {
+                let Some((other_text, _)) = indexed_text(other, 0) else {
+                    continue;
+                };
+                let similarity = full_edit_similarity(text, other_text);
+                if text.is_empty() || similarity < threshold {
+                    continue;
+                }
+                assert!(index.may_reach(left, right, threshold));
+                assert!(index.most_similar_block(left, &block, right)[0] >= threshold);
+                if query.partition() == other.partition() {
+                    expected.push((right, similarity));
+                }
+            }
+            for found in [
+                index.search_from(&store, query, threshold, usize::MAX, 0),
+                index.search_lists(&lists, &store, query, threshold, usize::MAX, 0),
+            ] {
+                let found = found.unwrap().matches;
+                let mut found: Vec<_> = found.iter().map(|m| (m.slot, m.similarity)).collect();
+                found.sort_by_key(|&(slot, _)| slot);
+                assert_eq!(found, expected);
+            }
+        }
+
+        // With pairs of long texts found beforehand, then without:
+        // the index finds them.
+        let mut matches = Vec::new();
+        for effort in [1, 0] {
+            if let Some(join) = build(&|_| true, effort) {
+                let paired = effort == 1 && threshold >= 0.7;
+                assert_eq!(join.long.is_some(), paired, "{threshold}");
+                matches.push(check(&store, &index, &join));
+            }
+        }
+        let same = matches
+            .iter()
+            .all(|&count| count == matches[0] && count > 4);
+        assert!(same, "{threshold} {most}: {matches:?}");
+        // In parallel, and without some records.
+        if threshold >= 0.7 {
+            let join = build(&|_| true, 1).unwrap();
+            let shared = pool.install(|| build(&|slot| slot % 3 != 0, 1)).unwrap();
+            for (slot, query) in store.records().iter().enumerate() {
+                if slot % 3 == 0 {
+                    continue;
+                }
+                let search = |join: &LexicalJoin| {
+                    let query = (query, Some(slot));
+                    let found = join.search_from(&index, &store, query, threshold, usize::MAX, 0);
+                    found.unwrap().matches
+                };
+                let mut expected = search(&join);
+                expected.retain(|found| found.slot % 3 != 0);
+                assert_eq!(search(&shared), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn as_many_edits_as_allowed_spread_evenly_leave_a_pair_to_find() {
+        // They change every substring but in one part of the text.
+        let mut random = Random(0xD6E8_FEB8_6659_FD93);
+        for threshold in [0.7, 0.8, 0.85, 0.9, 0.95] {
+            let mut texts = Vec::new();
+            for length in (65..=160).step_by(3) {
+                let letters = |random: &mut Random, from: char| {
+                    char::from_u32(from as u32 + u32::try_from(random.below(26)).unwrap()).unwrap()
+                };
+                let base: Vec<char> = (0..length).map(|_| letters(&mut random, 'a')).collect();
+                let edits = super::super::most_edits(length, f64::from(threshold));
+                let apart = length / (edits + 1);
+                // The part left alone: at the start, at the end or within.
+                let left = random.below(edits + 1);
+                let mut text = base.clone();
+                for edit in 0..edits {
+                    // `apart - 1` letters between two edits, and before the
+                    // first or after the last; the rest around the part left.
+                    let place = if edit < left {
+                        (edit + 1) * apart - 1
+                    } else {
+                        length - (edits - edit) * apart
+                    };
+                    text[place] = letters(&mut random, 'α');
+                }
+                if length % 2 == 0 {
+                    // Removed: the other text is as much longer.
+                    text.retain(char::is_ascii);
+                }
+                texts.push((0, base.into_iter().collect()));
+                texts.push((0, text.into_iter().collect()));
+            }
+            let (store, index) = store_of(TextMode::Edit, &texts);
+            let join = LexicalJoin::build(&index, &store, threshold, (&|_| true, 1), 1).unwrap();
+            assert!(join.long.is_some());
+            // Each text and its edited copy, from both sides.
+            assert_eq!(check(&store, &index, &join), texts.len(), "{threshold}");
+            for (slot, query) in store.records().iter().enumerate() {
+                let found = index.search_from(&store, query, threshold, usize::MAX, 0);
+                let mut found: Vec<_> = found.unwrap().matches.iter().map(|m| m.slot).collect();
+                found.sort_unstable();
+                assert_eq!(found, [slot & !1, slot | 1], "{threshold}");
+            }
         }
     }
 

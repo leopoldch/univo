@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 
 use univo_core::{
-    Conflict, Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, Value, prepare,
+    Conflict, Exact, FieldPath, Map, PreparedRecord, RecordId, Schema, Text, TextMode, Value,
+    prepare,
 };
 use univo_engine::{SearchIndex, WeightedOptions, WeightedReport};
 
@@ -446,6 +447,51 @@ fn joined_values_give_the_pairs_of_every_lane() {
     let (report, every) = on(8, || (find(&index, options(0.9)), find(&index, every)));
     assert_eq!(report.matches, every.matches);
     assert!(every.total_matches > 1_000, "{}", every.total_matches);
+}
+
+/// Persons with a name and a description of up to 200 characters, both
+/// compared by edit distance, with typos.
+fn described(persons: usize, seed: u64) -> SearchIndex {
+    let edit = Text {
+        mode: TextMode::Edit,
+        ..Text::default()
+    };
+    let schema = Schema::builder()
+        .text(path("name"), edit)
+        .text(path("about"), edit)
+        .build()
+        .unwrap();
+    let mut rng = Rng(seed);
+    let mut prepared = Vec::new();
+    for person in 0..persons {
+        let name = format!("{} {}", rng.word(2), rng.word(3));
+        let about: Vec<String> = (0..2 + person % 25).map(|_| rng.word(3)).collect();
+        for _ in 0..=rng.below(3) {
+            let entries = [("name", &name), ("about", &about.join(" "))].map(|(field, text)| {
+                let mut letters: Vec<char> = text.chars().collect();
+                for _ in 0..rng.below(1 + letters.len() / 14) {
+                    let at = rng.below(letters.len());
+                    letters[at] = 'x';
+                }
+                (field.to_owned(), Value::Str(letters.into_iter().collect()))
+            });
+            let record = Value::Map(Map::new(entries.into()).unwrap());
+            prepared.push(prepare(&schema, &record).unwrap());
+        }
+    }
+    let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
+    index.add(prepared).unwrap();
+    index
+}
+
+#[test]
+fn texts_compared_by_edit_distance_are_all_found_whatever_their_length() {
+    let index = described(80, 23);
+    let all = index.find_weighted(options(0.9), true, usize::MAX, usize::MAX);
+    let all = all.unwrap();
+    assert!(all.total_matches > 50, "{}", all.total_matches);
+    assert_eq!(on(4, || find(&index, options(0.9))).matches, all.matches);
+    same_as_every_lane(&index, 0.9);
 }
 
 #[test]

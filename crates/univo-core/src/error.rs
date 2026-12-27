@@ -191,7 +191,7 @@ error_codes! {
         "Prepare both records with the schema used for the comparison.";
     DuplicateId => "record.duplicate_id", DuplicateId,
         "A record identifier is already present",
-        "Give each record a distinct identifier; replacing an existing record requires upsert, when available.";
+        "Give each record a distinct identifier; use upsert to replace an existing record.";
     IndexCapacity => "limit.index_capacity", ResourceLimit,
         "The index record limit would be exceeded",
         "Raise max_records, up to 2^32 - 1, or use a smaller index.";

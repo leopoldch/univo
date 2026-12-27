@@ -64,7 +64,7 @@ impl CompactTexts {
             return None;
         };
         let trigrams = value.trigrams()?;
-        let plain = kind.mode != TextMode::Semantic
+        let plain = matches!(kind.mode, TextMode::Lexical | TextMode::Hybrid)
             && has_value(field, value)
             && text.is_ascii()
             && text.len() <= MAX_EDIT_CHARS

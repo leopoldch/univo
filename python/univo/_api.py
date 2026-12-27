@@ -21,7 +21,7 @@ class _Table(Protocol):
 
 @dataclass(frozen=True)
 class Text:
-    mode: Literal["hybrid", "lexical", "semantic"] = "hybrid"
+    mode: Literal["hybrid", "lexical", "semantic", "edit"] = "hybrid"
     weight: float = 1.0
     case_fold: bool = True
     required: bool = False
@@ -526,6 +526,11 @@ class Finder:
         if weights is not None and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
             warnings.append(
                 "Too few candidate pairs to learn weights from; probabilities are unreliable."
+            )
+        if result.get("unlike_left_out"):
+            warnings.append(
+                "min_probability is low enough for pairs that agree on no field, which are "
+                "left out: raise it, or use exhaustive=True."
             )
         return Report(
             weights=None if weights is None else Weights(**weights),
