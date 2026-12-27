@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use univo_core::partition_fingerprint;
 
-use super::join::{MULTIPLIER, RANKED_TRIGRAMS, frequency_slot, mix};
+use super::join::{MULTIPLIER, RANKED_TRIGRAMS, by_range, frequency_slot, mix};
 use super::{LexicalIndex, ceil_count, exact, floor_count, indexed_text};
 use crate::store::RecordStore;
 
@@ -85,13 +85,17 @@ impl LongPairs {
         let threshold = f64::from(threshold);
         let smallest = ceil_count(threshold * exact(RANKED_TRIGRAMS + 1) - 1e-3);
         // Smallest texts first: each class is a range of them.
-        let mut texts: Vec<(u32, u32)> = index
-            .outlines
-            .iter()
-            .zip(0u32..)
-            .filter(|&(entry, slot)| entry.trigrams as usize >= smallest && filed(slot as usize))
-            .map(|(entry, slot)| (entry.trigrams, slot))
-            .collect();
+        let texts = by_range(index.len(), |slots| {
+            let sized = slots.map(|slot| (index.outlines.entry(slot).trigrams, slot));
+            // Slots are below 2^32: the index checked it.
+            #[allow(clippy::cast_possible_truncation)]
+            let texts: Vec<(u32, u32)> = sized
+                .filter(|&(size, slot)| size as usize >= smallest && filed(slot))
+                .map(|(size, slot)| (size, slot as u32))
+                .collect();
+            texts
+        });
+        let mut texts = texts.concat();
         texts.sort_unstable();
         let size = |place: usize| texts[place].0 as usize;
         let mut from = texts.partition_point(|text| text.0 as usize <= RANKED_TRIGRAMS);
@@ -101,8 +105,10 @@ impl LongPairs {
         let long = texts.len() - from;
 
         // Common trigrams first, dealt in turn: every part differs as often.
-        let mut order: Vec<usize> = (0..frequencies.len()).collect();
-        order.sort_by_key(|&slot| std::cmp::Reverse(frequencies[slot]));
+        let rarity = frequencies.iter().map(|&count| u32::MAX - count);
+        let mut order: Vec<(u32, u32)> = rarity.zip(0..).collect();
+        order.sort_unstable();
+        let order: Vec<usize> = order.into_iter().map(|(_, slot)| slot as usize).collect();
         let read = Limit::new((index.len() + READ).saturating_mul(effort * texts.len()));
         let kept = Limit::new((KEPT * texts.len()).max(KEPT_AT_LEAST) * effort);
 

@@ -1029,6 +1029,14 @@ impl LexicalIndex {
         most
     }
 
+    /// Begins to read the entry of `slot`, for [`Self::fetch`].
+    #[inline]
+    fn fetch_ahead(&self, slot: u32) {
+        if self.outlines.places.is_empty() {
+            univo_simd::read_ahead(&self.outlines.entries, slot as usize);
+        }
+    }
+
     /// The entries of at most [`BATCH`] slots.
     fn fetch(&self, slots: &[u32]) -> [Entry; BATCH] {
         let mut entries = [Entry::default(); BATCH];

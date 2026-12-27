@@ -378,6 +378,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 ## Large datasets
 
 - **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. A search by meaning reads every record of its partition: one million names took minutes in a single partition with 1.0.2, and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
+- **Memory.** After 1.0.2, ten million names in one text field take 4.2 GiB when they are synthetic, and up to 7.9 GiB on real place names, which match more ([measured](development/performance.md#ten-million-names)). Records with several fields take about 1.4 KB each with `min_probability`: two million fit in 16 GB, ten million do not.
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
 - **Semantic batches.** `find`, `link` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition, or n × m between two lists. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.

@@ -13,6 +13,8 @@ Synthetic persons with six text fields, read from an Arrow table, `find(min_prob
 
 Extrapolated, not measured: 12 to 13 GiB at 10 million records. That does not fit, and time alone would not make it fit.
 
+One text field is far smaller, and 10 million names are [measured](../development/performance.md#ten-million-names): 58 s in lexical mode at a minimum of 0.8, 16 s in edit mode at 0.85, for a process of 4.2 GiB. Real place names, which match far more, take up to 7.9 GiB.
+
 What was done so far, [measured](../development/performance.md#memory-of-large-reports) at each step:
 
 - **What repeats is shared.** A city or a first name is prepared once for all its records, and so are the tables that the bounds of a search read. A temporary index keeps no table of IDs and no list for a record that equals no other ([exact index](exact-index.md)).
@@ -29,7 +31,7 @@ Each step gives the same report as the one before, on the same data, and is meas
 1. **Records in columns.** The report [by value](search.md#pairs-by-value) already works on one number of 4 bytes for each field of each record, and on the distinct values. The prepared records are kept beside them only for the last comparison and the explanations. A temporary index can keep the numbers, the IDs and each distinct value once, and recompute the trigrams of a text, 4 bytes each, when a comparison asks for them. *Target: at most 500 bytes per record at the peak, so that 10 million fit in 5 GiB.*
 2. **Results as a stream.** *Half done.* An Arrow stream gives the matches in batches, to Polars, PyArrow, DuckDB or a Parquet writer, and [reading it](../development/performance.md#matches-read-as-a-table) takes no more memory for more matches. The report itself still holds every match in Rust, a few hundred bytes each: they must be written as they are found. *Target: memory that does not grow with the number of matches.*
 3. **Input as a stream.** Batches of an Arrow stream are read once and released, which `add` already does. A reader of files must then be accepted without its table being in memory. *Target: the table is never held.*
-4. **Work in shards.** A pair is kept by the first field that proposes it, a rule that reads the two records only. The lists of one field, for a range of its values, are therefore a unit of work that needs nothing from the others and never repeats their pairs. The numbers of the records are written to files in a directory the caller chooses, sorted by the value of each field, and a shard reads its part. *Target: a peak that follows the memory budget the caller sets, not the number of records.*
+4. **Work in shards.** *Begun for one text field:* the keys of the [join](lexical-search.md#all-pairs) are filed part by part in memory, never all at once. A pair is kept by the first field that proposes it, a rule that reads the two records only. The lists of one field, for a range of its values, are therefore a unit of work that needs nothing from the others and never repeats their pairs. The numbers of the records are written to files in a directory the caller chooses, sorted by the value of each field, and a shard reads its part. *Target: a peak that follows the memory budget the caller sets, not the number of records.*
 5. **Resuming.** A shard writes its pairs to one file, renamed when it is complete. A manifest holds the fingerprints of the schema, of the input and of the learned weights, and the version of the format. A run with another fingerprint is refused, never mixed.
 
 Steps 1 to 3 are meant for 10 million records, steps 4 and 5 for 100 million.
@@ -37,7 +39,8 @@ Steps 1 to 3 are meant for 10 million records, steps 4 and 5 for 100 million.
 ## What may fail
 
 - **Time still grows faster than the records.** The pairs compared went from 0.59 to 1.7 billion from 1 to 2 million persons. Reading a list through a second field slows this growth and does not stop it. If 10 million records take more than an hour, lists need a third field, before any work on 100 million.
-- **One text field has no second field.** By score on names alone, the lists of the [join](lexical-search.md#all-pairs) grow with the data, and the search stays quadratic. Shards bound its memory, not its time.
+- **One text field has no second field.** By score on names alone, the lists of the [join](lexical-search.md#all-pairs) grow with the data. Keys of two parts, filed part by part, and bounds kept in the lists bring 10 million names within reach; the search is still more than linear, and 100 million would need keys of three parts, or another method.
+- **Matches of common texts.** Among 9.2 million names of places, 19.9 million pairs reach 0.85 in edit mode, most of them two places of one name. A match kept in Rust takes several hundred bytes: they, not the search, set the peak. Step 2 is to come before larger sizes.
 - **Distinct values also grow.** Emails are nearly as many as records. They must be sharded too, by the keys of the join, or step 4 does not hold its budget.
 - **Meaning.** The semantic scan compares every pair of a partition. An exact bound on clusters is to be tried; it may not rule out enough.
 

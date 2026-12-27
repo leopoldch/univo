@@ -81,6 +81,12 @@ impl RecordStore {
         self.second.unwrap_or(query + 1)
     }
 
+    /// Leaves out the record at `slot`, as removing it by its ID does.
+    #[cfg(test)]
+    pub(crate) fn deactivate(&mut self, slot: usize) {
+        self.live -= usize::from(std::mem::take(&mut self.active[slot]));
+    }
+
     /// Whether two records may be a pair: not when both are of one of two
     /// linked sources.
     pub(crate) fn may_pair(&self, left: usize, right: usize) -> bool {

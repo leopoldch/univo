@@ -51,11 +51,15 @@ pub(crate) fn in_parallel<T: Send>(
     count: usize,
     make: impl Fn(usize) -> T + Sync + Send,
 ) -> Vec<T> {
-    use rayon::prelude::*;
-    if rayon::current_thread_index().is_none() {
-        return (0..count).map(make).collect();
+    // Compiled once for each type, not for each closure: a wheel is light.
+    fn run<T: Send>(count: usize, make: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
+        use rayon::prelude::*;
+        if rayon::current_thread_index().is_none() {
+            return (0..count).map(make).collect();
+        }
+        (0..count).into_par_iter().map(make).collect()
     }
-    (0..count).into_par_iter().map(make).collect()
+    run(count, &make)
 }
 
 /// Folds the queries of an all-pairs report. From a worker of a Rayon pool
