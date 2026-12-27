@@ -8,12 +8,14 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyCapsule, PyDict, PyList};
 use rayon::prelude::*;
 use univo_core::{
-    Error, FieldPath, Limits, Map, PreparedRecord, RepeatedTexts, Schema, Value, prepare_repeated,
+    Error, FieldPath, Limits, Map, PreparedRecord, Profile, RepeatedTexts, Schema, Seen, Value,
+    prepare_repeated,
 };
 use univo_simd::arrow::{Cell, Column, Stream, StreamError, Type};
 
 use crate::errors::to_py_err;
 use crate::pool::run;
+use crate::profile::not_an_object;
 use crate::schema::{Selected, child_path, selected};
 
 /// Rows prepared between two checks for an interruption.
@@ -28,7 +30,18 @@ pub(crate) fn stream(schema: &Schema, inputs: &Bound<'_, PyAny>) -> PyResult<Opt
     if !keys.is_empty() && holds_dicts(inputs)? {
         return Ok(None);
     }
-    let inputs = &selected_columns(inputs, &keys)?;
+    open(&selected_columns(inputs, &keys)?)
+}
+
+/// As [`stream`], with every column.
+pub(crate) fn whole_stream(inputs: &Bound<'_, PyAny>) -> PyResult<Option<Stream>> {
+    if inputs.getattr_opt("__arrow_c_stream__")?.is_none() || holds_dicts(inputs)? {
+        return Ok(None);
+    }
+    open(inputs)
+}
+
+fn open(inputs: &Bound<'_, PyAny>) -> PyResult<Option<Stream>> {
     let export = inputs.getattr("__arrow_c_stream__")?;
     match export.call0() {
         Ok(capsule) => Stream::take(capsule.cast::<PyCapsule>()?).map(Some),
@@ -107,13 +120,66 @@ pub(crate) fn batch(
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> + Sync,
 ) -> PyResult<Vec<PreparedRecord>> {
     py.detach(|| read(schema, stream, max, &workers))
-        .map_err(|failure| match failure {
-            Failure::Record(error) => to_py_err(py, &error),
-            Failure::Stream(StreamError(message)) => PyRuntimeError::new_err(format!(
-                "the Arrow stream of the records failed: {message}"
-            )),
-            Failure::Python(error) => error,
-        })
+        .map_err(|failure| raised(py, failure))
+}
+
+fn raised(py: Python<'_>, failure: Failure) -> PyErr {
+    match failure {
+        Failure::Record(error) => to_py_err(py, &error),
+        Failure::Stream(StreamError(message)) => {
+            PyRuntimeError::new_err(format!("the Arrow stream of the records failed: {message}"))
+        }
+        Failure::Python(error) => error,
+    }
+}
+
+/// Adds the rows of a stream to `profile`, detached as in [`batch`].
+pub(crate) fn profile(py: Python<'_>, mut stream: Stream, profile: &mut Profile) -> PyResult<()> {
+    py.detach(|| {
+        let mut position = 0;
+        while let Some(batch) = stream.next_batch()? {
+            let rows = batch.rows()?;
+            for row in 0..rows.len() {
+                let Seen::Object(entries) = seen(&rows.get(row), &FieldPath::root())? else {
+                    return Err(not_an_object(position).into());
+                };
+                profile
+                    .add(&entries)
+                    .map_err(|error| error.with_record(position, None))?;
+                position += 1;
+                if position % WINDOW == 0 {
+                    #[allow(clippy::redundant_closure_for_method_calls)] // The lifetimes need it.
+                    Python::attach(|py| py.check_signals()).map_err(Failure::Python)?;
+                }
+            }
+        }
+        Ok(())
+    })
+    .map_err(|failure| raised(py, failure))
+}
+
+/// As `seen` in `profile.rs`, which reads dicts.
+fn seen(cell: &Cell<'_, '_>, path: &FieldPath) -> univo_core::Result<Seen> {
+    let limits = Limits::default();
+    let Cell::Struct(fields, row) = cell else {
+        return Ok(
+            match convert(cell, path, path.keys().len(), limits, &mut 0) {
+                Ok(value) => Seen::Value(value),
+                Err(error) => Seen::Unreadable(error.message().to_owned()),
+            },
+        );
+    };
+    if path.keys().len() >= limits.max_depth {
+        return Err(Error::nesting_too_deep(path, limits.max_depth));
+    }
+    let mut entries = Vec::with_capacity(fields.len());
+    for (key, column) in *fields {
+        entries.push((
+            (*key).to_owned(),
+            seen(&column.get(*row), &child_path(path, key)?)?,
+        ));
+    }
+    Ok(Seen::Object(entries))
 }
 
 fn read(

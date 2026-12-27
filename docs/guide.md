@@ -90,6 +90,40 @@ print(without_accents("Société Générale"))
 Societe Generale
 ```
 
+### Start from a suggested schema
+
+*New after 1.0.2.*
+
+With a table you do not know yet, `suggest_schema` reads it and proposes the fields:
+
+```python
+from univo import Finder, suggest_schema
+
+people = [
+    {"id": 1, "name": "Ada Lovelace", "email": "ada@example.org", "city": "London", "vip": None},
+    {"id": 2, "name": "Ada Lovelase", "email": "ada@example.org", "city": "London", "vip": None},
+    {"id": 3, "name": "Alan Turing", "email": "alan@example.org", "city": "Wilmslow", "vip": None},
+]
+suggestion = suggest_schema(people)
+print(suggestion)
+finder = Finder(schema=suggestion.schema)
+```
+
+```text
+Schema(
+    id_field="id",
+    fields={
+        "name": Text(),  # texts
+        "email": Exact(),  # emails, equal in the same case only
+        "city": Text(),  # texts
+    },
+)
+# Left out:
+# "vip": no value
+```
+
+What it prints is code: copy it into your program, then edit it. It knows the shape of the values, not their meaning, so add yourself what makes two records different (`Exact(conflict="reject")`) or never comparable (`partition_by`), and `Text(mode="semantic")` where wording varies. Dates are left out: convert them to text first. Then `finder.group(people, min_probability=0.9)` on a real table with several fields, or a `min_score` when a single field is left ([rules, and what they were measured on](design/suggested-schema.md)).
+
 ## Copies with typos
 
 *New after 1.0.2.*

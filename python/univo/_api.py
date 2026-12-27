@@ -97,6 +97,71 @@ class Schema:
         object.__setattr__(self, "_native", native)
 
 
+@dataclass(frozen=True)
+class SuggestedSchema:
+    """The columns ``suggest_schema`` proposes to compare, and why.
+
+    ``print`` shows it as code to copy and edit. ``schema`` is that schema;
+    ``reasons`` says what each of its fields holds, and ``left_out`` why the
+    other columns are not compared.
+    """
+
+    schema: Schema
+    reasons: Mapping[str, str]
+    left_out: Mapping[str, str]
+
+    def __str__(self) -> str:
+        from json import dumps
+
+        def quoted(text: str) -> str:
+            return dumps(text, ensure_ascii=False)
+
+        lines = ["Schema("]
+        if self.schema.id_field is not None:
+            lines.append(f"    id_field={quoted(self.schema.id_field)},")
+        lines.append("    fields={")
+        for path, options in self.schema.fields.items():
+            kind = type(options).__name__
+            lines.append(f"        {quoted(path)}: {kind}(),  # {self.reasons[path]}")
+        lines += ["    },", ")"]
+        if self.left_out:
+            lines.append("# Left out:")
+            # A reason may name columns: a line break there would end the comment.
+            lines += [
+                f"# {quoted(path)}: {' '.join(reason.split())}"
+                for path, reason in self.left_out.items()
+            ]
+        return "\n".join(lines)
+
+
+def suggest_schema(records: Iterable[object] | _Table) -> SuggestedSchema:
+    """Propose the fields to compare, from what the columns of ``records`` hold.
+
+    Reads the records once, locally and without a model. The suggestion knows
+    the shape of the values, not their meaning: read it before you use it.
+    """
+    _check_records(records)
+    fields: dict[str, Text | Exact] = {}
+    reasons: dict[str, str] = {}
+    left_out: dict[str, str] = {}
+    id_field = None
+    for path, use, reason in _univo.suggest_fields(records):
+        if use == "id":
+            id_field = path
+        elif use == "left_out":
+            left_out[path] = reason
+        else:
+            fields[path] = Text() if use == "text" else Exact()
+            reasons[path] = reason
+    if not fields:
+        raise _univo.invalid_option(
+            "records",
+            "records with a column to compare"
+            + "".join(f"; `{path}`: {reason}" for path, reason in list(left_out.items())[:10]),
+        )
+    return SuggestedSchema(Schema(fields=fields, id_field=id_field), reasons, left_out)
+
+
 # Candidate pairs below which learned weights are reported as unreliable.
 _LEARNABLE_PAIRS = 200
 

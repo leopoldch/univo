@@ -35,10 +35,12 @@ __all__ = [
     "ResourceLimitError",
     "Schema",
     "SchemaMismatchError",
+    "SuggestedSchema",
     "Text",
     "UnivoError",
     "Weights",
     "__version__",
+    "suggest_schema",
 ]
 
 
@@ -54,7 +56,9 @@ def __getattr__(name: str) -> object:
         "Match",
         "MergedRecord",
         "Report",
+        "SuggestedSchema",
         "Weights",
+        "suggest_schema",
     }:
         from univo import _api
 
@@ -75,6 +79,8 @@ if TYPE_CHECKING:
         MergedRecord,
         Report,
         Schema,
+        SuggestedSchema,
         Text,
         Weights,
+        suggest_schema,
     )
