@@ -2,6 +2,7 @@
 
 import copy
 import pathlib
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -429,3 +430,58 @@ def test_the_reported_versions_are_the_native_ones() -> None:
         _univo.NORMALIZER_VERSION,
     )
     assert _univo.SCORING_VERSION == 4
+
+
+def test_large_batches_are_prepared_the_same_whatever_the_threads() -> None:
+    records = [
+        {"id": row, "address": {"city": f"Città {row % 7}", "zip": row % 90}, "name": f"Nom {row}"}
+        for row in range(20_000)
+    ]
+    schema = Schema(
+        id_field="id",
+        partition_by=["address.zip"],
+        fields={"name": Text(), "address.city": Text()},
+    )
+    single, several = (Finder(schema=schema, threads=threads, offline=True) for threads in (1, 4))
+    ids = list(range(len(records)))
+    # A generator is read a window at a time, without its length.
+    assert single.add(records) == several.add(record for record in records) == ids
+    for row in (0, 8191, 8192, 19_999):
+        query = {**records[row], "id": -1}
+        report = several.search(query)
+        assert report.matches[0].right_id == row
+        assert report.matches == single.search(query).matches
+
+
+def _failing_after(records: list[dict[str, object]]) -> Iterator[dict[str, object]]:
+    yield from records
+    raise RuntimeError("source")
+
+
+def test_the_first_invalid_record_of_a_large_batch_is_reported() -> None:
+    schema = Schema(id_field="id", fields={"name": Text()})
+    for threads in (1, 4):
+        finder = Finder(schema=schema, threads=threads, offline=True)
+        records: list[dict[str, object]] = [{"id": row, "name": f"n{row}"} for row in range(9000)]
+        # Record 700 cannot be converted; 600 can, but its name is not text.
+        records[700]["name"] = object()
+        records[600]["name"] = 5
+        with pytest.raises(InvalidRecordError) as caught:
+            finder.add(records)
+        assert caught.value.record_index == 600
+        records[600]["name"] = "valid"
+        with pytest.raises(InvalidRecordError) as caught:
+            finder.add(records)
+        assert caught.value.record_index == 700
+
+        with pytest.raises(RuntimeError, match="source"):
+            finder.add(_failing_after(records[:600]))
+        # A repeated ID refuses the batch; its other IDs stay free.
+        records[700]["name"] = "valid"
+        records[8999]["id"] = 3
+        with pytest.raises(DuplicateIdError) as duplicate:
+            finder.add(records)
+        assert duplicate.value.record_index == 8999
+        assert finder.stats()["records"] == 0
+        records[8999]["id"] = 8999
+        assert len(finder.add(records)) == 9000

@@ -17,6 +17,7 @@ mod codes;
 pub use ann::AnnOptions;
 pub mod dense;
 pub mod embedding_cache;
+mod encoding;
 pub mod exact;
 pub mod groups;
 pub mod lexical;
