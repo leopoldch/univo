@@ -17,6 +17,7 @@ mod normalize;
 mod path;
 mod prepare;
 mod profile;
+mod records;
 mod repeated;
 mod schema;
 mod semantic;
@@ -52,7 +53,8 @@ pub use normalize::{
 pub use path::FieldPath;
 pub use prepare::{FieldState, PreparedField, PreparedRecord, RecordId, prepare, prepare_repeated};
 pub use profile::{ColumnUse, Profile, Seen, SuggestedColumn};
-pub use repeated::RepeatedTexts;
+pub use records::{Column, FieldView, Joined, RecordView, Records, StateView, ValueView};
+pub use repeated::{Part, RepeatedTexts};
 pub use schema::{
     Conflict, Exact, ExactNormalizer, Field, FieldKind, Limits, MAX_NESTING_DEPTH, Schema,
     SchemaBuilder, Text, TextMode,

@@ -8,10 +8,11 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString};
 use rayon::prelude::*;
 use univo_core::{
-    Conflict, Error, Exact, ExactNormalizer, FieldKind, FieldPath, Limits, Map, PreparedRecord,
-    RecordId, RepeatedTexts, Schema, Text, TextMode, Value, prepare, prepare_repeated,
+    Column, Conflict, Error, Exact, ExactNormalizer, FieldKind, FieldPath, Limits, Map,
+    PreparedRecord, RecordId, Records, RepeatedTexts, Schema, Text, TextMode, Value, prepare,
+    prepare_repeated,
 };
-use univo_engine::Label;
+use univo_engine::{Label, join_records};
 
 use crate::errors::to_py_err;
 use crate::models::Model;
@@ -404,6 +405,114 @@ const WINDOW_BYTES: usize = 16 << 20;
 /// added one by one do not pay for the tables that find them.
 const SHARING: usize = 512;
 
+/// Parts of a window for each thread, of at least [`LEAST_PART`] records: each
+/// is put in columns by one thread, then they are joined.
+const PARTS: usize = 4;
+const LEAST_PART: usize = 32;
+
+/// Prepared records, read a window at a time.
+pub(crate) enum Batch {
+    /// For an index that keeps them one by one, or encodes them.
+    Rows(Vec<PreparedRecord>),
+    /// For one that only reports on them.
+    Columns(Records),
+}
+
+impl Batch {
+    pub(crate) fn new(schema: &Schema, columns: bool) -> Self {
+        if columns {
+            Self::Columns(Records::new(schema))
+        } else {
+            Self::Rows(Vec::new())
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Rows(records) => records.len(),
+            Self::Columns(records) => records.len(),
+        }
+    }
+
+    /// Adds the `count` records that `one` prepares, by position from 0, on the
+    /// `pool` if any. The error is that of the first invalid one, located.
+    /// `expected` is how many there will be in all, 0 when unknown.
+    pub(crate) fn extend(
+        &mut self,
+        schema: &Schema,
+        (count, expected): (usize, usize),
+        pool: Option<&rayon::ThreadPool>,
+        one: impl Fn(usize) -> univo_core::Result<PreparedRecord> + Sync,
+    ) -> univo_core::Result<()> {
+        let start = self.len();
+        let one = |at: usize| one(at).map_err(|error| error.with_record(start + at, None));
+        match self {
+            Self::Rows(records) => {
+                records.reserve(count);
+                let Some(pool) = pool else {
+                    return (0..count).try_for_each(|at| {
+                        records.push(one(at)?);
+                        Ok(())
+                    });
+                };
+                let prepared: Vec<_> = run(Some(pool), || {
+                    let all = (0..count).into_par_iter().with_min_len(64);
+                    all.map(one).collect()
+                });
+                for record in prepared {
+                    records.push(record?);
+                }
+                Ok(())
+            }
+            // Each is copied and freed by the thread that prepared it, while it
+            // has it at hand.
+            Self::Columns(records) => {
+                let threads = pool.map_or(1, rayon::ThreadPool::current_num_threads);
+                let size = (count / (threads * PARTS)).max(LEAST_PART);
+                let part = |part: usize| {
+                    let mut kept = Records::new(schema);
+                    for at in part * size..count.min((part + 1) * size) {
+                        kept.push(one(at)?)?;
+                    }
+                    Ok(kept)
+                };
+                let parts = count.div_ceil(size);
+                run(pool, || {
+                    let parts: Vec<univo_core::Result<Records>> = if pool.is_some() {
+                        (0..parts).into_par_iter().map(part).collect()
+                    } else {
+                        (0..parts).map(part).collect()
+                    };
+                    let parts = parts.into_iter().collect::<Result<_, _>>()?;
+                    join_records(records, parts, expected)
+                })
+            }
+        }
+    }
+
+    /// The records, once the last one is there: what the texts they `repeated`
+    /// shared is freed on the `pool`.
+    pub(crate) fn finish(
+        mut self,
+        repeated: Option<RepeatedTexts>,
+        pool: Option<&rayon::ThreadPool>,
+    ) -> Self {
+        if let Self::Columns(records) = &mut self {
+            run(pool, || {
+                // First what only counts: the fields themselves go with the lists.
+                let parts = repeated.map_or_else(Vec::new, RepeatedTexts::into_parts);
+                let columns = records.columns_mut().iter_mut();
+                let held: Vec<_> = columns.flat_map(Column::finish).collect();
+                if pool.is_some() {
+                    parts.into_par_iter().for_each(drop);
+                    held.into_par_iter().for_each(drop);
+                }
+            });
+        }
+        self
+    }
+}
+
 /// The prepared records of a Python iterable, a window at a time: values are
 /// copied with the interpreter held, then prepared without it, in parallel
 /// on the pool `workers` gives for the size of the window, if any. The error
@@ -415,15 +524,20 @@ pub(crate) fn batch(
     schema: &Schema,
     inputs: &Bound<'_, PyAny>,
     max: usize,
+    mut records: Batch,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> + Sync,
-) -> PyResult<Vec<PreparedRecord>> {
+) -> PyResult<Batch> {
     if let Some(stream) = crate::table::stream(schema, inputs)? {
-        return crate::table::batch(py, schema, stream, max, workers);
+        return crate::table::batch(py, schema, stream, max, records, workers);
     }
     let selection = Selection::new(py, schema);
     let mut repeated = None;
+    // Unknown for a generator, and of no use to rows.
+    let expected = match &records {
+        Batch::Rows(_) => 0,
+        Batch::Columns(_) => inputs.len().map_or(0, |len| len.min(max)),
+    };
     let mut inputs = inputs.try_iter()?;
-    let mut records: Vec<PreparedRecord> = Vec::new();
     loop {
         let mut values = Vec::new();
         let mut size = 0;
@@ -464,40 +578,30 @@ pub(crate) fn batch(
             return end.unwrap_or(Ok(())).map(|()| records);
         }
         // The records before an invalid one may hold an earlier error.
-        let start = records.len();
         if values.len() >= SHARING {
             repeated.get_or_insert_with(|| RepeatedTexts::new(schema));
         }
-        let prepared = py
-            .detach(|| prepare_all(schema, &values, repeated.as_ref(), &workers))
-            .map_err(|e| to_py_err(py, &e))?;
-        for (offset, record) in prepared.into_iter().enumerate() {
-            records.push(record.map_err(|e| to_py_err(py, &e.with_record(start + offset, None)))?);
-        }
+        py.detach(|| {
+            let pool = workers(values.len())?;
+            // The values are freed below by this thread, which allocated them:
+            // the workers would contend for the lock of its heap.
+            records.extend(
+                schema,
+                (values.len(), expected),
+                pool.as_deref(),
+                |at| match repeated.as_ref() {
+                    Some(repeated) => prepare_repeated(schema, &values[at], repeated),
+                    None => prepare(schema, &values[at]),
+                },
+            )
+        })
+        .map_err(|e| to_py_err(py, &e))?;
         if let Some(end) = end {
-            return end.map(|()| records);
+            end?;
+            let pool = workers(records.len()).map_err(|e| to_py_err(py, &e))?;
+            return Ok(py.detach(|| records.finish(repeated, pool.as_deref())));
         }
     }
-}
-
-fn prepare_all(
-    schema: &Schema,
-    values: &[Value],
-    repeated: Option<&RepeatedTexts>,
-    workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>>,
-) -> univo_core::Result<Vec<univo_core::Result<PreparedRecord>>> {
-    // The caller drops the values, which it allocated: freed by the workers,
-    // they would contend for the lock of its heap.
-    let one = |value: &Value| match repeated {
-        Some(repeated) => prepare_repeated(schema, value, repeated),
-        None => prepare(schema, value),
-    };
-    Ok(match workers(values.len())? {
-        Some(pool) => run(Some(&pool), || {
-            values.par_iter().with_min_len(64).map(one).collect()
-        }),
-        None => values.iter().map(one).collect(),
-    })
 }
 
 pub(crate) fn ids(

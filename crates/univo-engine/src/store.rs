@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use univo_core::{Error, PreparedRecord, RecordId, Result, Schema};
+use univo_core::{Error, PreparedRecord, RecordId, RecordView, Records, Result, Schema};
 
 /// Prepared records in stable slots. Tombstones retain their data until the
 /// owning search index compacts; secondary indexes filter the active mask.
@@ -15,7 +15,7 @@ pub struct RecordStore {
     id: u64,
     schema: Schema,
     max_records: usize,
-    records: Vec<PreparedRecord>,
+    kept: Kept,
     /// The slot of each active ID; empty between two batches when `for_reports`.
     ids: HashMap<RecordId, usize>,
     for_reports: bool,
@@ -25,6 +25,49 @@ pub struct RecordStore {
     second: Option<usize>,
 }
 
+/// The records of a store, by slot.
+#[derive(Debug)]
+enum Kept {
+    /// Each on its own, to be searched, replaced and saved.
+    Rows(Vec<PreparedRecord>),
+    /// Together, in far less memory, for one report.
+    Columns(Records),
+}
+
+impl Kept {
+    fn len(&self) -> usize {
+        match self {
+            Self::Rows(records) => records.len(),
+            Self::Columns(records) => records.len(),
+        }
+    }
+
+    #[inline]
+    fn get(&self, slot: usize) -> RecordView<'_> {
+        match self {
+            Self::Rows(records) => RecordView::Row(&records[slot]),
+            Self::Columns(records) => records.get(slot),
+        }
+    }
+}
+
+/// Adds the records of `parts` to `kept`, in order, one field per thread inside
+/// a Rayon pool, with room for `expected` in all, 0 when unknown.
+///
+/// # Errors
+///
+/// Those of [`Records::join`].
+pub fn join_records(kept: &mut Records, parts: Vec<Records>, expected: usize) -> Result<()> {
+    kept.join(parts, expected, |columns, add| {
+        use rayon::prelude::*;
+        if rayon::current_thread_index().is_some() {
+            columns.into_par_iter().for_each(add);
+        } else {
+            columns.into_iter().for_each(add);
+        }
+    })
+}
+
 impl RecordStore {
     pub fn new(schema: Schema, max_records: usize) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -32,7 +75,7 @@ impl RecordStore {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             schema,
             max_records,
-            records: Vec::new(),
+            kept: Kept::Rows(Vec::new()),
             ids: HashMap::new(),
             for_reports: false,
             active: Vec::new(),
@@ -41,18 +84,20 @@ impl RecordStore {
         }
     }
 
-    /// Keeps the IDs in their records only, once each batch is checked: a
-    /// report never looks a record up by its ID.
+    /// Keeps the IDs of an empty store in their records only, once each batch
+    /// is checked: a report never looks a record up by its ID. The records are
+    /// kept in columns.
     pub(crate) fn for_reports(&mut self) {
         self.for_reports = true;
         self.ids = HashMap::new();
+        self.kept = Kept::Columns(Records::new(&self.schema));
     }
 
     /// The active records of the source being filled, with their slots.
-    fn filled(&self) -> impl Iterator<Item = (usize, &PreparedRecord)> {
-        let slots = self.second.unwrap_or(0)..self.records.len();
+    fn filled(&self) -> impl Iterator<Item = (usize, RecordView<'_>)> {
+        let slots = self.second.unwrap_or(0)..self.len();
         let slots = slots.filter(|&slot| self.active[slot]);
-        slots.map(|slot| (slot, &self.records[slot]))
+        slots.map(|slot| (slot, self.record(slot)))
     }
 
     /// The records appended from here on are those of a second source, to be
@@ -60,7 +105,7 @@ impl RecordStore {
     /// source says nothing of the same ID in the other. For a store that
     /// serves reports: removing by ID only knows the second source.
     pub(crate) fn begin_second(&mut self) {
-        self.second = Some(self.records.len());
+        self.second = Some(self.len());
         self.ids = HashMap::new();
     }
 
@@ -72,7 +117,7 @@ impl RecordStore {
     /// The active slots from which a report reads pairs, each once, with
     /// those from [`Self::partners_from`] on.
     pub(crate) fn queries(&self) -> Vec<usize> {
-        let end = self.second.unwrap_or(self.records.len());
+        let end = self.second.unwrap_or(self.len());
         self.active_slots().take_while(|&slot| slot < end).collect()
     }
 
@@ -96,7 +141,7 @@ impl RecordStore {
 
     /// Whether two records are one record given twice: the same ID, unless
     /// two sources are linked.
-    pub(crate) fn same_id(&self, left: &PreparedRecord, right: &PreparedRecord) -> bool {
+    pub(crate) fn same_id(&self, left: RecordView<'_>, right: RecordView<'_>) -> bool {
         self.second.is_none() && left.id().is_some() && left.id() == right.id()
     }
 
@@ -133,15 +178,21 @@ impl RecordStore {
     }
 
     pub fn len(&self) -> usize {
-        self.records.len()
+        self.kept.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.records.is_empty()
+        self.len() == 0
     }
 
-    pub fn get(&self, slot: usize) -> Option<&PreparedRecord> {
-        self.records.get(slot)
+    pub fn get(&self, slot: usize) -> Option<RecordView<'_>> {
+        (slot < self.len()).then(|| self.record(slot))
+    }
+
+    /// The record at `slot`, which must be below [`Self::len`].
+    #[inline]
+    pub fn record(&self, slot: usize) -> RecordView<'_> {
+        self.kept.get(slot)
     }
 
     pub fn active_len(&self) -> usize {
@@ -234,7 +285,7 @@ impl RecordStore {
     fn remove_slot(&mut self, slot: usize) {
         self.active[slot] = false;
         self.live -= 1;
-        if let Some(id) = self.records[slot].id() {
+        if let Some(id) = self.kept.get(slot).id() {
             self.ids.remove(id);
         }
     }
@@ -247,9 +298,17 @@ impl RecordStore {
             + self.active.capacity()
     }
 
-    /// The records, by slot.
+    /// The records, by slot, of a store whose records can be searched one by
+    /// one. One that only serves reports has them in columns, and none here:
+    /// [`Self::record`] reads both.
     pub fn records(&self) -> &[PreparedRecord] {
-        &self.records
+        match &self.kept {
+            Kept::Rows(records) => records,
+            Kept::Columns(records) => {
+                debug_assert!(records.is_empty(), "records kept in columns");
+                &[]
+            }
+        }
     }
 
     /// Appends `records` as the next slots and returns them. The whole
@@ -261,12 +320,48 @@ impl RecordStore {
     /// at the offending record, `state.schema_mismatch` for a record
     /// prepared with another schema and `record.duplicate_id` for an ID
     /// already stored or repeated in the batch.
-    pub fn append(&mut self, records: Vec<PreparedRecord>) -> Result<Range<usize>> {
-        let start = self.records.len();
-        let end = start.saturating_add(records.len());
-        if records.len() > self.max_records.saturating_sub(self.live) {
+    pub fn append(&mut self, mut records: Vec<PreparedRecord>) -> Result<Range<usize>> {
+        let slots = self.admit(records.len(), |index| RecordView::Row(&records[index]))?;
+        match &mut self.kept {
+            Kept::Rows(kept) => kept.append(&mut records),
+            Kept::Columns(kept) => records
+                .into_iter()
+                .try_for_each(|record| kept.push(record))?,
+        }
+        self.activate(slots.len());
+        Ok(slots)
+    }
+
+    /// [`Self::append`] for records in columns, to a store that only serves
+    /// reports.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::append`], and `parameter.option` for another store.
+    pub(crate) fn append_columns(&mut self, records: Records) -> Result<Range<usize>> {
+        if !matches!(self.kept, Kept::Columns(_)) {
+            return Err(Error::invalid_option("records", "an index for reports"));
+        }
+        let slots = self.admit(records.len(), |index| records.get(index))?;
+        if let Kept::Columns(kept) = &mut self.kept {
+            join_records(kept, vec![records], 0)?;
+        }
+        self.activate(slots.len());
+        Ok(slots)
+    }
+
+    /// Checks that `count` records can be the next slots, which it returns,
+    /// and takes their IDs.
+    fn admit<'a>(
+        &mut self,
+        count: usize,
+        record: impl Fn(usize) -> RecordView<'a>,
+    ) -> Result<Range<usize>> {
+        let start = self.len();
+        let end = start.saturating_add(count);
+        if count > self.max_records.saturating_sub(self.live) {
             return Err(Error::index_capacity(
-                self.live.saturating_add(records.len()),
+                self.live.saturating_add(count),
                 self.max_records,
             ));
         }
@@ -276,12 +371,12 @@ impl RecordStore {
                 let ids = ids.filter_map(|(slot, record)| Some((record.id()?.clone(), slot)));
                 self.ids = ids.collect();
             }
-            self.ids.reserve(records.len());
+            self.ids.reserve(count);
         }
-        for (index, record) in records.iter().enumerate() {
-            let refused = if !record.is_prepared_with(&self.schema) {
+        for index in 0..count {
+            let refused = if !record(index).is_prepared_with(&self.schema) {
                 Error::schema_mismatch()
-            } else if let Some(id) = record.id() {
+            } else if let Some(id) = record(index).id() {
                 match self.ids.entry(id.clone()) {
                     Entry::Vacant(free) => {
                         free.insert(start + index);
@@ -294,21 +389,24 @@ impl RecordStore {
             };
             // The IDs inserted so far were new: without them, the store is
             // as it was.
-            for id in records[..index].iter().filter_map(PreparedRecord::id) {
+            for id in (0..index).filter_map(|index| record(index).id()) {
                 self.ids.remove(id);
             }
             if self.for_reports {
                 self.ids = HashMap::new();
             }
-            return Err(refused.with_record(index, record.id().cloned()));
+            return Err(refused.with_record(index, record(index).id().cloned()));
         }
-        self.active.extend(std::iter::repeat_n(true, records.len()));
-        self.live += records.len();
-        self.records.extend(records);
+        Ok(start..end)
+    }
+
+    /// Marks the last `count` records active.
+    fn activate(&mut self, count: usize) {
+        self.active.extend(std::iter::repeat_n(true, count));
+        self.live += count;
         if self.for_reports {
             self.ids = HashMap::new();
         }
-        Ok(start..end)
     }
 }
 

@@ -1,6 +1,6 @@
 # Reports larger than memory
 
-Status: a plan, with the first step begun. Nothing here is an API yet. The goal is a complete report on 10 million records, then 100 million, on one machine with 16 GiB of memory, at most 9 GiB of it for Univo. The pairs, scores and probabilities stay those of the [exact search](search.md): an approximate mode would be a separate, explicit choice.
+Status: a plan, with the first two steps half done. Nothing here is an API yet. The goal is a complete report on 10 million records, then 100 million, on one machine with 16 GiB of memory, at most 9 GiB of it for Univo. The pairs, scores and probabilities stay those of the [exact search](search.md): an approximate mode would be a separate, explicit choice.
 
 ## Where memory goes today
 
@@ -8,10 +8,10 @@ Synthetic persons with six text fields, read from an Arrow table, `find(min_prob
 
 | Records | After `add` | Peak of the report |
 | --- | --- | --- |
-| 1,000,000 | 761 | 1,362 |
-| 2,000,000 | 678 | 1,252 |
+| 1,000,000 | 425 | 978 |
+| 2,000,000 | 396 | 954 |
 
-Extrapolated, not measured: 12 to 13 GiB at 10 million records. That does not fit, and time alone would not make it fit.
+Extrapolated, not measured: about 9 GiB at 10 million records, above the table and before the matches. That does not fit yet.
 
 One text field is far smaller, and 10 million names are [measured](../development/performance.md#ten-million-names): 58 s in lexical mode at a minimum of 0.8, 16 s in edit mode at 0.85, for a process of 4.2 GiB. Real place names, which match far more, take up to 7.9 GiB.
 
@@ -21,6 +21,7 @@ What was done so far, [measured](../development/performance.md#memory-of-large-r
 - **Trigrams take 4 bytes** in most texts instead of 8 ([lexical search](lexical-search.md)).
 - **Short texts keep no trigrams.** Those of a text of at most 64 characters took more memory than the text. They are read from it when it is compared or filed. How common each value is takes 4 bytes per record, not a table by value.
 - **Freed memory goes back to the system** between the steps of a report on 131,072 records or more. On Linux with glibc, it otherwise stays in the process, where Python cannot use it for the matches.
+- **Records are kept in columns** in a temporary index: at the peak, [over a fifth less for persons, more than half less for names](../development/performance.md#records-in-columns).
 - **Matches share their strings.**
 - **Matches stay in Rust until they are read**, as Python objects or as an [Arrow stream](../reference/api.md#a-report-as-a-table) of batches of 65,536.
 
@@ -28,7 +29,7 @@ What was done so far, [measured](../development/performance.md#memory-of-large-r
 
 Each step gives the same report as the one before, on the same data, and is measured at 1 million records before the next size.
 
-1. **Records in columns.** The report [by value](search.md#pairs-by-value) already works on one number of 4 bytes for each field of each record, and on the distinct values. The prepared records are kept beside them only for the last comparison and the explanations. A temporary index can keep the numbers, the IDs and each distinct value once, and recompute the trigrams of a text, 4 bytes each, when a comparison asks for them. *Target: at most 500 bytes per record at the peak, so that 10 million fit in 5 GiB.*
+1. **Records in columns.** *Half done.* A temporary index without a semantic field keeps, for each field, one number of 4 bytes per record, each value once (32 bytes and its text), and the trigrams of long texts only (`crates/univo-core/src/records.rs`). The same comparisons read a record kept this way or on its own. What is left at the peak is around them: the report [by value](search.md#pairs-by-value) numbers the values again, counts them by record, and keeps a summary of 64 bytes for each text, whose signature it also copies for its own bounds. *Target: at most 500 bytes per record at the peak, so that 10 million fit in 5 GiB.*
 2. **Results as a stream.** *Half done.* An Arrow stream gives the matches in batches, to Polars, PyArrow, DuckDB or a Parquet writer, and [reading it](../development/performance.md#matches-read-as-a-table) takes no more memory for more matches. The report itself still holds every match in Rust, a few hundred bytes each: they must be written as they are found. *Target: memory that does not grow with the number of matches.*
 3. **Input as a stream.** Batches of an Arrow stream are read once and released, which `add` already does. A reader of files must then be accepted without its table being in memory. *Target: the table is never held.*
 4. **Work in shards.** *Begun for one text field:* the keys of the [join](lexical-search.md#all-pairs) are filed part by part in memory, never all at once. A pair is kept by the first field that proposes it, a rule that reads the two records only. The lists of one field, for a range of its values, are therefore a unit of work that needs nothing from the others and never repeats their pairs. The numbers of the records are written to files in a directory the caller chooses, sorted by the value of each field, and a shard reads its part. *Target: a peak that follows the memory budget the caller sets, not the number of records.*

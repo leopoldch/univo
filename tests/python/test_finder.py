@@ -613,6 +613,22 @@ def test_large_batches_are_prepared_the_same_whatever_the_threads() -> None:
         assert report.matches == single.search(query).matches
 
 
+@pytest.mark.parametrize("threads", [1, 4])
+@pytest.mark.parametrize("position", [0, 1, 600, 8191, 8192, 8999])
+def test_a_report_locates_the_first_invalid_record(threads: int, position: int) -> None:
+    schema = Schema(id_field="id", fields={"name": Text()})
+    finder = Finder(schema=schema, threads=threads, offline=True)
+    # Neither the text of a name nor, for the second, a value at all.
+    for invalid in (5, object()):
+        records: list[dict[str, object]] = [{"id": row, "name": f"n{row}"} for row in range(9000)]
+        records[position]["name"] = invalid
+        records[-1]["name"] = invalid
+        for report in (finder.find, finder.group):
+            with pytest.raises(InvalidRecordError) as caught:
+                report(records)
+            assert caught.value.record_index == position
+
+
 def _failing_after(records: list[dict[str, object]]) -> Iterator[dict[str, object]]:
     yield from records
     raise RuntimeError("source")

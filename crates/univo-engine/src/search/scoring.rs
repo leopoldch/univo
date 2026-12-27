@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use univo_core::{
-    Comparison, Error, PreparedRecord, RecordId, Result, Schema, Signal, compare_with_vectors,
+    Comparison, Error, RecordId, RecordView, Result, Schema, Signal, compare_with_vectors,
     has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
 };
 
@@ -89,7 +89,7 @@ impl SearchIndex {
         if !self.store().is_active(slot) || slot < query.min_slot || Some(slot) == query.slot {
             return Ok(Candidate::Excluded);
         }
-        let record = &self.store().records()[slot];
+        let record = self.store().record(slot);
         if self.store().same_id(query.record, record) {
             return Ok(Candidate::Excluded);
         }
@@ -117,7 +117,7 @@ impl SearchIndex {
     /// The explanation of a match [`Self::qualifying`] scored, computed
     /// again: only the matches kept are explained.
     fn explain(&self, query: &Query<'_>, slot: usize, score: f32) -> Result<Comparison> {
-        let record = &self.store().records()[slot];
+        let record = self.store().record(slot);
         let vectors = self
             .vectors
             .as_ref()
@@ -235,7 +235,7 @@ impl SearchIndex {
             self.schema(),
             query.record,
             &query.vectors,
-            &self.store().records()[right],
+            self.store().record(right),
             &vectors,
         )?;
         for (field, similarity) in found.into_iter().flatten().enumerate() {
@@ -256,7 +256,7 @@ impl SearchIndex {
             self.schema(),
             query.record,
             &query.vectors,
-            &self.store().records()[right],
+            self.store().record(right),
             &vectors,
         )
     }
@@ -304,7 +304,7 @@ impl SearchIndex {
         options: SearchOptions,
         result: &mut SearchResult,
     ) -> Result<()> {
-        let records = self.store().records();
+        let store = self.store();
         let mut kept: BinaryHeap<Ranked<'_>> =
             BinaryHeap::with_capacity(options.limit.min(1024).saturating_add(1));
         self.score_each(
@@ -315,7 +315,7 @@ impl SearchIndex {
             &mut |slot, score| {
                 let candidate = Ranked {
                     score,
-                    id: records[slot].id(),
+                    id: store.record(slot).id(),
                     slot,
                 };
                 if kept.len() < options.limit {
@@ -436,7 +436,7 @@ impl Eq for Ranked<'_> {}
 
 /// Whole-record equality is a proof of normalized equality even if the
 /// encoder knows none of the text. Missing fields remain missing evidence.
-fn exact_evidence(schema: &Schema, record: &PreparedRecord, comparison: &mut Comparison) {
+fn exact_evidence(schema: &Schema, record: RecordView<'_>, comparison: &mut Comparison) {
     let mut total = 0.0f64;
     let mut backed = 0.0f64;
     for ((field, value), evidence) in schema
@@ -447,7 +447,7 @@ fn exact_evidence(schema: &Schema, record: &PreparedRecord, comparison: &mut Com
     {
         let weight = f64::from(field.kind.weight());
         total += weight;
-        if has_value(field, value) {
+        if has_value(field, &value) {
             evidence.similarity = Some(1.0);
             evidence.signal = Signal::Exact;
             evidence.evidence = 1.0;

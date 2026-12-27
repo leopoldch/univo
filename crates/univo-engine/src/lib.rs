@@ -38,7 +38,7 @@ pub use search::{
     CheckOrAdd, Decision, LaneCounts, QueryEncoder, SEARCH_VERSION, SearchIndex, SearchMatch,
     SearchOptions, SearchResult,
 };
-pub use store::RecordStore;
+pub use store::{RecordStore, join_records};
 pub use vectors::{FieldVectors, RecordVectors, embed_records, embed_records_cached, is_embedded};
 pub use weighted::{Label, LabelsUse, Learned, WeightedMatch, WeightedOptions, WeightedReport};
 

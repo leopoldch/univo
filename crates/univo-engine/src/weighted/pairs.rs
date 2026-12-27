@@ -39,8 +39,8 @@ use std::sync::{Mutex, PoisonError};
 
 use rustc_hash::FxBuildHasher;
 use univo_core::{
-    CLOSE_SIMILARITY, CompactTexts, FieldKind, FieldState, Level, NormalizedValue,
-    PARTIAL_SIMILARITY, Result, TextMode, field_similarity, has_value, partition_fingerprint,
+    CLOSE_SIMILARITY, CompactTexts, FieldKind, Level, NormalizedValue, PARTIAL_SIMILARITY, Result,
+    StateView, TextMode, ValueView, field_similarity, has_value, partition_fingerprint,
 };
 
 use super::{Kept, Ranked, Scale, WeightedOptions};
@@ -98,6 +98,9 @@ const PARTIAL: u8 = 1 << Level::Partial as u8;
 /// Cost of a pair of records with alike values, whose lists are short and
 /// each in its own place in memory, a pair of a list of equal values being 1.
 const ALIKE_COST: f32 = 12.0;
+/// Records for each value, at least, for its texts to be bounded from a table
+/// by value.
+const SHARED: usize = 4;
 /// Records from which a list is compared by batches.
 const SHORT: usize = 8;
 /// Records of a value from which the short lists of those alike it are
@@ -140,7 +143,8 @@ struct Classes {
 struct Block {
     /// The number of a missing value is that of the values of the field.
     numbers: Vec<Vec<u32>>,
-    /// Of the fields whose alike values are not all known.
+    /// Of the fields whose alike values are not all known, and whose texts
+    /// are not in [`Report::shared`].
     texts: Vec<Option<TextBlock>>,
 }
 
@@ -417,19 +421,19 @@ impl Values {
         use rayon::prelude::*;
         let fields = index.schema().fields().len();
         let described = &index.schema().fields()[field];
-        let records = index.store().records();
+        let store = index.store();
         let contained = &index.contained()[field];
-        let mut keyed: Vec<(u64, u64, u32)> = collect(records.len(), |range| {
+        let mut keyed: Vec<(u64, u64, u32)> = collect(store.len(), |range| {
             range
                 .filter(|&slot| index.store().is_active(slot))
                 .filter_map(|slot| {
-                    let prepared = &records[slot].fields()[field];
-                    let key = has_value(described, prepared)
+                    let prepared = store.record(slot).field(field);
+                    let key = has_value(described, &prepared)
                         .then(|| prepared.value_key())
                         .flatten()?;
                     // Slots are below 2^30, checked by the caller.
                     #[allow(clippy::cast_possible_truncation)]
-                    Some((partition_fingerprint(&records[slot]), key, slot as u32))
+                    Some((partition_fingerprint(store.record(slot)), key, slot as u32))
                 })
                 .collect()
         });
@@ -460,7 +464,7 @@ impl Values {
                 let first = keyed[places.start].2 as usize;
                 for &(_, _, slot) in &keyed[places] {
                     let slot = slot as usize;
-                    let keys = records[slot].fields()[field].acronym_keys();
+                    let keys = store.record(slot).field(field).acronym_keys();
                     let initials = if keys.initials == [0; 2] { 0 } else { INITIALS };
                     let within = if contained.holds(slot) { WITHIN } else { 0 };
                     #[allow(clippy::cast_possible_truncation)] // Fewer values than slots.
@@ -553,6 +557,9 @@ struct Report<'a> {
     lexical: Vec<Option<usize>>,
     /// The values of each field by number; none for a field that is no text.
     texts: Vec<CompactTexts>,
+    /// What bounds the texts of each field where many records share one, by
+    /// number: few enough to be read from there for each of a list.
+    shared: Vec<Option<TextBlock>>,
     /// Fields in the order the bounds of a block read them: those whose
     /// difference takes the most away first.
     order: Vec<usize>,
@@ -607,12 +614,16 @@ impl SearchIndex {
         if schema.iter().any(|field| semantic(&field.kind)) {
             return Ok(None);
         }
-        let records = self.store().records();
-        let object = collect(records.len(), |range| {
+        let store = self.store();
+        let object = collect(store.len(), |range| {
             let found = range.into_iter().any(|slot| {
-                let mut fields = records[slot].fields().iter();
-                fields
-                    .any(|field| matches!(field.state, FieldState::Exact(NormalizedValue::Map(_))))
+                let mut fields = store.record(slot).fields();
+                fields.any(|field| {
+                    matches!(
+                        field.state,
+                        StateView::Exact(ValueView::Other(NormalizedValue::Map(_)))
+                    )
+                })
             });
             if found { vec![()] } else { Vec::new() }
         });
@@ -634,8 +645,9 @@ impl<'a> Report<'a> {
     /// record: those of a field with more are read as they are found.
     fn pairs(&mut self, most_alike: usize) -> Result<Kept> {
         self.texts = self.texts();
+        self.shared = self.shared();
         self.searches = self.searches();
-        (self.plans, self.lanes) = self.plan(self.index.store().records().len());
+        (self.plans, self.lanes) = self.plan(self.index.store().len());
         let mut too_many = Vec::new();
         for field in 0..self.fields {
             let alike = match self.lexical[field] {
@@ -669,9 +681,9 @@ impl<'a> Report<'a> {
     ) -> Self {
         use rayon::prelude::*;
         let fields = index.schema().fields().len();
-        let records = index.store().records();
+        let store = index.store();
         let numbers: Vec<AtomicU32> = std::iter::repeat_with(|| AtomicU32::new(NONE))
-            .take(records.len() * fields)
+            .take(store.len() * fields)
             .collect();
         let mut values = Vec::with_capacity(fields);
         for field in 0..fields {
@@ -716,6 +728,7 @@ impl<'a> Report<'a> {
                 .map(|field| field.bits.map(single))
                 .collect(),
             texts: Vec::new(),
+            shared: Vec::new(),
             lexical,
             order,
             searches: Vec::new(),
@@ -726,7 +739,7 @@ impl<'a> Report<'a> {
 
     /// The distinct texts of each field, by number.
     fn texts(&self) -> Vec<CompactTexts> {
-        let records = self.index.store().records();
+        let store = self.index.store();
         let compact = |field: usize| {
             if self.lexical[field].is_none() {
                 return CompactTexts::default();
@@ -734,12 +747,28 @@ impl<'a> Report<'a> {
             let values = &self.values[field];
             let described = &self.index.schema().fields()[field];
             let parts = collect(values.len(), |range| {
-                let first = range.map(|value| &*records[values.first(value)].fields()[field]);
+                let first = range.map(|value| store.record(values.first(value)).field(field));
                 vec![CompactTexts::new(described, first)]
             });
             CompactTexts::join(parts)
         };
         (0..self.fields).map(compact).collect()
+    }
+
+    /// The bounds of [`Self::shared`], with that of a missing value last.
+    fn shared(&self) -> Vec<Option<TextBlock>> {
+        let shared = |(field, values): (usize, &Values)| {
+            let position = self.lexical[field]?;
+            if values.len() > values.slots.len() / SHARED {
+                return None;
+            }
+            #[allow(clippy::cast_possible_truncation)] // Slots are below 2^30.
+            let firsts = (0..values.len()).map(|value| values.first(value) as u32);
+            let mut texts = TextBlock::default();
+            self.index.lexical[position].fill(&mut texts, &firsts.collect::<Vec<_>>(), false);
+            Some(texts)
+        };
+        self.values.iter().enumerate().map(shared).collect()
     }
 
     /// What finding the values alike one costs, for each field: the entries
@@ -762,9 +791,7 @@ impl<'a> Report<'a> {
             let queries = (0..values.len()).step_by(values.len().div_ceil(SEARCHED).max(1));
             let searched = queries.len().max(1);
             let read: usize = queries
-                .filter_map(|value| {
-                    join.entries_read(lexical, &store.records()[values.first(value)])
-                })
+                .filter_map(|value| join.entries_read(lexical, store.record(values.first(value))))
                 .sum();
             ENTRY_COST * single_count(read) * single_count(stride) / single_count(searched)
         };
@@ -810,7 +837,7 @@ impl<'a> Report<'a> {
             for slot in range {
                 looks.clear();
                 looks.extend((0..self.fields).map(|field| self.look(slot, field)));
-                let record = &self.index.store().records()[slot];
+                let record = self.index.store().record(slot);
                 looks.push(Look {
                     held: self
                         .index
@@ -1070,6 +1097,9 @@ impl<'a> Report<'a> {
                     for (other, level) in self.alike[field].of(value) {
                         self.list(field, other as usize, level, lists);
                     }
+                    if lists.is_empty() {
+                        continue;
+                    }
                     while lefts.len() >= GATHERED && self.gather(field, lists, gathered) {
                         let others = (&*gathered.slots, &gathered.block, &*gathered.lists);
                         let state = (&mut *marks, &mut kept);
@@ -1140,24 +1170,32 @@ impl<'a> Report<'a> {
         !slots.is_empty()
     }
 
-    /// Whether the records of `field` read each level.
+    /// Whether the record at each place of the lists of `field` reads each
+    /// level against each class, one bit each.
     fn readings(&self, field: usize) -> [Vec<u16>; 3] {
-        [Level::Equal, Level::Close, Level::Partial].map(|level| self.reading(field, level))
-    }
-
-    /// Whether the record at each place of the lists of `field` reads `level`
-    /// against each class, one bit each.
-    fn reading(&self, field: usize, level: Level) -> Vec<u16> {
-        let slots = &self.values[field].slots;
-        let classes = 0..self.classes.held.len();
-        collect(slots.len(), |places| {
-            let read = |&slot: &u32| {
-                classes.clone().fold(0, |read, class| {
-                    let lanes = self.lanes(slot as usize, class)[field];
-                    read | u16::from(lanes >> level as u8 & 1) << class
-                })
+        // Many records share a plan: what it reads is gathered once.
+        let classes = self.classes.held.len();
+        let plans = self.lanes.len() / (classes * self.fields).max(1);
+        let read: Vec<[u16; 3]> = collect(plans, |range| {
+            let read = |plan: usize| {
+                let mut read = [0; 3];
+                let lanes = &self.lanes[plan * classes * self.fields..];
+                for (class, lanes) in lanes.chunks_exact(self.fields).take(classes).enumerate() {
+                    for (level, read) in read.iter_mut().enumerate() {
+                        *read |= u16::from(lanes[field] >> level & 1) << class;
+                    }
+                }
+                read
             };
-            slots[places].iter().map(read).collect()
+            range.map(read).collect()
+        });
+        let slots = &self.values[field].slots;
+        [Level::Equal, Level::Close, Level::Partial].map(|level| {
+            collect(slots.len(), |places| {
+                let slots = slots[places].iter();
+                let plan = |&slot: &u32| self.plans[slot as usize] as usize;
+                slots.map(|slot| read[plan(slot)][level as usize]).collect()
+            })
         })
     }
 
@@ -1406,7 +1444,7 @@ impl<'a> Report<'a> {
             numbers.extend([missing; BATCH]);
         }
         for (field, texts) in block.texts.iter_mut().enumerate() {
-            let known = field == lane || self.alike[field].complete;
+            let known = field == lane || self.alike[field].complete || self.shared[field].is_some();
             if let Some(position) = self.lexical[field].filter(|_| !known) {
                 let texts = texts.get_or_insert_default();
                 self.index.lexical[position].fill(texts, slots, parallel);
@@ -1473,12 +1511,18 @@ impl<'a> Report<'a> {
                 break;
             }
             let field = bound.field;
-            let (Some(position), Some(texts)) = (self.lexical[field], &block.texts[field]) else {
+            let others = &block.numbers[field][first..first + BATCH];
+            let (signatures, sizes) = match (&self.shared[field], &block.texts[field]) {
+                _ if self.alike[field].complete => continue,
+                (Some(texts), _) => texts.read(|place| (others[place] & VALUE) as usize),
+                (None, Some(texts)) => texts.read(|place| first + place),
+                (None, None) => continue,
+            };
+            let Some(position) = self.lexical[field] else {
                 continue;
             };
             let index = &self.index.lexical[position];
-            let similar = index.most_similar_block(left, texts, first);
-            let others = &block.numbers[field][first..first + BATCH];
+            let similar = index.most_similar_block(left, (&signatures, &sizes));
             #[allow(clippy::cast_possible_truncation)]
             let missing = self.values[field].len() as u32;
             let [partial, close] = [PARTIAL_SIMILARITY, CLOSE_SIMILARITY].map(lane_threshold);
@@ -1696,9 +1740,8 @@ impl<'a> Report<'a> {
     ) -> Result<Vec<(u32, Level)>> {
         let values = &self.values[field];
         let store = self.index.store();
-        let records = store.records();
         let first = values.first(value as usize);
-        let query = &records[first];
+        let query = store.record(first);
         let lexical = &self.index.lexical[position];
         let (every, from) = (usize::MAX, if later { first + 1 } else { 0 });
         // A removed record has no number.
@@ -1745,8 +1788,8 @@ impl<'a> Report<'a> {
             .filter_map(|other| {
                 // Not that of the search alone: distinct words lower it.
                 let compare = || {
-                    let other = &records[values.first(other as usize)];
-                    field_similarity(described, &query.fields()[field], &other.fields()[field])
+                    let other = store.record(values.first(other as usize));
+                    field_similarity(described, &query.field(field), &other.field(field))
                 };
                 let similarity = match &compact {
                     Some(compact) => compact.similarity(other as usize, threshold, compare),
@@ -1867,7 +1910,7 @@ impl<'a> Report<'a> {
         }
         // Then from the texts themselves: few pairs are left. The exact weight
         // tells for the fields from the 65th on.
-        let records = self.index.store().records();
+        let store = self.index.store();
         for &field in self.order.iter().filter(|&&field| field < 64) {
             let (x, y) = (a[field], b[field]);
             if told >> field & 1 == 1
@@ -1881,8 +1924,8 @@ impl<'a> Report<'a> {
             }
             let described = &self.index.schema().fields()[field];
             let compare = || {
-                let [left, right] = [left, right].map(|slot| &records[slot].fields()[field]);
-                field_similarity(described, left, right)
+                let [left, right] = [left, right].map(|slot| store.record(slot).field(field));
+                field_similarity(described, &left, &right)
             };
             let texts = &self.texts[field];
             let [x, y] = [x, y].map(|number| (number & VALUE) as usize);
@@ -2014,8 +2057,9 @@ mod tests {
         };
         let mut report = Report::new(&index, &scale, 1.0, options);
         report.texts = report.texts();
+        report.shared = report.shared();
         let values = &report.values[0];
-        let records = index.store().records();
+        let store = index.store();
         let position = report.lexical[0].unwrap();
         let filed = |slot: usize| {
             let number = report.numbers(slot)[0];
@@ -2030,14 +2074,14 @@ mod tests {
                 let alike = |other: usize| {
                     let slot = values.first(other);
                     let field = &index.schema().fields()[0];
-                    let [a, b] = [first, slot].map(|slot| &records[slot].fields()[0]);
-                    let mut similarity = field_similarity(field, a, b)?;
+                    let [a, b] = [first, slot].map(|slot| store.record(slot).field(0));
+                    let mut similarity = field_similarity(field, &a, &b)?;
                     if threshold < 0.8 && similarity < 0.7 && index.contains(0, first, slot) {
                         similarity = PARTIAL_SIMILARITY;
                     }
                     let kept = other != value
                         && similarity >= threshold
-                        && records[slot].partition() == records[first].partition()
+                        && store.record(slot).partition() == store.record(first).partition()
                         && (!later || slot > first);
                     #[allow(clippy::cast_possible_truncation)]
                     kept.then(|| (other as u32, Level::of(similarity, || false)))
@@ -2053,8 +2097,8 @@ mod tests {
                     found.sort_unstable_by_key(|&(other, _)| other);
                     assert_eq!(found, expected, "{value} {threshold} {later}");
                 }
-                let text = |value: usize| records[values.first(value)].fields()[0].state.clone();
-                let short = |state| matches!(state, FieldState::Text(text) if text.len() == 5);
+                let text = |value: usize| store.record(values.first(value)).field(0).state;
+                let short = |state| matches!(state, StateView::Text(text) if text.len() == 5);
                 let others = expected.iter().map(|&(other, _)| other as usize);
                 let held = |&other: &usize| index.contains(0, first, values.first(other));
                 contained += others.clone().filter(held).count();
@@ -2079,6 +2123,7 @@ mod tests {
         };
         let mut report = Report::new(&index, &scale, 1.0, options);
         report.texts = report.texts();
+        report.shared = report.shared();
         let position = report.lexical[0].unwrap();
         let count = report.values[0].len();
         let (partial, close) = (Some(Level::Partial), Some(Level::Close));
@@ -2192,6 +2237,47 @@ mod tests {
     }
 
     #[test]
+    fn joins_within_lists_are_built_when_they_spare_more_than_they_cost() {
+        let index = persons(300, TextMode::Lexical, false);
+        let slots = index.store().queries();
+        let scale = index.scale(index.fit_weights(&slots, false).unwrap().0);
+        let options = WeightedOptions {
+            min_probability: scale.weights.probability(7.0),
+            limit: usize::MAX,
+            max_entries: usize::MAX,
+            every_lane: false,
+        };
+        let mut report = Report::new(&index, &scale, 7.0, options);
+        report.texts = report.texts();
+        report.shared = report.shared();
+        report.searches = report.searches();
+        (report.plans, report.lanes) = report.plan(index.store().records().len());
+        // Nothing is known yet of the values alike each one.
+        report.alike = (0..report.fields).map(|_| Alike::default()).collect();
+        // The lists are short here: reading them through a join costs nothing.
+        (report.through.least, report.through.cost) = (4, 0.0);
+        let town = 3;
+        let mut may = vec![true; report.fields];
+        may[town] = false;
+        let mut worth = |built: f32, may: &[bool]| {
+            report.through.built = built;
+            report.worth_joining(town, may)
+        };
+        assert_eq!(worth(0.0, &may), may);
+        // Here the others make up for any one of them: without all but one, none
+        // spares anything.
+        let spared = worth(1e-3, &may);
+        assert!(spared.contains(&true) && !spared[town], "{spared:?}");
+        assert!(!worth(1e9, &may).contains(&true));
+        assert!(!worth(1e-3, &vec![false; may.len()]).contains(&true));
+        // Values that are known are looked up: a join would never be searched.
+        for (alike, values) in report.alike.iter_mut().zip(&report.values) {
+            alike.known = vec![Some(Level::Partial); values.len()];
+        }
+        assert!(!report.worth_joining(town, &may).contains(&true));
+    }
+
+    #[test]
     fn pairs_are_the_same_whatever_is_kept_and_read_at_once() {
         same_pairs(&persons(600, TextMode::Lexical, false));
     }
@@ -2243,6 +2329,7 @@ mod tests {
                     least: 2,
                     cost: 0.0,
                     selective,
+                    built: 0.0,
                 };
                 let settings = [None, Some(every_list(f32::MAX)), Some(every_list(0.0))];
                 for through in settings {

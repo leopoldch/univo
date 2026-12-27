@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use univo_core::{
-    FieldState, NormalizedValue, PreparedRecord, Result, has_value, partition_fingerprint,
+    NormalizedValue, RecordView, Result, StateView, ValueView, has_value, partition_fingerprint,
     value_fingerprint,
 };
 
@@ -28,23 +28,23 @@ pub(crate) struct ValueIndex {
 }
 
 /// The keys a record's field value is found under.
-fn keys(store: &RecordStore, record: &PreparedRecord, field: usize) -> Vec<u64> {
-    let prepared = &record.fields()[field];
-    if !has_value(&store.schema().fields()[field], prepared) {
+fn keys(store: &RecordStore, record: RecordView<'_>, field: usize) -> Vec<u64> {
+    let prepared = record.field(field);
+    if !has_value(&store.schema().fields()[field], &prepared) {
         return Vec::new();
     }
-    match &prepared.state {
-        FieldState::Exact(NormalizedValue::Map(entries)) if entries.is_empty() => {
+    match prepared.state {
+        StateView::Exact(ValueView::Other(NormalizedValue::Map(entries))) if entries.is_empty() => {
             vec![EMPTY_OBJECT]
         }
-        FieldState::Exact(NormalizedValue::Map(entries)) => {
+        StateView::Exact(ValueView::Other(NormalizedValue::Map(entries))) => {
             let mut keys = Vec::new();
             leaves(entries, &mut Vec::new(), &mut keys);
             keys.sort_unstable();
             keys.dedup();
             keys
         }
-        FieldState::Exact(value) => vec![value_fingerprint(value)],
+        StateView::Exact(value) => vec![value_fingerprint(value)],
         _ => Vec::new(),
     }
 }
@@ -84,7 +84,8 @@ impl ValueIndex {
 
     /// Indexes the records appended to `store` since the last update.
     pub(crate) fn update(&mut self, store: &RecordStore) -> Result<()> {
-        for (slot, record) in store.records().iter().enumerate().skip(self.indexed) {
+        for slot in self.indexed..store.len() {
+            let record = store.record(slot);
             let slot = u32::try_from(slot)
                 .map_err(|_| univo_core::Error::index_capacity(slot + 1, u32::MAX as usize))?;
             let partition = partition_fingerprint(record);
@@ -105,7 +106,7 @@ impl ValueIndex {
     }
 
     /// The posting lists of the query's value, rarest first.
-    pub(crate) fn lists(&self, store: &RecordStore, query: &PreparedRecord) -> Vec<&[u32]> {
+    pub(crate) fn lists(&self, store: &RecordStore, query: RecordView<'_>) -> Vec<&[u32]> {
         let partition = partition_fingerprint(query);
         let mut lists: Vec<&[u32]> = keys(store, query, self.field)
             .into_iter()

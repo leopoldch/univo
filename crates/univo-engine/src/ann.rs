@@ -5,7 +5,7 @@ use std::ops::Range;
 use fast_hnsw::{Builder, Hnsw, hnsw::PruneStrategy};
 use serde::{Deserialize, Serialize};
 use univo_core::{
-    Error, NormalizedValue, PreparedRecord, Result, partition_fingerprint, semantic_similarity,
+    Error, NormalizedValue, RecordView, Result, partition_fingerprint, semantic_similarity,
 };
 
 use crate::{RecordStore, RecordVectors};
@@ -101,7 +101,7 @@ struct Graph {
     indexed: usize,
 }
 impl Graph {
-    fn new(record: &PreparedRecord, indexed: usize) -> Self {
+    fn new(record: RecordView<'_>, indexed: usize) -> Self {
         Self {
             partition: record.partition().into(),
             index: Builder::new()
@@ -167,7 +167,7 @@ impl AnnIndex {
         slots: Range<usize>,
     ) {
         for slot in slots {
-            let record = &store.records()[slot];
+            let record = store.record(slot);
             let partition = partition_fingerprint(record);
             let partition_slots = &partitions[&partition];
             if partition_slots.len() < MIN_PARTITION {
@@ -192,7 +192,7 @@ impl AnnIndex {
                     let mut graph = Graph::new(record, store.len());
                     for &slot in partition_slots {
                         if store.is_active(slot as usize)
-                            && store.records()[slot as usize].partition() == record.partition()
+                            && store.record(slot as usize).partition() == record.partition()
                             && let Some(vector) = vectors.get(slot as usize)
                         {
                             graph.insert(vector, slot);
@@ -241,7 +241,7 @@ impl AnnIndex {
     pub(crate) fn candidates(
         &self,
         store: &RecordStore,
-        query: (&PreparedRecord, &[f32]),
+        query: (RecordView<'_>, &[f32]),
         field: usize,
         threshold: f32,
         options: AnnOptions,
@@ -256,7 +256,7 @@ impl AnnIndex {
     fn expand(
         &self,
         store: &RecordStore,
-        (query, vector): (&PreparedRecord, &[f32]),
+        (query, vector): (RecordView<'_>, &[f32]),
         field: usize,
         threshold: f32,
         options: AnnOptions,
@@ -299,7 +299,7 @@ impl AnnIndex {
                 }
                 for &slot in &graph.slots[point.id] {
                     let slot = slot as usize;
-                    let record = &store.records()[slot];
+                    let record = store.record(slot);
                     if slot < min_slot
                         || Some(slot) == exclude_slot
                         || !store.is_active(slot)
@@ -354,6 +354,7 @@ mod tests {
     use super::*;
     use fast_hnsw::distance::Distance;
     use std::hash::{Hash, Hasher};
+    use univo_core::PreparedRecord;
     use univo_core::{FieldPath, Map, Schema, Text, Value, prepare};
 
     fn record(schema: &Schema, id: i64, tenant: &str) -> PreparedRecord {
@@ -390,7 +391,7 @@ mod tests {
     fn comparison_budget_includes_ann_levels_and_adaptive_retries() {
         let schema = Schema::strings();
         let record = prepare(&schema, &Value::Str("same".into())).unwrap();
-        let mut graph = Graph::new(&record, 0);
+        let mut graph = Graph::new((&record).into(), 0);
         for slot in 0u16..100 {
             graph.insert(&[f32::from(slot), 1.0], u32::from(slot));
         }
@@ -412,7 +413,7 @@ mod tests {
     fn vector_hash_collisions_do_not_share_graph_rows() {
         let schema = Schema::strings();
         let record = prepare(&schema, &Value::Str("same".into())).unwrap();
-        let mut graph = Graph::new(&record, 0);
+        let mut graph = Graph::new((&record).into(), 0);
         graph.insert(&[1.0, 0.0], 0);
         // Force the next vector hash to propose node 0.
         let mut hash = std::hash::DefaultHasher::new();
@@ -453,7 +454,7 @@ mod tests {
         let records: Vec<_> = (0..SLOTS)
             .map(|slot| record(&schema, i64::from(slot), "a"))
             .collect();
-        let mut graph = Graph::new(&records[0], 0);
+        let mut graph = Graph::new((&records[0]).into(), 0);
         for slot in 0..SLOTS {
             // One slot in three shares the vector of the previous one: nodes
             // with several slots, so that candidates can saturate mid-node.
@@ -499,7 +500,7 @@ mod tests {
                         let search = |reuse| {
                             ann.expand(
                                 &store,
-                                (&query, &vector),
+                                ((&query).into(), &vector),
                                 0,
                                 threshold,
                                 options,
@@ -539,9 +540,9 @@ mod tests {
         let a = record(&schema, 0, "a");
         let b = record(&schema, 1, "b");
         let query = record(&schema, -1, "a");
-        let mut own = Graph::new(&a, 0);
+        let mut own = Graph::new((&a).into(), 0);
         own.insert(&[1.0, 0.0], 0);
-        let mut foreign = Graph::new(&b, 0);
+        let mut foreign = Graph::new((&b).into(), 0);
         foreign.insert(&[1.0, 0.0], 1);
         let mut ann = AnnIndex::default();
         ann.graphs
@@ -551,7 +552,7 @@ mod tests {
         assert_eq!(
             ann.candidates(
                 &store,
-                (&query, &[1.0, 0.0]),
+                ((&query).into(), &[1.0, 0.0]),
                 0,
                 0.8,
                 AnnOptions::default(),

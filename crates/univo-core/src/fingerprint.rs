@@ -10,6 +10,7 @@ use std::hash::Hasher;
 use rustc_hash::FxHasher;
 
 use crate::normalize::{NormalizedValue, Transforms, push_nfc};
+use crate::records::ValueView;
 use crate::schema::{ExactNormalizer, FieldKind};
 use crate::value::Value;
 
@@ -84,6 +85,23 @@ pub(crate) fn normalized(input: &NormalizedValue) -> u64 {
     let mut hasher = FxHasher::default();
     write_normalized(&mut hasher, input);
     hasher.finish()
+}
+
+/// [`normalized`] of a value kept elsewhere.
+pub(crate) fn value_view(input: ValueView<'_>) -> u64 {
+    let mut hasher = FxHasher::default();
+    write_view(&mut hasher, input);
+    hasher.finish()
+}
+
+pub(crate) fn write_view(hasher: &mut FxHasher, input: ValueView<'_>) {
+    match input {
+        ValueView::Str(text) => {
+            hasher.write_u8(STR);
+            write_str(hasher, text);
+        }
+        ValueView::Other(value) => write_normalized(hasher, value),
+    }
 }
 
 pub(crate) fn write_str(hasher: &mut FxHasher, text: &str) {

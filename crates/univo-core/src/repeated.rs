@@ -34,8 +34,9 @@ pub struct RepeatedTexts {
     parts: Vec<Part>,
 }
 
+/// What was met of one part of a field.
 #[derive(Debug, Default)]
-struct Part {
+pub struct Part {
     left_alone: AtomicBool,
     met: Mutex<Met>,
 }
@@ -74,6 +75,11 @@ impl RepeatedTexts {
         Self {
             parts: std::iter::repeat_with(Part::default).take(parts).collect(),
         }
+    }
+
+    /// What it holds, in parts that several threads can free.
+    pub fn into_parts(self) -> Vec<Part> {
+        self.parts
     }
 
     /// What `make` gives for `text`, the text of the field `field`: made now,

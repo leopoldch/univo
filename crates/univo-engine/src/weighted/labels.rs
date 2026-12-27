@@ -112,7 +112,7 @@ impl SearchIndex {
         for slot in store.active_slots() {
             let source = usize::from(second.is_some_and(|second| slot >= second));
             let position = RecordId::Int(i64::try_from(self.position(slot)).unwrap_or(i64::MAX));
-            let id = store.records()[slot].id().unwrap_or(&position);
+            let id = store.record(slot).id().unwrap_or(&position);
             if let Some(found) = slots[source].get_mut(id) {
                 *found = Some(slot);
             }

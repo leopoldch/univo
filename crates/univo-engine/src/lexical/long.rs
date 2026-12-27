@@ -307,7 +307,7 @@ impl<'a> Class<'a> {
         let mut sums = vec![0u16; texts.len() * parts];
         let mut partitions = vec![0; texts.len()];
         let fill = |((sums, partition), &(_, slot)): ((&mut [u16], &mut u64), &(u32, u32))| {
-            let record = &store.records()[slot as usize];
+            let record = store.record(slot as usize);
             *partition = partition_fingerprint(record);
             let Some(indexed) = indexed_text(record, index.field) else {
                 return;

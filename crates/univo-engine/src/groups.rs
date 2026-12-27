@@ -164,22 +164,22 @@ impl SearchIndex {
     /// first record, with the score of their members together.
     pub(crate) fn exact_groups(&self, min_score: f32) -> Result<Exact> {
         let schema = self.schema();
-        let records = self.store().records();
+        let store = self.store();
         let mut buckets: HashMap<u64, Vec<Vec<usize>>> = HashMap::new();
         let mut singletons = Vec::new();
         for slot in self.store().active_slots() {
             // Never an exact match, whatever its bucket holds: scanning the
             // bucket for each blank record would be quadratic.
-            if !has_exact_evidence(schema, &records[slot])? {
+            if !has_exact_evidence(schema, store.record(slot))? {
                 singletons.push(vec![slot]);
                 continue;
             }
             let groups = buckets
-                .entry(exact_fingerprint(schema, &records[slot])?)
+                .entry(exact_fingerprint(schema, store.record(slot))?)
                 .or_default();
             let mut joined = None;
             for (index, group) in groups.iter().enumerate() {
-                if is_exact_match(schema, &records[group[0]], &records[slot])? {
+                if is_exact_match(schema, store.record(group[0]), store.record(slot))? {
                     joined = Some(index);
                     break;
                 }
@@ -191,7 +191,7 @@ impl SearchIndex {
         }
         let mut exact = Exact {
             groups: Vec::new(),
-            node: vec![usize::MAX; records.len()],
+            node: vec![usize::MAX; store.len()],
             sizes: HashMap::new(),
             inner: HashMap::new(),
         };

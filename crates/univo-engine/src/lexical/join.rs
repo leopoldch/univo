@@ -52,7 +52,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use univo_core::{MAX_EDIT_CHARS, PreparedRecord, partition_fingerprint};
+use univo_core::{MAX_EDIT_CHARS, RecordView, partition_fingerprint};
 use univo_simd::{Near, Tagged, exclusive_bits, keep_near, read_ahead};
 
 use super::long::LongPairs;
@@ -340,7 +340,7 @@ impl Asked {
             let first = part * (TASK_RECORDS / 32);
             let last = (first + TASK_RECORDS / 32).min(queries.len());
             for &slot in &queries[first..last] {
-                let query = &store.records()[slot as usize];
+                let query = store.record(slot as usize);
                 let Some(indexed) = indexed_text(query, index.field) else {
                     continue;
                 };
@@ -527,7 +527,7 @@ impl LexicalJoin {
         let active = |slot: usize| store.is_active(slot);
         let all = (Vec::new(), from, None);
         let every = (index, store, threshold);
-        let most = (FILED_EACH * store.records().len()).clamp(FILED_AT_LEAST, FILED);
+        let most = (FILED_EACH * store.len()).clamp(FILED_AT_LEAST, FILED);
         Self::build_ahead(every, (&active, 1), 1, all, most)
     }
 
@@ -631,7 +631,7 @@ impl LexicalJoin {
         (groups, from, queries): (Vec<u32>, usize, Option<&[u32]>),
         most: usize,
     ) -> Option<Self> {
-        let slots = store.records().len();
+        let slots = store.len();
         let picked = pick(slots, filed);
         let picked = picked.as_deref();
         let every = Filed {
@@ -675,11 +675,10 @@ impl LexicalJoin {
         let edited = index.rule == Rule::Edit;
         let many = threshold >= COUPLED_AT && keyed.places().saturating_mul(share) >= COUPLED_FROM;
         let frequencies = counters(1 << FREQUENCY_BITS);
-        let records = store.records();
-        let each = |filed: &Filed<'_>, visit: &(dyn Fn(usize, &PreparedRecord) + Sync)| {
+        let each = |filed: &Filed<'_>, visit: &(dyn Fn(usize, RecordView<'_>) + Sync)| {
             for_each_range(filed.places(), &|range| {
                 for slot in range.filter_map(|place| filed.at(place)) {
-                    visit(slot, &records[slot]);
+                    visit(slot, store.record(slot));
                 }
             });
         };
@@ -854,7 +853,7 @@ impl LexicalJoin {
             if found.is_full() {
                 return;
             }
-            let query = &store.records()[slot];
+            let query = store.record(slot);
             let partition = partition_fingerprint(query);
             let from = store.partners_from(slot);
             let search = self.found(index, (query, Some(slot)), partition, usize::MAX, from);
@@ -899,7 +898,7 @@ impl LexicalJoin {
         // Their segments, by rank.
         let mut found = vec![Vec::new(); MAX_EDIT_CHARS + 1];
         for (slot, chars) in sampled {
-            let record = &store.records()[slot];
+            let record = store.record(slot);
             if let Some(text) =
                 indexed_text(record, index.field).and_then(|found| Rolling::new(found.text))
             {
@@ -965,7 +964,7 @@ impl LexicalJoin {
                     |two: bool| {
                         let mut keys = Vec::with_capacity(texts.len() * (distance + 1));
                         for &slot in texts {
-                            let record = &store.records()[slot];
+                            let record = store.record(slot);
                             let text = indexed_text(record, index.field);
                             let Some(text) = text.and_then(|found| Rolling::new(found.text)) else {
                                 continue;
@@ -1037,7 +1036,7 @@ impl LexicalJoin {
                 |two: bool| {
                     let mut keys = Vec::with_capacity(sets.len() * ranks);
                     for &slot in sets {
-                        let record = &store.records()[slot];
+                        let record = store.record(slot);
                         let Some(indexed) = indexed_text(record, index.field) else {
                             continue;
                         };
@@ -1165,7 +1164,7 @@ impl LexicalJoin {
     /// The keys `record` is filed under, with what a match by each shares.
     fn for_each_key(
         &self,
-        (record, slot): (&PreparedRecord, usize),
+        (record, slot): (RecordView<'_>, usize),
         index: &LexicalIndex,
         visit: &mut dyn FnMut(u64, Kind),
     ) {
@@ -1436,7 +1435,7 @@ impl LexicalJoin {
     pub(crate) fn entries_read(
         &self,
         index: &LexicalIndex,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
     ) -> Option<usize> {
         let Some(indexed) = indexed_text(query, index.field) else {
             return Some(0);
@@ -1470,7 +1469,7 @@ impl LexicalJoin {
         &self,
         index: &LexicalIndex,
         store: &RecordStore,
-        (query, slot): (&PreparedRecord, Option<usize>),
+        (query, slot): (RecordView<'_>, Option<usize>),
         threshold: f32,
         max_entries: usize,
         min_slot: usize,
@@ -1495,7 +1494,7 @@ impl LexicalJoin {
     fn verify(
         &self,
         (index, store): (&LexicalIndex, &RecordStore),
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         slots: &[u32],
         visit: &mut dyn FnMut(LexicalMatch),
     ) -> usize {
@@ -1507,7 +1506,7 @@ impl LexicalJoin {
         let mut verified = 0;
         for &slot in slots {
             let slot = slot as usize;
-            let candidate = &store.records()[slot];
+            let candidate = store.record(slot);
             if candidate.partition() != query.partition() {
                 continue;
             }
@@ -1532,7 +1531,7 @@ impl LexicalJoin {
     pub(crate) fn candidates(
         &self,
         index: &LexicalIndex,
-        (query, slot): (&PreparedRecord, Option<usize>),
+        (query, slot): (RecordView<'_>, Option<usize>),
         max_entries: usize,
         min_slot: usize,
     ) -> Option<(Vec<u32>, usize)> {
@@ -1558,7 +1557,7 @@ impl LexicalJoin {
     pub(crate) fn candidates_within(
         &self,
         index: &LexicalIndex,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         group: u32,
     ) -> Vec<u32> {
         let partition = group_partition(partition_fingerprint(query), group);
@@ -1571,7 +1570,7 @@ impl LexicalJoin {
     fn found(
         &self,
         index: &LexicalIndex,
-        (query, slot): (&PreparedRecord, Option<usize>),
+        (query, slot): (RecordView<'_>, Option<usize>),
         partition: u64,
         max_entries: usize,
         min_slot: usize,
@@ -2300,11 +2299,11 @@ mod tests {
         let threshold = join.threshold;
         let records = store.records();
         for (slot, query) in records.iter().enumerate() {
-            let expected: Vec<_> = indexed_text(query, 0)
+            let expected: Vec<_> = indexed_text(query.into(), 0)
                 .into_iter()
                 .flat_map(|own| {
                     records.iter().enumerate().filter_map(move |(slot, other)| {
-                        let found = indexed_text(other, 0)?;
+                        let found = indexed_text(other.into(), 0)?;
                         let (similarity, signal) = if index.rule == Rule::Edit {
                             let similarity = full_edit_similarity(own.text, found.text);
                             (similarity, univo_core::Signal::EditDistance)
@@ -2323,12 +2322,12 @@ mod tests {
                 })
                 .collect();
             for from in [0, slot + 1] {
-                let search = (query, Some(slot));
+                let search = (query.into(), Some(slot));
                 let found = join.search_from(index, store, search, threshold, usize::MAX, from);
                 // Long texts by edit distance may be left to the index.
                 assert!(found.is_some() || index.rule == Rule::Edit && join.long.is_none());
                 let found = found.unwrap_or_else(|| {
-                    let found = index.search_from(store, query, threshold, usize::MAX, from);
+                    let found = index.search_from(store, query.into(), threshold, usize::MAX, from);
                     let mut found = found.unwrap();
                     found.matches.sort_by_key(|found| found.slot);
                     found
@@ -2576,7 +2575,7 @@ mod tests {
                     assert!(join.ahead.is_some() && join.parts.entries.len() > 2);
                     assert_eq!(join.one_way, effort > 0 && !linked);
                     for slot in store.active_slots().filter(|&slot| slot < from || !linked) {
-                        let query = (&store.records()[slot], Some(slot));
+                        let query = (store.record(slot), Some(slot));
                         let later = store.partners_from(slot);
                         let search = |join: &LexicalJoin, most| {
                             join.search_from(&index, &store, query, threshold, most, later)
@@ -2652,7 +2651,7 @@ mod tests {
                 assert_eq!(join.ahead.is_some(), is_kept, "{} records", store.len());
                 for slot in 0..store.len() {
                     let search = |join: &LexicalJoin| {
-                        let query = (&store.records()[slot], Some(slot));
+                        let query = (store.record(slot), Some(slot));
                         let later = store.partners_from(slot);
                         join.search_from(&index, &store, query, 0.8, usize::MAX, later)
                     };
@@ -2679,7 +2678,7 @@ mod tests {
             assert!(few.slots.len() * 2 < all.slots.len());
             let mut matches = 0;
             for slot in queries {
-                let query = (&store.records()[slot as usize], Some(slot as usize));
+                let query = (store.record(slot as usize), Some(slot as usize));
                 let search = |join: &LexicalJoin| {
                     let found = join.search_from(&index, &store, query, threshold, usize::MAX, 0);
                     found.unwrap().matches
@@ -2712,16 +2711,16 @@ mod tests {
             let join = within(groups.clone()).unwrap();
             let mut matches = 0;
             for (left, query) in store.records().iter().enumerate() {
-                let Some(own) = indexed_text(query, 0) else {
+                let Some(own) = indexed_text(query.into(), 0) else {
                     continue;
                 };
                 let text = own.text;
                 let mut compared = Compared::new(index.rule, own);
                 for group in 0..3 {
-                    let found = join.candidates_within(&index, query, group);
+                    let found = join.candidates_within(&index, query.into(), group);
                     assert!(found.is_sorted());
                     for (right, other) in store.records().iter().enumerate() {
-                        let Some(other_text) = indexed_text(other, 0) else {
+                        let Some(other_text) = indexed_text(other.into(), 0) else {
                             continue;
                         };
                         let other_text = (other_text, index.outlines.entry(right));
@@ -2821,13 +2820,13 @@ mod tests {
         index.release_lists();
         let lists = index.lists_for(&store, &queries, usize::MAX).unwrap();
         for &left in &queries {
-            let query = &store.records()[left];
+            let query = store.record(left);
             let text = indexed_text(query, 0).map_or("", |found| found.text);
             let mut expected = Vec::new();
             for (right, other) in store.records().iter().enumerate() {
                 let Some(Indexed {
                     text: other_text, ..
-                }) = indexed_text(other, 0)
+                }) = indexed_text(other.into(), 0)
                 else {
                     continue;
                 };
@@ -2836,7 +2835,9 @@ mod tests {
                     continue;
                 }
                 assert!(index.may_reach(left, right, threshold));
-                assert!(index.most_similar_block(left, &block, right)[0] >= threshold);
+                let (signatures, sizes) = block.read(|place| right + place);
+                let most = index.most_similar_block(left, (&signatures, &sizes));
+                assert!(most[0] >= threshold);
                 if query.partition() == other.partition() {
                     expected.push((right, similarity));
                 }
@@ -2875,7 +2876,7 @@ mod tests {
                     continue;
                 }
                 let search = |join: &LexicalJoin| {
-                    let query = (query, Some(slot));
+                    let query = (query.into(), Some(slot));
                     let found = join.search_from(&index, &store, query, threshold, usize::MAX, 0);
                     found.unwrap().matches
                 };
@@ -2925,7 +2926,7 @@ mod tests {
             // Each text and its edited copy, from both sides.
             assert_eq!(check(&store, &index, &join), texts.len(), "{threshold}");
             for (slot, query) in store.records().iter().enumerate() {
-                let found = index.search_from(&store, query, threshold, usize::MAX, 0);
+                let found = index.search_from(&store, query.into(), threshold, usize::MAX, 0);
                 let mut found: Vec<_> = found.unwrap().matches.iter().map(|m| m.slot).collect();
                 found.sort_unstable();
                 assert_eq!(found, [slot & !1, slot | 1], "{threshold}");
@@ -3074,7 +3075,7 @@ mod tests {
                     continue;
                 }
                 // Only the records filed, whatever the others.
-                let query = (&store.records()[slot], Some(slot));
+                let query = (store.record(slot), Some(slot));
                 let matches = |join: &LexicalJoin| {
                     let found = join.search_from(&index, &store, query, threshold, usize::MAX, 0);
                     found.unwrap().matches
@@ -3113,7 +3114,7 @@ mod tests {
         let (store, index) = store(&texts);
         let join =
             LexicalJoin::build(&index, &store, 0.8, (&|slot| store.is_active(slot), 1), 1).unwrap();
-        let query = &store.records()[0];
+        let query = store.record(0);
         let search = |threshold, entries| {
             join.search_from(&index, &store, (query, Some(0)), threshold, entries, 0)
         };
@@ -3161,7 +3162,7 @@ mod tests {
         let (store, index) = store(&texts);
         let join = LexicalJoin::build(&index, &store, 0.8, (&|_| true, 1), 0).unwrap();
         let search = |slot: usize| {
-            let query = &store.records()[slot];
+            let query = store.record(slot);
             join.search_from(&index, &store, (query, Some(slot)), 0.8, usize::MAX, 0)
         };
         assert!(search(1).is_none());

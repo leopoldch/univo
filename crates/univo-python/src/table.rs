@@ -6,17 +6,14 @@ use std::sync::Arc;
 use pyo3::exceptions::{PyException, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyCapsule, PyDict, PyList};
-use rayon::prelude::*;
 use univo_core::{
-    Error, FieldPath, Limits, Map, PreparedRecord, Profile, RepeatedTexts, Schema, Seen, Value,
-    prepare_repeated,
+    Error, FieldPath, Limits, Map, Profile, RepeatedTexts, Schema, Seen, Value, prepare_repeated,
 };
 use univo_simd::arrow::{Cell, Column, Stream, StreamError, Type};
 
 use crate::errors::to_py_err;
-use crate::pool::run;
 use crate::profile::not_an_object;
-use crate::schema::{Selected, child_path, selected};
+use crate::schema::{Batch, Selected, child_path, selected};
 
 /// Rows prepared between two checks for an interruption.
 const WINDOW: usize = 1 << 16;
@@ -117,9 +114,10 @@ pub(crate) fn batch(
     schema: &Schema,
     stream: Stream,
     max: usize,
+    records: Batch,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> + Sync,
-) -> PyResult<Vec<PreparedRecord>> {
-    py.detach(|| read(schema, stream, max, &workers))
+) -> PyResult<Batch> {
+    py.detach(|| read(schema, stream, max, records, &workers))
         .map_err(|failure| raised(py, failure))
 }
 
@@ -186,12 +184,12 @@ fn read(
     schema: &Schema,
     mut stream: Stream,
     max: usize,
+    mut records: Batch,
     workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>>,
-) -> Result<Vec<PreparedRecord>, Failure> {
+) -> Result<Batch, Failure> {
     let keys = selected(schema, |_| ())?;
     check_columns(&*stream.rows_type()?, &keys)?;
     let repeated = RepeatedTexts::new(schema);
-    let mut records: Vec<PreparedRecord> = Vec::new();
     while let Some(batch) = stream.next_batch()? {
         let rows = batch.rows()?;
         let one = |row: usize| {
@@ -200,18 +198,12 @@ fn read(
         };
         // A row above the capacity is refused after the errors before it.
         let len = rows.len().min(max - records.len());
+        let first = records.len();
         for start in (0..len).step_by(WINDOW) {
-            let window = start..len.min(start + WINDOW);
-            let prepared: Vec<_> = match workers(window.len())? {
-                Some(pool) => run(Some(&pool), || {
-                    window.into_par_iter().with_min_len(64).map(one).collect()
-                }),
-                None => window.map(one).collect(),
-            };
-            for record in prepared {
-                let position = records.len();
-                records.push(record.map_err(|error| error.with_record(position, None))?);
-            }
+            let count = WINDOW.min(len - start);
+            let pool = workers(count)?;
+            let sizes = (count, first + len);
+            records.extend(schema, sizes, pool.as_deref(), |at| one(start + at))?;
             #[allow(clippy::redundant_closure_for_method_calls)] // The lifetimes need it.
             Python::attach(|py| py.check_signals()).map_err(Failure::Python)?;
         }
@@ -219,7 +211,8 @@ fn read(
             return Err(Error::index_capacity(max.saturating_add(1), max).into());
         }
     }
-    Ok(records)
+    let pool = workers(records.len())?;
+    Ok(records.finish(Some(repeated), pool.as_deref()))
 }
 
 /// Refuses a table without a selected column, or with two selected ones of
