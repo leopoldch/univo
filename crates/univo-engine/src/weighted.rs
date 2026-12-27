@@ -43,11 +43,15 @@ use univo_core::{
 };
 
 mod entities;
+mod labels;
 mod pairs;
 
 pub use entities::Learned;
+pub(crate) use labels::Labels;
+pub use labels::{Label, LabelsUse};
 
 use crate::SearchIndex;
+use crate::lexical::Lists;
 use crate::search::{Candidates, Draws, lane_threshold, one_in};
 
 /// Pairs taken at random to count chance agreement.
@@ -201,6 +205,13 @@ struct Scale {
 }
 
 impl Scale {
+    /// Reads from the weights what all-different fields can add.
+    fn set_different(&mut self) {
+        let fields = self.weights.fields.iter();
+        let bits = fields.map(|field| field.bits[Level::Different as usize].max(0.0));
+        self.different = bits.sum();
+    }
+
     /// How many active records hold the value of `field` in the record at
     /// `slot`, and the share of the other records it is; `None` without a
     /// value.
@@ -340,6 +351,16 @@ fn is_object(index: &SearchIndex, field: usize, slot: usize) -> bool {
     )
 }
 
+/// The records whose candidates weights are learned from, and how to read them.
+struct Learning {
+    sample: Vec<usize>,
+    exhaustive: bool,
+    lists: Vec<Option<Lists>>,
+    /// Whether a field can veto a pair.
+    vetoes: bool,
+    lexical: Vec<Option<usize>>,
+}
+
 impl SearchIndex {
     /// Every pair of stored records that is one entity with a probability
     /// of at least `options.min_probability`, by weights learned from the
@@ -385,9 +406,10 @@ impl SearchIndex {
         let queries = self.store().queries();
         // Learned from the lanes in either mode, so that an exhaustive report
         // decides by the same weights and checks which pairs are read.
-        let (weights, fit) = self.fit_weights(&self.learned_from(), false)?;
+        let (weights, mut fit) = self.fit_weights(&self.learned_from(), false)?;
         crate::search::release_after(self.store().len());
-        let scale = self.scale(weights);
+        let mut scale = self.scale(weights);
+        self.apply_labels(&mut scale, &mut fit)?;
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;
@@ -491,13 +513,8 @@ impl SearchIndex {
         Ok(kept)
     }
 
-    /// Explains the pairs kept.
-    fn weighted_report(
-        &self,
-        kept: Kept,
-        scale: &Scale,
-        learned: Learned,
-    ) -> Result<WeightedReport> {
+    /// Each pair of `ranked`, explained.
+    fn explained(&self, ranked: &[Ranked], scale: &Scale) -> Result<Vec<WeightedMatch>> {
         let explain = |ranked: &Ranked| {
             Ok(WeightedMatch {
                 left: ranked.left,
@@ -508,12 +525,21 @@ impl SearchIndex {
                 comparison: self.explain_pair(ranked.left, ranked.right, ranked.score)?,
             })
         };
-        let ranked = kept.heap.into_sorted_vec();
-        let matches = if rayon::current_thread_index().is_some() {
-            ranked.par_iter().map(explain).collect::<Result<_>>()?
+        if rayon::current_thread_index().is_some() {
+            ranked.par_iter().map(explain).collect()
         } else {
-            ranked.iter().map(explain).collect::<Result<_>>()?
-        };
+            ranked.iter().map(explain).collect()
+        }
+    }
+
+    /// Explains the pairs kept.
+    fn weighted_report(
+        &self,
+        kept: Kept,
+        scale: &Scale,
+        learned: Learned,
+    ) -> Result<WeightedReport> {
+        let matches = self.explained(&kept.heap.into_sorted_vec(), scale)?;
         Ok(WeightedReport {
             matches,
             total_matches: kept.total,
@@ -532,41 +558,15 @@ impl SearchIndex {
     fn fit_weights(&self, queries: &[usize], exhaustive: bool) -> Result<(Weights, Fit)> {
         let chance = self.chance()?;
         let fields = self.schema().fields().len();
-        let sample: Vec<usize> = one_in(
-            queries.iter().copied(),
-            queries.len().div_ceil(FIT_QUERIES),
-            FIT_SEED,
-        )
-        .collect();
-        let vetoes = self.schema().fields().iter().any(
-            |field| matches!(&field.kind, FieldKind::Exact(exact) if exact.conflict == Conflict::Reject),
-        );
-        let lists: Vec<_> = if exhaustive {
-            Vec::new()
-        } else {
-            crate::in_parallel(self.lexical.len(), |position| {
-                self.lexical[position].lists_for(self.store(), &sample, FIT_ENTRIES)
-            })
-        };
-        let lexical = self.lexical_positions();
+        let learning = self.learning(queries, exhaustive);
+        let sample = &learning.sample;
         // The candidates as counts of their combinations of levels: memory
         // follows the combinations, not the pairs.
         let combinations = crate::fold_queries(
             sample.clone(),
             || (BTreeMap::<Box<[u8]>, u64>::new(), Vec::new()),
             |(mut combinations, mut rows), left| {
-                let (lane, entries) = (PARTIAL_SIMILARITY, FIT_ENTRIES);
-                let mut found = self.proposed(left, lane, entries, exhaustive, &lists)?;
-                if vetoes {
-                    let mut allowed = Vec::with_capacity(found.len());
-                    for right in found {
-                        if self.pair_score(left, right)?.is_some() {
-                            allowed.push(right);
-                        }
-                    }
-                    found = allowed;
-                }
-                self.level_codes(left, &found, &lexical, &mut rows)?;
+                self.learned_candidates(&learning, left, &mut rows)?;
                 for row in rows.chunks_exact(fields) {
                     match combinations.get_mut(row) {
                         Some(count) => *count += 1,
@@ -610,6 +610,57 @@ impl SearchIndex {
         #[allow(clippy::cast_precision_loss)]
         let pairs = compared as f64;
         Ok(Weights::fit(&chance, &rows, &counts, pairs))
+    }
+
+    /// What the candidates that weights are learned from are read with:
+    /// those of at most [`FIT_QUERIES`] records drawn over `queries`.
+    fn learning(&self, queries: &[usize], exhaustive: bool) -> Learning {
+        let sample: Vec<usize> = one_in(
+            queries.iter().copied(),
+            queries.len().div_ceil(FIT_QUERIES),
+            FIT_SEED,
+        )
+        .collect();
+        let lists = if exhaustive {
+            Vec::new()
+        } else {
+            crate::in_parallel(self.lexical.len(), |position| {
+                self.lexical[position].lists_for(self.store(), &sample, FIT_ENTRIES)
+            })
+        };
+        Learning {
+            sample,
+            exhaustive,
+            lists,
+            vetoes: self.schema().fields().iter().any(|field| {
+                matches!(&field.kind, FieldKind::Exact(exact) if exact.conflict == Conflict::Reject)
+            }),
+            lexical: self.lexical_positions(),
+        }
+    }
+
+    /// The candidates of the record at `left`, vetoed ones left out, and the
+    /// levels of each into `rows` ([`Self::level_codes`]).
+    fn learned_candidates(
+        &self,
+        learning: &Learning,
+        left: usize,
+        rows: &mut Vec<u8>,
+    ) -> Result<Vec<usize>> {
+        let (lane, entries) = (PARTIAL_SIMILARITY, FIT_ENTRIES);
+        let lists = &learning.lists;
+        let mut found = self.proposed(left, lane, entries, learning.exhaustive, lists)?;
+        if learning.vetoes {
+            let mut allowed = Vec::with_capacity(found.len());
+            for right in found {
+                if self.pair_score(left, right)?.is_some() {
+                    allowed.push(right);
+                }
+            }
+            found = allowed;
+        }
+        self.level_codes(left, &found, &learning.lexical, rows)?;
+        Ok(found)
     }
 
     /// The lexical index of each field, if it has one, by schema index.
@@ -826,11 +877,6 @@ impl SearchIndex {
 
     fn scale(&self, weights: Weights) -> Scale {
         let fields = self.schema().fields().len();
-        let different = weights
-            .fields
-            .iter()
-            .map(|field| field.bits[Level::Different as usize].max(0.0))
-            .sum();
         let records = self.store().records();
         let counted = crate::in_parallel(fields, |field| {
             // The first record of each value, which counts for all.
@@ -854,7 +900,7 @@ impl SearchIndex {
             (counts, valued)
         });
         let (counts, valued) = counted.into_iter().unzip();
-        Scale {
+        let mut scale = Scale {
             weights,
             valued,
             counts,
@@ -864,8 +910,10 @@ impl SearchIndex {
                 .iter()
                 .map(|field| matches!(field.kind, FieldKind::Exact(_)))
                 .collect(),
-            different,
-        }
+            different: 0.0,
+        };
+        scale.set_different();
+        scale
     }
 }
 
@@ -1037,6 +1085,7 @@ mod tests {
             m: [0.5; LEVELS],
             u: [0.1; LEVELS],
             bits,
+            labelled: 0.0,
         };
         let scale = index.scale(Weights {
             fields: vec![
@@ -1082,6 +1131,7 @@ mod tests {
             m: [0.25; LEVELS],
             u: [0.25; LEVELS],
             bits,
+            labelled: 0.0,
         };
         // Closeness weighs more than an equal common value, for the code
         // and for the contact alike; the name weighs nothing.

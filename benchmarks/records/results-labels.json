@@ -1,0 +1,817 @@
+{
+ "machine": "Ryzen 7 5800X3D, Linux x86-64",
+ "date": "2026-12-26",
+ "results": [
+  {
+   "tool": "univo",
+   "version": "1.0.2 and the commit that adds labels",
+   "dataset": "chicago",
+   "test": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.9521,
+     "recall": 0.8294,
+     "f1": 0.8865,
+     "f1_range": [
+      0.8845,
+      0.8898
+     ],
+     "f1_at_0.5": 0.8824
+    },
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.9282,
+     "recall": 0.8859,
+     "f1": 0.9062,
+     "f1_range": [
+      0.898,
+      0.9154
+     ],
+     "f1_at_0.5": 0.905
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.9322,
+     "recall": 0.8951,
+     "f1": 0.9132,
+     "f1_range": [
+      0.9048,
+      0.9196
+     ],
+     "f1_at_0.5": 0.9117
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9265,
+     "recall": 0.9063,
+     "f1": 0.9159,
+     "f1_range": [
+      0.9111,
+      0.9182
+     ],
+     "f1_at_0.5": 0.9159
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9176,
+     "recall": 0.9119,
+     "f1": 0.9144,
+     "f1_range": [
+      0.9059,
+      0.9201
+     ],
+     "f1_at_0.5": 0.9144
+    }
+   ],
+   "validation_f1": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "f1": 0.895
+    },
+    {
+     "answers": 0,
+     "minimum": 0.5,
+     "f1": 0.8886
+    },
+    {
+     "answers": 0,
+     "minimum": 0.7,
+     "f1": 0.8796
+    },
+    {
+     "answers": 0,
+     "minimum": 0.9,
+     "f1": 0.8755
+    },
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "f1": 0.917
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "f1": 0.9147
+    },
+    {
+     "answers": 10,
+     "minimum": 0.7,
+     "f1": 0.9123
+    },
+    {
+     "answers": 10,
+     "minimum": 0.9,
+     "f1": 0.8971
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "f1": 0.9136
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "f1": 0.9129
+    },
+    {
+     "answers": 20,
+     "minimum": 0.7,
+     "f1": 0.9135
+    },
+    {
+     "answers": 20,
+     "minimum": 0.9,
+     "f1": 0.9076
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "f1": 0.9164
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "f1": 0.917
+    },
+    {
+     "answers": 40,
+     "minimum": 0.7,
+     "f1": 0.9165
+    },
+    {
+     "answers": 40,
+     "minimum": 0.9,
+     "f1": 0.9113
+    },
+    {
+     "answers": 80,
+     "minimum": 0.3,
+     "f1": 0.9171
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "f1": 0.9176
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "f1": 0.9167
+    },
+    {
+     "answers": 80,
+     "minimum": 0.9,
+     "f1": 0.9156
+    }
+   ]
+  },
+  {
+   "tool": "dedupe",
+   "version": "3.0.3",
+   "dataset": "chicago",
+   "test": [
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.8957,
+     "recall": 0.8983,
+     "f1": 0.8957,
+     "f1_range": [
+      0.8256,
+      0.9333
+     ],
+     "f1_at_0.5": 0.8923
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.8203,
+     "recall": 0.9097,
+     "f1": 0.8427,
+     "f1_range": [
+      0.5892,
+      0.9468
+     ],
+     "f1_at_0.5": 0.8412
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9239,
+     "recall": 0.82,
+     "f1": 0.858,
+     "f1_range": [
+      0.7845,
+      0.91
+     ],
+     "f1_at_0.5": 0.858
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.8181,
+     "recall": 0.906,
+     "f1": 0.8394,
+     "f1_range": [
+      0.6167,
+      0.9332
+     ],
+     "f1_at_0.5": 0.8394
+    }
+   ],
+   "validation_f1": [
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "f1": 0.8667
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "f1": 0.8266
+    },
+    {
+     "answers": 10,
+     "minimum": 0.7,
+     "f1": 0.7636
+    },
+    {
+     "answers": 10,
+     "minimum": 0.9,
+     "f1": 0.3697
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "f1": 0.8599
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "f1": 0.8179
+    },
+    {
+     "answers": 20,
+     "minimum": 0.7,
+     "f1": 0.7443
+    },
+    {
+     "answers": 20,
+     "minimum": 0.9,
+     "f1": 0.3693
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "f1": 0.8537
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "f1": 0.8592
+    },
+    {
+     "answers": 40,
+     "minimum": 0.7,
+     "f1": 0.4225
+    },
+    {
+     "answers": 40,
+     "minimum": 0.9,
+     "f1": 0.0983
+    },
+    {
+     "answers": 80,
+     "minimum": 0.3,
+     "f1": 0.7612
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "f1": 0.7699
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "f1": 0.1745
+    },
+    {
+     "answers": 80,
+     "minimum": 0.9,
+     "f1": 0.1298
+    }
+   ]
+  },
+  {
+   "tool": "univo",
+   "version": "1.0.2 and the commit that adds labels",
+   "dataset": "restaurants",
+   "test": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.8293,
+     "recall": 0.5397,
+     "f1": 0.6538,
+     "f1_range": [
+      0.6538,
+      0.6538
+     ],
+     "f1_at_0.5": 0.6408
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 1.0,
+     "recall": 0.5397,
+     "f1": 0.701,
+     "f1_range": [
+      0.701,
+      0.701
+     ],
+     "f1_at_0.5": 0.701
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "runs": 5,
+     "precision": 0.8132,
+     "recall": 0.6222,
+     "f1": 0.7049,
+     "f1_range": [
+      0.6909,
+      0.7143
+     ],
+     "f1_at_0.5": 0.7148
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.878,
+     "recall": 0.5714,
+     "f1": 0.6923,
+     "f1_range": [
+      0.6923,
+      0.6923
+     ],
+     "f1_at_0.5": 0.6923
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "runs": 5,
+     "precision": 0.9767,
+     "recall": 0.6667,
+     "f1": 0.7925,
+     "f1_range": [
+      0.7925,
+      0.7925
+     ],
+     "f1_at_0.5": 0.8226
+    }
+   ],
+   "validation_f1": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "f1": 0.6667
+    },
+    {
+     "answers": 0,
+     "minimum": 0.5,
+     "f1": 0.6486
+    },
+    {
+     "answers": 0,
+     "minimum": 0.7,
+     "f1": 0.6486
+    },
+    {
+     "answers": 0,
+     "minimum": 0.9,
+     "f1": 0.6389
+    },
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "f1": 0.7617
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "f1": 0.7654
+    },
+    {
+     "answers": 10,
+     "minimum": 0.7,
+     "f1": 0.7557
+    },
+    {
+     "answers": 10,
+     "minimum": 0.9,
+     "f1": 0.6575
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "f1": 0.8281
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "f1": 0.8061
+    },
+    {
+     "answers": 20,
+     "minimum": 0.7,
+     "f1": 0.775
+    },
+    {
+     "answers": 20,
+     "minimum": 0.9,
+     "f1": 0.75
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "f1": 0.8421
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "f1": 0.8696
+    },
+    {
+     "answers": 40,
+     "minimum": 0.7,
+     "f1": 0.7952
+    },
+    {
+     "answers": 40,
+     "minimum": 0.9,
+     "f1": 0.775
+    },
+    {
+     "answers": 80,
+     "minimum": 0.3,
+     "f1": 0.7925
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "f1": 0.8602
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "f1": 0.8667
+    },
+    {
+     "answers": 80,
+     "minimum": 0.9,
+     "f1": 0.7105
+    }
+   ]
+  },
+  {
+   "tool": "dedupe",
+   "version": "3.0.3",
+   "dataset": "restaurants",
+   "test": [
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9152,
+     "recall": 0.8476,
+     "f1": 0.8774,
+     "f1_range": [
+      0.813,
+      0.9153
+     ],
+     "f1_at_0.5": 0.8774
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9863,
+     "recall": 0.8889,
+     "f1": 0.9348,
+     "f1_range": [
+      0.9231,
+      0.9421
+     ],
+     "f1_at_0.5": 0.9348
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9928,
+     "recall": 0.8762,
+     "f1": 0.9309,
+     "f1_range": [
+      0.9153,
+      0.9412
+     ],
+     "f1_at_0.5": 0.9309
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "runs": 5,
+     "precision": 0.9861,
+     "recall": 0.8953,
+     "f1": 0.9384,
+     "f1_range": [
+      0.9333,
+      0.9421
+     ],
+     "f1_at_0.5": 0.9384
+    }
+   ],
+   "validation_f1": [
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "f1": 0.8671
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "f1": 0.914
+    },
+    {
+     "answers": 10,
+     "minimum": 0.7,
+     "f1": 0.3456
+    },
+    {
+     "answers": 10,
+     "minimum": 0.9,
+     "f1": 0.1578
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "f1": 0.9495
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "f1": 0.9625
+    },
+    {
+     "answers": 20,
+     "minimum": 0.7,
+     "f1": 0.96
+    },
+    {
+     "answers": 20,
+     "minimum": 0.9,
+     "f1": 0.7981
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "f1": 0.9541
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "f1": 0.965
+    },
+    {
+     "answers": 40,
+     "minimum": 0.7,
+     "f1": 0.7725
+    },
+    {
+     "answers": 40,
+     "minimum": 0.9,
+     "f1": 0.7013
+    },
+    {
+     "answers": 80,
+     "minimum": 0.3,
+     "f1": 0.9714
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "f1": 0.9727
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "f1": 0.9618
+    },
+    {
+     "answers": 80,
+     "minimum": 0.9,
+     "f1": 0.8677
+    }
+   ]
+  },
+  {
+   "tool": "univo",
+   "version": "1.0.2 and the commit that adds labels",
+   "dataset": "historical_50k",
+   "test": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "runs": 2,
+     "precision": 0.9818,
+     "recall": 0.9166,
+     "f1": 0.9481,
+     "f1_range": [
+      0.9478,
+      0.9483
+     ],
+     "f1_at_0.5": 0.9466
+    },
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "runs": 2,
+     "precision": 0.9526,
+     "recall": 0.941,
+     "f1": 0.9467,
+     "f1_range": [
+      0.9421,
+      0.9513
+     ],
+     "f1_at_0.5": 0.9458
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "runs": 2,
+     "precision": 0.9559,
+     "recall": 0.9369,
+     "f1": 0.9463,
+     "f1_range": [
+      0.9458,
+      0.9468
+     ],
+     "f1_at_0.5": 0.9453
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "runs": 2,
+     "precision": 0.9393,
+     "recall": 0.9413,
+     "f1": 0.9403,
+     "f1_range": [
+      0.9399,
+      0.9407
+     ],
+     "f1_at_0.5": 0.9398
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "runs": 2,
+     "precision": 0.9321,
+     "recall": 0.9444,
+     "f1": 0.9381,
+     "f1_range": [
+      0.9353,
+      0.9409
+     ],
+     "f1_at_0.5": 0.9381
+    }
+   ],
+   "validation_f1": [
+    {
+     "answers": 0,
+     "minimum": 0.3,
+     "f1": 0.9444
+    },
+    {
+     "answers": 0,
+     "minimum": 0.5,
+     "f1": 0.9431
+    },
+    {
+     "answers": 0,
+     "minimum": 0.7,
+     "f1": 0.9409
+    },
+    {
+     "answers": 0,
+     "minimum": 0.9,
+     "f1": 0.9322
+    },
+    {
+     "answers": 10,
+     "minimum": 0.3,
+     "f1": 0.9485
+    },
+    {
+     "answers": 10,
+     "minimum": 0.5,
+     "f1": 0.9478
+    },
+    {
+     "answers": 10,
+     "minimum": 0.7,
+     "f1": 0.9466
+    },
+    {
+     "answers": 10,
+     "minimum": 0.9,
+     "f1": 0.9425
+    },
+    {
+     "answers": 20,
+     "minimum": 0.3,
+     "f1": 0.9474
+    },
+    {
+     "answers": 20,
+     "minimum": 0.5,
+     "f1": 0.9466
+    },
+    {
+     "answers": 20,
+     "minimum": 0.7,
+     "f1": 0.9452
+    },
+    {
+     "answers": 20,
+     "minimum": 0.9,
+     "f1": 0.9426
+    },
+    {
+     "answers": 40,
+     "minimum": 0.3,
+     "f1": 0.9473
+    },
+    {
+     "answers": 40,
+     "minimum": 0.5,
+     "f1": 0.9471
+    },
+    {
+     "answers": 40,
+     "minimum": 0.7,
+     "f1": 0.9458
+    },
+    {
+     "answers": 40,
+     "minimum": 0.9,
+     "f1": 0.9424
+    },
+    {
+     "answers": 80,
+     "minimum": 0.3,
+     "f1": 0.9449
+    },
+    {
+     "answers": 80,
+     "minimum": 0.5,
+     "f1": 0.9453
+    },
+    {
+     "answers": 80,
+     "minimum": 0.7,
+     "f1": 0.9446
+    },
+    {
+     "answers": 80,
+     "minimum": 0.9,
+     "f1": 0.9426
+    }
+   ]
+  },
+  {
+   "tool": "dedupe",
+   "version": "3.0.3",
+   "dataset": "historical_50k",
+   "test": null,
+   "note": "stopped by its memory limit of 9 GiB on the validation half, one process"
+  }
+ ]
+}

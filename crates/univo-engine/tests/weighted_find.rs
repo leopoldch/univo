@@ -874,3 +874,142 @@ fn entities_hold_no_more_pairs_than_allowed() {
         assert!(index.entities(wrong, grouping(100)).is_err());
     }
 }
+
+/// The true answer for the pairs of a report.
+fn answers(report: &WeightedReport, person_of: &[usize]) -> Vec<(RecordId, RecordId, bool)> {
+    let id = |slot: usize| RecordId::Int(i64::try_from(slot).unwrap());
+    let pairs = report.matches.iter();
+    pairs
+        .map(|found| {
+            let same = person_of[found.left] == person_of[found.right];
+            (id(found.left), id(found.right), same)
+        })
+        .collect()
+}
+
+#[test]
+fn labelled_reports_lose_no_pair_and_do_not_depend_on_threads() {
+    let (mut index, person_of) = index(150, 41);
+    let plain = find(&index, options(0.5));
+    let mut labels = Vec::new();
+    for _ in 0..4 {
+        let asked = index.suggest(10, usize::MAX).unwrap();
+        assert_eq!(asked.matches.len(), 10);
+        labels.extend(answers(&asked, &person_of));
+        assert_eq!(index.set_labels(&labels).unwrap().left_out, 0);
+    }
+    // No pair is asked twice.
+    let pairs: HashSet<_> = labels
+        .iter()
+        .map(|(left, right, _)| (left, right))
+        .collect();
+    assert_eq!(pairs.len(), 40);
+    assert!(labels.iter().any(|label| label.2) && labels.iter().any(|label| !label.2));
+
+    for minimum in [0.05, 0.5] {
+        let found = find(&index, options(minimum));
+        assert_ne!(found.weights, plain.weights);
+        let every = WeightedOptions {
+            every_lane: true,
+            ..options(minimum)
+        };
+        assert_eq!(found.matches, find(&index, every).matches, "{minimum}");
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        assert_eq!(
+            found,
+            pool.install(|| find(&index, options(minimum))),
+            "{minimum}"
+        );
+        let asked = index.suggest(25, usize::MAX).unwrap();
+        assert_eq!(
+            asked,
+            pool.install(|| index.suggest(25, usize::MAX).unwrap())
+        );
+    }
+    // Without labels again, the first report.
+    index.set_labels(&[]).unwrap();
+    assert_eq!(find(&index, options(0.5)), plain);
+}
+
+#[test]
+fn fewer_suggestions_are_the_first_of_more() {
+    let (index, _) = index(150, 41);
+    let suggested = |limit| index.suggest(limit, usize::MAX).unwrap().matches;
+    let all = suggested(usize::MAX);
+    let pairs: HashSet<_> = all.iter().map(|found| (found.left, found.right)).collect();
+    assert_eq!(pairs.len(), all.len());
+    assert!(all.len() > 500);
+    for limit in [1, 2, 3, 10, 100, 500] {
+        assert_eq!(suggested(limit), all[..limit]);
+    }
+}
+
+#[test]
+fn labels_that_cannot_be_used_are_counted_or_refused() {
+    let (mut index, person_of) = index(100, 43);
+    let id = |id: i64| RecordId::Int(id);
+    let countries: Vec<bool> = person_of.iter().map(|person| person % 2 == 0).collect();
+    let abroad = countries
+        .iter()
+        .position(|&country| country != countries[0])
+        .unwrap();
+    let abroad = i64::try_from(abroad).unwrap();
+    let absent = (id(0), id(1_000_000), true);
+    // Another sex in the same country: a veto.
+    let sex = |slot: usize| index.store().records()[slot].fields()[5].value_key();
+    let vetoed = (0..person_of.len())
+        .find(|&slot| countries[slot] == countries[0] && sex(slot) != sex(0))
+        .unwrap();
+    let vetoed = i64::try_from(vetoed).unwrap();
+    let left_out = [
+        absent,
+        (id(0), id(abroad), false),
+        (id(0), id(vetoed), true),
+    ];
+    let plain = find(&index, options(0.5));
+    let used = index.set_labels(&left_out).unwrap();
+    assert_eq!((used.left_out, used.same + used.different), (3, 0));
+    assert_eq!(find(&index, options(0.5)), plain);
+    let asked = index.suggest(1, usize::MAX).unwrap();
+    let (left, right, same) = answers(&asked, &person_of).remove(0);
+    for wrong in [
+        vec![(id(3), id(3), true)],
+        vec![(left.clone(), right.clone(), same), (right, left, !same)],
+    ] {
+        let error = index.set_labels(&wrong).unwrap_err();
+        assert_eq!(error.code().as_str(), "parameter.invalid_option");
+    }
+}
+
+#[test]
+fn labels_of_two_sources_name_a_record_of_each() {
+    // The same records on both sides, so that every ID names two of them.
+    let schema = schema();
+    let (prepared, person_of) = records(&schema, 100, 47);
+    let count = prepared.len();
+    let mut index = SearchIndex::new(schema, 100_000, None).unwrap();
+    index.add(prepared.clone()).unwrap();
+    index.begin_second_source();
+    index.add(prepared).unwrap();
+    let asked = index.suggest(10, usize::MAX).unwrap();
+    let id = |slot: usize| RecordId::Int(i64::try_from(slot % count).unwrap());
+    let mut labels = Vec::new();
+    for found in &asked.matches {
+        assert!(found.left < count && found.right >= count);
+        let same = person_of[found.left] == person_of[found.right - count];
+        labels.push((id(found.left), id(found.right), same));
+    }
+    assert_eq!(index.set_labels(&labels).unwrap().left_out, 0);
+    let again = index.suggest(100_000, usize::MAX).unwrap();
+    let pairs = |report: &WeightedReport| -> HashSet<_> {
+        let pairs = report.matches.iter();
+        pairs.map(|found| (found.left, found.right)).collect()
+    };
+    assert!(pairs(&asked).is_disjoint(&pairs(&again)));
+    // A record and its copy in the other source, of one ID.
+    let used = index.set_labels(&[(id(0), id(0), true)]).unwrap();
+    assert_eq!((used.left_out, used.same), (0, 1));
+}

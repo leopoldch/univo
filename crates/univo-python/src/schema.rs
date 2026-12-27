@@ -11,6 +11,7 @@ use univo_core::{
     Conflict, Error, Exact, ExactNormalizer, FieldKind, FieldPath, Limits, Map, PreparedRecord,
     RecordId, RepeatedTexts, Schema, Text, TextMode, Value, prepare, prepare_repeated,
 };
+use univo_engine::Label;
 
 use crate::errors::to_py_err;
 use crate::models::Model;
@@ -519,18 +520,67 @@ pub(crate) fn ids(
                 &Error::index_capacity(position.saturating_add(1), max),
             ));
         }
-        let converted = convert(&input?, path, 0, schema.limits(), &mut 0)
-            .and_then(|value| match value {
-                Value::Str(text) => Ok(RecordId::Str(text.into_boxed_str())),
-                Value::Int(value) => Ok(RecordId::Int(value)),
-                other => Err(Error::wrong_shape(
-                    path,
-                    "a string or an integer",
-                    other.type_name(),
-                )),
-            })
+        let converted = record_id(schema, path, &input?)
             .map_err(|error| to_py_err(py, &error.with_record(position, None)))?;
         output.push(converted);
+    }
+    Ok(output)
+}
+
+fn record_id(
+    schema: &Schema,
+    path: &FieldPath,
+    input: &Bound<'_, PyAny>,
+) -> univo_core::Result<RecordId> {
+    match convert(input, path, 0, schema.limits(), &mut 0)? {
+        Value::Str(text) => Ok(RecordId::Str(text.into_boxed_str())),
+        Value::Int(value) => Ok(RecordId::Int(value)),
+        other => Err(Error::wrong_shape(
+            path,
+            "a string or an integer",
+            other.type_name(),
+        )),
+    }
+}
+
+/// Labelled pairs: the IDs of two records, or their positions when the schema
+/// has no ID, and whether they are one entity.
+pub(crate) fn labels(
+    py: Python<'_>,
+    schema: &Schema,
+    inputs: &Bound<'_, PyAny>,
+) -> PyResult<Vec<Label>> {
+    let refused = |expected: &str| to_py_err(py, &Error::invalid_option("labels", expected));
+    let position = FieldPath::parse("labels").map_err(|e| to_py_err(py, &e))?;
+    let path = schema.id_field().unwrap_or(&position);
+    let mut output = Vec::new();
+    let expected = "an iterable of (left_id, right_id, same)";
+    for (row, input) in inputs
+        .try_iter()
+        .map_err(|_| refused(expected))?
+        .enumerate()
+    {
+        let input = input?;
+        // JSON gives lists back for tuples.
+        let label = match input.cast::<PyList>() {
+            Ok(list) => list.to_tuple().into_any(),
+            Err(_) => input,
+        };
+        let (left, right, same) = label
+            .extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>, bool)>()
+            .map_err(|_| {
+                refused(&format!(
+                    "{expected}, same being True or False: the one at position {row} is not"
+                ))
+            })?;
+        let id = |input| {
+            record_id(schema, path, input).map_err(|_| {
+                refused(&format!(
+                    "pairs of record IDs, texts or 64-bit integers: the one at position {row} is not"
+                ))
+            })
+        };
+        output.push((id(&left)?, id(&right)?, same));
     }
     Ok(output)
 }

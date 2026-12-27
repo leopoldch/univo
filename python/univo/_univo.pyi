@@ -75,6 +75,7 @@ class RawReport(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
     one_field: NotRequired[bool]
+    unlikely_labels: NotRequired[int]
     unlike_left_out: NotRequired[bool]
     matches: Matches
     processed: int
@@ -102,6 +103,7 @@ class RawGroups(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
     one_field: NotRequired[bool]
+    unlikely_labels: NotRequired[int]
     unlike_left_out: NotRequired[bool]
 
 class Index:
@@ -142,6 +144,10 @@ class Index:
         exhaustive: bool,
         budgets: tuple[int, int],
     ) -> RawReport: ...
+    def set_labels(
+        self, inputs: Iterable[tuple[str | int, str | int, bool]]
+    ) -> tuple[int, int, int]: ...
+    def suggest(self, limit: int, max_semantic_comparisons: int) -> RawReport: ...
     def groups(
         self,
         min_score: float,

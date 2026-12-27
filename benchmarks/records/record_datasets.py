@@ -12,6 +12,10 @@ by SHA-256, and turned into records `{"id", "source", "entity", ...fields}`:
   Library, 2,224 of them the same. Linking.
 - `abt_buy`: 1,081 products of Abt and 1,092 of Buy, 1,097 matching pairs.
   Linking.
+- `chicago`: 3,337 rows describing 1,162 early childhood sites, from 9 public
+  lists: the example of the Dedupe library. Deduplication.
+- `restaurants`: 864 restaurants of the Fodor's and Zagat guides, 112 of them
+  in both: the benchmark of the Dedupe library. Deduplication.
 
 `source` is `""` for deduplication and `"a"` or `"b"` for linking. Records
 are split in two halves by a hash of their entity, so every record of an
@@ -46,7 +50,18 @@ SPLINK_DATA = (
     "75876d806d9eff72072d21878150ee50a96d5f41/data/"
 )
 LEIPZIG = "https://dbs.uni-leipzig.de/files/datasets/"
+DEDUPE = "https://raw.githubusercontent.com/dedupeio/"
 SOURCES = {
+    "chicago.csv": (
+        DEDUPE + "dedupe-examples/48916bf09205756a2948a30ec0275ac2e394288d/"
+        "csv_example/csv_example_input_with_true_ids.csv",
+        "13cbb7b939c4b201f92b09b6e800ae034f1f783d825dda7095fdaccb2793edaa",
+    ),
+    "restaurants.csv": (
+        DEDUPE + "dedupe/3f61e79102910bd355e920a2df7e44c14c9cb247/"
+        "benchmarks/benchmarks/datasets/restaurant-nophone-training.csv",
+        "19f2fcbe40494af8367374c15b2a0d2c664ffda737ecfacc951152bd7e060f4e",
+    ),
     "dataset3.csv": (
         SPLINK_DATA + "febrl/dataset3.csv",
         "0e667330458ae88dd3d6b9cab39af4e7629a2fef98a810d0ea5f15e48220bdbf",
@@ -72,7 +87,7 @@ SOURCES = {
         "b9ff2937d97371b7a00b0a97033213bfbdee24e8f1a0718a41ea8364472a8ff8",
     ),
 }
-NAMES = ("febrl3", "febrl4", "historical_50k", "dblp_acm", "abt_buy")
+NAMES = ("febrl3", "febrl4", "historical_50k", "dblp_acm", "abt_buy", "chicago", "restaurants")
 HALVES = ("validation", "test")
 
 
@@ -235,12 +250,48 @@ def abt_buy(cache: Path) -> Dataset:
     return linked("abt_buy", cache, "Abt-Buy.zip", files, fields)
 
 
+def chicago(cache: Path) -> Dataset:
+    text = fetch("chicago.csv", cache).decode("utf-8", errors="replace")
+    records: list[Record] = []
+    for row in csv.DictReader(io.StringIO(text, newline="")):
+        records.append(
+            {
+                "id": row["Id"],
+                "source": "",
+                "entity": row["True Id"],
+                "name": clean(row["Site name"]),
+                "address": clean(row["Address"]),
+                "zip": clean(row["Zip"]),
+                # The last seven digits: some lists leave the area code out.
+                "phone": "".join(c for c in row["Phone"] if c.isdigit())[-7:] or None,
+            }
+        )
+    fields = ("name", "address", "zip", "phone")
+    return Dataset("chicago", False, fields, records, within_entities(records))
+
+
+def restaurants(cache: Path) -> Dataset:
+    fields = ("name", "address", "city", "cuisine")
+    records: list[Record] = []
+    for row in table(fetch("restaurants.csv", cache)):
+        record: Record = {
+            "id": str(len(records)),
+            "source": "",
+            "entity": row["unique_id"].strip("' "),
+        }
+        record.update({field: clean(row[field]) for field in fields})
+        records.append(record)
+    return Dataset("restaurants", False, fields, records, within_entities(records))
+
+
 BUILDERS = {
     "febrl3": febrl3,
     "febrl4": febrl4,
     "historical_50k": historical_50k,
     "dblp_acm": dblp_acm,
     "abt_buy": abt_buy,
+    "chicago": chicago,
+    "restaurants": restaurants,
 }
 
 

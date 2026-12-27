@@ -144,7 +144,7 @@ print(pl.DataFrame(report).select("left_id", "right_id", "score").rows())
 - **Same results as dicts.** A table gives the report its rows would give as dicts, faster and with less memory: the dicts are never made. One difference helps: a missing value that pandas shows as NaN is a missing value in a table, but an error in a dict.
 - **Files.** Open them with the library you use, such as `duckdb.sql("from 'customers.parquet'")` or `pl.read_csv("customers.csv")`.
 - **Columns.** The schema's columns must be in the table; the others are ignored. A null is a missing value. Convert dates, times and decimals to text or numbers first, such as `select born::varchar as born, price::double as price` in DuckDB, whose `1.5` and sums of integers are decimals. A dot in a path means a nested field: rename a column such as `address.city`.
-- **A table back.** A report is itself a table of its matches: `pl.DataFrame(report)`, `pa.table(report)`, `pd.DataFrame.from_arrow(report)` from pandas 3, or `duckdb.sql("from report")`, which can write it to a file. For many matches it is much faster than reading `report.matches`, and takes much less memory ([columns](reference/api.md#a-report-as-a-table)).
+- **A table back.** A report is itself a table of its matches: `pl.DataFrame(report)`, `pa.table(report)`, `pd.DataFrame.from_arrow(report)` from pandas 3, or `duckdb.sql("from report")`, which can write it to a file. For many matches it is much faster than reading `report.matches`, and takes much less memory ([columns](reference/api.md#a-report-as-a-table)). Some columns are nested: for a CSV file, choose flat ones first, such as `left_id`, `right_id` and `score`.
 - **Row numbers.** Without `id_field`, IDs are positions in the table, not the labels of a pandas index: read them with `df.iloc`.
 - **One record.** `search` and `check_or_add` take a dict: `row.to_dict()` in pandas, `df.row(0, named=True)` in Polars. `remove` takes IDs: `finder.remove(df["id"])`, or `table["id"].to_pylist()` in PyArrow.
 - **Series.** Without a schema, a column of texts is a list of records: `Finder().find(customers["name"])`.
@@ -377,6 +377,36 @@ Three records are far too few to learn from: use this on a real table.
 - **From pairs to entities.** `group(people, min_probability=0.9)` takes the same decisions and returns groups. Two records of one person may share too little to match, and a third links them: they are grouped, unless the pairs between the two sides are unlikely on average. A group is still a proposal to review: `probability` is the mean over its pairs ([how](design/groups.md#entities)).
 - **What misleads it.** Fields are taken as independent. An email made from the name, or a phone compared as text, then counts too much where names repeat: compare emails, phones and codes with `Exact()`. Look at a sample of pairs before you trust a low minimum, and read `report.warnings`.
 - **What stays.** Partitions and vetoes apply as before.
+
+### Answer a few questions
+
+*New after 1.0.2.*
+
+When you can judge some pairs, a few answers correct the weights. `suggest` picks the pairs that teach the most:
+
+```python
+from univo import Finder, Schema, Text
+
+people = [
+    {"id": 1, "name": "Ada Lovelace", "born": "1815-12-10", "city": "London"},
+    {"id": 2, "name": "Ada Lovelase", "born": "1815-12-10", "city": None},
+    {"id": 3, "name": "Alan Turing", "born": "1912-06-23", "city": "London"},
+]
+finder = Finder(
+    schema=Schema(id_field="id", fields={"name": Text(), "born": Text(), "city": Text()})
+)
+labels = []
+for asked in finder.suggest(people, limit=10).matches:
+    same = asked.right_id == 2  # show both records to a person instead
+    labels.append((asked.left_id, asked.right_id, same))
+groups = finder.group(people, min_probability=0.5, labels=labels)
+```
+
+- **How many.** On the 1,600 test records of the [Chicago example](examples/chicago.md), 20 answers raise the F1 of the groups from 0.89 to 0.91; on 400 restaurants, 80 raise it from 0.65 to 0.79. On 25,000 persons with ten records each, answers do not help: the records teach enough ([measured](https://github.com/leopoldch/univo/blob/main/benchmarks/records/README.md#answers-from-a-person)).
+- **Ask in rounds.** Give the answers back to `suggest` every 5 or 10 pairs: the next questions depend on them.
+- **Keep the labels.** They are tuples of IDs, or lists once read back from JSON: save them, and give them again with new records. Set `id_field` for that: without it IDs are positions, and one row added at the top makes every label name other records.
+- **Give both answers.** Duplicates you already know, all `True`, can push the weights too far: on one table of 3,000 persons, 20 of them lowered the precision from 0.97 to 0.63. Add the answers to what `suggest` asks, yes and no.
+- **They correct weights, they do not decide pairs.** A pair you refused may come back if it looks like true ones ([labels](design/labels.md)).
 
 ## Read a report
 

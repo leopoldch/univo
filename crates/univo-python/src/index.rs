@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use univo_core::{Comparison, Error, Level, PreparedRecord, Schema, Weights, exact_match};
 use univo_engine::{
     Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedOptions,
+    WeightedReport,
 };
 
 use crate::cache::PyEmbeddingCache;
@@ -16,7 +17,7 @@ use crate::errors::to_py_err;
 use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed, paths};
 use crate::models::Model;
 use crate::pool::{LazyPool, PARALLEL_MIN_RECORDS, PyWorkerPool, run};
-use crate::schema::{PySchema, batch, external_id, has_semantic, ids, record};
+use crate::schema::{PySchema, batch, external_id, has_semantic, ids, labels, record};
 
 /// The mutable state of an index: records, lanes and logical generation.
 #[derive(Debug)]
@@ -159,6 +160,52 @@ impl NativeIndex {
 
     fn write(&self) -> univo_core::Result<RwLockWriteGuard<'_, IndexState>> {
         self.state.write().map_err(|_| Error::index_poisoned())
+    }
+
+    /// A report by learned weights, as Python receives it.
+    fn weighted<'py>(
+        &self,
+        py: Python<'py>,
+        report: impl FnOnce(&SearchIndex) -> univo_core::Result<WeightedReport> + Send,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let (report, weights, fit, unlike_left_out) = py
+            .detach(|| {
+                let state = self.read()?;
+                let result = run(self.report_pool(state.index.len())?.as_deref(), || {
+                    report(&state.index)
+                })?;
+                let records = state.index.store().records();
+                let pool = self.report_pool(result.matches.len())?;
+                let mut result = result;
+                let weighed = result.matches.iter_mut().map(Weighed::take).collect();
+                let matches = matches_data(pool.as_deref(), result.matches, |found| {
+                    let left = &records[found.left];
+                    let slots = (found.left, found.right);
+                    match_data(&state.index, left, slots.0, slots.1, found.comparison)
+                })?;
+                let report = ReportData {
+                    matches: Matches::new(&state.index, None, matches, Some(weighed)),
+                    total: result.total_matches,
+                    candidates: result.candidates,
+                    truncated: result.candidate_truncated,
+                    approximate: result.approximate,
+                    processed: state.index.len(),
+                    generation: state.generation,
+                };
+                let learned = (result.weights, result.fit, result.unlike_left_out);
+                drop(state);
+                self.release()?;
+                Ok((report, learned.0, learned.1, learned.2))
+            })
+            .map_err(|e: Error| to_py_err(py, &e))?;
+        let weights = weights_dict(py, report.matches.paths(), &weights)?;
+        let out = report_dict(py, report)?;
+        out.set_item("weights", weights)?;
+        out.set_item("learned_from", fit.rows)?;
+        out.set_item("one_field", fit.one_field)?;
+        out.set_item("unlikely_labels", fit.unlikely)?;
+        out.set_item("unlike_left_out", unlike_left_out)?;
+        Ok(out)
     }
 
     pub(crate) fn build(
@@ -508,45 +555,33 @@ impl NativeIndex {
             max_entries,
             every_lane: false,
         };
-        let (report, weights, fit, unlike_left_out) = py
-            .detach(|| {
-                let state = self.read()?;
-                let result = run(self.report_pool(state.index.len())?.as_deref(), || {
-                    state
-                        .index
-                        .find_weighted(options, exhaustive, budgets.0, budgets.1)
-                })?;
-                let records = state.index.store().records();
-                let pool = self.report_pool(result.matches.len())?;
-                let mut result = result;
-                let weighed = result.matches.iter_mut().map(Weighed::take).collect();
-                let matches = matches_data(pool.as_deref(), result.matches, |found| {
-                    let left = &records[found.left];
-                    let slots = (found.left, found.right);
-                    match_data(&state.index, left, slots.0, slots.1, found.comparison)
-                })?;
-                let report = ReportData {
-                    matches: Matches::new(&state.index, None, matches, Some(weighed)),
-                    total: result.total_matches,
-                    candidates: result.candidates,
-                    truncated: result.candidate_truncated,
-                    approximate: result.approximate,
-                    processed: state.index.len(),
-                    generation: state.generation,
-                };
-                let learned = (result.weights, result.fit, result.unlike_left_out);
-                drop(state);
-                self.release()?;
-                Ok((report, learned.0, learned.1, learned.2))
-            })
+        self.weighted(py, |index| {
+            index.find_weighted(options, exhaustive, budgets.0, budgets.1)
+        })
+    }
+
+    /// Sets the labels that weights are corrected by, for the reports that
+    /// follow, and returns how many are left out, say one entity and say two.
+    fn set_labels(
+        &self,
+        py: Python<'_>,
+        inputs: &Bound<'_, PyAny>,
+    ) -> PyResult<(usize, usize, usize)> {
+        let labels = labels(py, &self.schema, inputs)?;
+        let used = py
+            .detach(|| self.write()?.index.set_labels(&labels))
             .map_err(|e: Error| to_py_err(py, &e))?;
-        let weights = weights_dict(py, report.matches.paths(), &weights)?;
-        let out = report_dict(py, report)?;
-        out.set_item("weights", weights)?;
-        out.set_item("learned_from", fit.rows)?;
-        out.set_item("one_field", fit.one_field)?;
-        out.set_item("unlike_left_out", unlike_left_out)?;
-        Ok(out)
+        Ok((used.left_out, used.same, used.different))
+    }
+
+    /// The pairs whose labels would teach the most.
+    fn suggest<'py>(
+        &self,
+        py: Python<'py>,
+        limit: usize,
+        max_semantic_comparisons: usize,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        self.weighted(py, |index| index.suggest(limit, max_semantic_comparisons))
     }
 
     /// Exact and conservative groups of the indexed records, or with
@@ -630,6 +665,7 @@ impl NativeIndex {
             out.set_item("weights", weights_dict(py, &paths, &learned.weights)?)?;
             out.set_item("learned_from", learned.fit.rows)?;
             out.set_item("one_field", learned.fit.one_field)?;
+            out.set_item("unlikely_labels", learned.fit.unlikely)?;
             out.set_item("unlike_left_out", learned.unlike_left_out)?;
         }
         Ok(out)

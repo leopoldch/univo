@@ -47,7 +47,7 @@ Finds duplicates in a batch (`find`, `group`) or between two (`link`), and keeps
 
 ```python
 finder.find(records, *, min_score=0.8, limit=1000, max_entries=None, exhaustive=False,
-            min_probability=None) -> Report
+            min_probability=None, labels=()) -> Report
 ```
 
 Every pair of `records` scoring at least `min_score`, best first. The records are indexed temporarily; the Finder's own index is unchanged.
@@ -62,6 +62,7 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 | `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. With `min_probability`, any value makes each record search on its own, which is slower, and changes what `candidates` counts. |
 | `exhaustive` | `False` | Compare every pair, without candidate search, within `max_exhaustive_pairs`. The reference for any other mode. |
 | `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. New after 1.0.2. |
+| `labels` | `()` | With `min_probability`: an iterable of `(left_id, right_id, same)`, pairs you know to be one entity (`True`) or not (`False`), which correct the learned weights ([labels](../design/labels.md)). Without `id_field`, IDs are positions, which change with the table. A pair stays decided by the weights, whatever its label. Labels that cannot be used are counted in a warning, and labels that may mislead give one; contradicting ones raise `InvalidParameterError`. New after 1.0.2. |
 
 Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before any result.
 
@@ -79,7 +80,7 @@ Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before a
 
 ```python
 finder.link(left, right, *, min_score=0.8, limit=1000, max_entries=None, exhaustive=False,
-            min_probability=None) -> Report
+            min_probability=None, labels=()) -> Report
 ```
 
 Every pair of a record of `left` and one of `right` scoring at least `min_score`, best first: the matches between two sources, never those inside one. The Finder's own index is unchanged. New after 1.0.2.
@@ -92,11 +93,27 @@ Every pair of a record of `left` and one of `right` scoring at least `min_score`
 
 `left` and `right` are each what `records` is in `find`, a table or not, and the other options are the same.
 
+### suggest
+
+```python
+finder.suggest(records, right=None, *, limit=10, labels=()) -> Report
+```
+
+The pairs whose labels would teach the most, the most useful first: say of each whether it is one entity, add the answers to `labels`, then ask again or call `find`, `link` or `group` with them ([labels](../design/labels.md)). The Finder's own index is unchanged. New after 1.0.2.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `right` | `None` | A second source: pairs are then those of `link(records, right)`. |
+| `limit` | `10` | Pairs suggested. Fewer come back when there are no more candidates. |
+| `labels` | `()` | The answers so far, as in `find`. Those pairs are not suggested again. |
+
+Each match has a `probability`, by the weights learned with `labels`. The matches are questions: many are not one entity. `total_matches` counts the pairs suggested, and `candidates` those they were chosen from; a pair can count twice, once from each record.
+
 ### group
 
 ```python
 finder.group(records, *, min_score=0.8, max_group_size=100, max_pairs=1_000_000,
-             max_entries=None, exhaustive=False, min_probability=None) -> Groups
+             max_entries=None, exhaustive=False, min_probability=None, labels=()) -> Groups
 ```
 
 Groups of records to review together. A record joins a group only if it reaches `min_score` with **every** member, so chains of near matches stay apart ([groups](../design/groups.md)). The Finder's own index is unchanged.
@@ -107,7 +124,7 @@ Groups of records to review together. A record joins a group only if it reaches 
 | `max_pairs` | `1_000_000` | Qualifying pairs held in memory. Above it: `ResourceLimitError`. |
 | `min_probability` | `None` | Propose [entities](../design/groups.md#entities) instead, by weights learned from the records as in `find`. `min_score` is then not used. New after 1.0.2. |
 
-`records`, `min_score`, `max_entries` and `exhaustive` are as in `find`.
+`records`, `min_score`, `max_entries`, `exhaustive` and `labels` are as in `find`.
 
 ### merge
 
@@ -283,7 +300,7 @@ A pair of records and why they match.
 | `reasons` | `list[str]` | The signal behind each field's score, such as `"name: trigrams"`. |
 | `conflicts` | `list[str]` | Fields that differ. |
 | `coverage` | `float` | Share of the schema's weight that gave evidence. A low coverage means few fields were compared. |
-| `probability` | `float` or `None` | With `min_probability`: how likely the two records are one entity, by the learned weights. `None` otherwise. |
+| `probability` | `float` or `None` | With `min_probability`: how likely the two records are one entity, by the learned weights. `None` otherwise. New after 1.0.2, like the next two. |
 | `weight` | `float` or `None` | With `min_probability`: the evidence in bits, the sum of `field_weights`. Ten more bits make a pair about a thousand times more likely. |
 | `field_weights` | `dict[str, float \| None]` or `None` | With `min_probability`: the bits each field adds, positive for one entity and negative against; `None` when the field gave no evidence. |
 
@@ -303,7 +320,7 @@ What `find`, `link` and `search` return, and `check_or_add` in `decision.report`
 | `candidate_truncated` | `bool` | A work limit was reached: matches may be missing. |
 | `output_truncated` | `bool` | More matches than `limit`. |
 | `warnings` | `tuple[str, ...]` | The above, explained. |
-| `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. |
+| `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. New after 1.0.2. |
 
 #### A report as a table
 
@@ -322,11 +339,12 @@ A `Report` has an `__arrow_c_stream__` method, so that any library that reads th
 - **Same values** as the attributes of [`Match`](#match), in the same order. A report without matches gives the same columns and no row.
 - **Batches.** The rows come in batches of 65,536, each made when it is asked for and owned by who reads it. The report can be read again, as a table or as `matches`.
 - **IDs of both types** in one column, integers and texts, raise `InvalidParameterError`: read `matches`.
-- **Copies.** A report that was pickled, copied or made by `dataclasses.replace` keeps its `matches` but is not a table: it raises `InvalidParameterError`.
+- **Copies.** A report that was pickled, copied or made by `dataclasses.replace` keeps its `matches` but is not a table: it raises `InvalidParameterError`. To keep some matches, filter the table.
+- **`vars(report)`** lacks `matches` until it is read; `dataclasses.asdict(report)` always has it.
 
 ### Weights
 
-What each field's similarity weighs, learned from the records of one report ([learned weights](scoring.md#learned-weights)).
+What each field's similarity weighs, learned from the records of one report ([learned weights](scoring.md#learned-weights)). New after 1.0.2.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
@@ -351,7 +369,7 @@ What `group` returns.
 | --- | --- | --- |
 | `members` | `tuple[RecordId, ...]` | In input order. |
 | `min_score` | `float` | The lowest score among its pairs. |
-| `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. |
+| `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. New after 1.0.2. |
 
 ### MergedRecord
 

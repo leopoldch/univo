@@ -115,6 +115,8 @@ pub struct SearchIndex {
     cache: Option<Arc<EmbeddingCache>>,
     /// Slots of each partition, in order.
     pub(crate) partitions: HashMap<u64, Vec<u32>>,
+    /// What reports by learned weights take into account.
+    pub(crate) labels: crate::weighted::Labels,
 }
 
 impl std::fmt::Debug for SearchIndex {
@@ -239,6 +241,7 @@ impl SearchIndex {
             embedder,
             vectors,
             partitions: HashMap::new(),
+            labels: crate::weighted::Labels::default(),
             cache: None,
         })
     }
