@@ -16,6 +16,8 @@
 //! computed from them exceeds the exact one by less than the float sum of
 //! `SKETCH_WIDTH` products allows, which `univo_core::rounding_margin`
 //! covers together with the rounding of the final dot product.
+//!
+//! CPUs with AVX2 use int8 sketches instead: see [`crate::codes`].
 
 use rayon::prelude::*;
 
@@ -53,7 +55,7 @@ impl DenseSketch {
             return None;
         }
         let rows = vectors.data.len() / dimension;
-        let directions = directions(&vectors.data, dimension)?;
+        let directions = directions(&vectors.data, dimension, SKETCH_WIDTH)?;
         let mut coordinates = vec![0.0f32; rows * SKETCH_WIDTH];
         let mut rests = vec![0.0f32; rows];
         let project = |((row, coordinates), rest): ((&[f32], &mut [f32]), &mut f32)| {
@@ -100,7 +102,7 @@ impl DenseSketch {
     }
 }
 
-/// `SKETCH_WIDTH` orthonormal directions of `dimension` values each, close
+/// `width` orthonormal directions of `dimension` values each, close
 /// to the principal directions of the rows of `data`: those along which a
 /// sample of rows has the largest second moments. `None` when the sample
 /// spans fewer directions.
@@ -109,7 +111,7 @@ impl DenseSketch {
 /// the second moments is the sum of the sampled rows weighted by their
 /// coordinate along it, so the moments are never formed. Time and memory
 /// grow with the dimension, not with its square.
-fn directions(data: &[f32], dimension: usize) -> Option<Vec<f64>> {
+pub(crate) fn directions(data: &[f32], dimension: usize, width: usize) -> Option<Vec<f64>> {
     let rows = data.len() / dimension;
     let sample: Vec<&[f32]> = data
         .chunks_exact(dimension)
@@ -117,7 +119,7 @@ fn directions(data: &[f32], dimension: usize) -> Option<Vec<f64>> {
         .collect();
     // Fixed pseudo-random directions to start from.
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-    let mut directions: Vec<f64> = (0..SKETCH_WIDTH * dimension)
+    let mut directions: Vec<f64> = (0..width * dimension)
         .map(|_| {
             state ^= state << 13;
             state ^= state >> 7;
@@ -178,7 +180,7 @@ fn orthonormalize(directions: &mut [f64], dimension: usize) -> Option<()> {
 }
 
 /// Dot product of a direction and a row, in `f64`, on four sums.
-fn dot(direction: &[f64], row: &[f32]) -> f64 {
+pub(crate) fn dot(direction: &[f64], row: &[f32]) -> f64 {
     let (chunks, rest) = direction.as_chunks::<4>();
     let (row_chunks, row_rest) = row.as_chunks::<4>();
     let mut sums = [0.0f64; 4];
@@ -195,11 +197,11 @@ fn dot(direction: &[f64], row: &[f32]) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Unit rows around `centers` shared directions, from a seed.
-    fn rows(count: usize, dimension: usize, centers: usize, seed: u64) -> Vec<f32> {
+    pub(crate) fn rows(count: usize, dimension: usize, centers: usize, seed: u64) -> Vec<f32> {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut next = move || {
             state ^= state << 13;
@@ -220,7 +222,7 @@ mod tests {
         data
     }
 
-    fn field(data: Vec<f32>, dimension: usize) -> FieldVectors {
+    pub(crate) fn field(data: Vec<f32>, dimension: usize) -> FieldVectors {
         let rows = (0..data.len() / dimension)
             .map(|row| Some(u32::try_from(row).unwrap()))
             .collect();
@@ -231,7 +233,7 @@ mod tests {
     fn directions_are_orthonormal() {
         let dimension = 96;
         let data = rows(500, dimension, 40, 1);
-        let directions = directions(&data, dimension).unwrap();
+        let directions = directions(&data, dimension, SKETCH_WIDTH).unwrap();
         for (i, a) in directions.chunks_exact(dimension).enumerate() {
             for (j, b) in directions.chunks_exact(dimension).enumerate() {
                 let product: f64 = a.iter().zip(b).map(|(a, b)| a * b).sum();

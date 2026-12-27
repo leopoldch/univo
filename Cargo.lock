@@ -1425,6 +1425,7 @@ dependencies = [
  "toml",
  "univo-core",
  "univo-embed",
+ "univo-simd",
  "univo-testkit",
 ]
 
@@ -1439,6 +1440,10 @@ dependencies = [
  "univo-embed",
  "univo-engine",
 ]
+
+[[package]]
+name = "univo-simd"
+version = "1.0.2"
 
 [[package]]
 name = "univo-testkit"

@@ -13,6 +13,7 @@
 mod acronyms;
 pub mod ann;
 mod blocks;
+mod codes;
 pub use ann::AnnOptions;
 pub mod dense;
 pub mod embedding_cache;

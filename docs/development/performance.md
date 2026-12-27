@@ -595,7 +595,6 @@ One search at 0.8 on one thread, `main` and the change alternated in A B B A ord
 - **Same results.** Every pair of runs removes the same records and finds the same number of pairs. The native engine's whole lexical report hashes the same at 100,000 and 300,000 names. In the tests, sketched and unsketched blocks find the same candidates in the same order, and reports equal the exhaustive oracle.
 - **Memory.** A sketch takes 132 bytes per distinct text for the duration of the call: peak memory grows by 11 MiB at 100,000 names and 38 MiB at 300,000. The lexical index keeps its 64 bytes per record. At one million records the peak varies by 150 MiB from run to run with either wheel.
 - **Fit of the directions.** The tables above were measured with directions fitted on the second moments of 1,024 rows, a matrix of `d²` values. They are now fitted on 512 sampled rows directly, in time and memory that grow with the dimension `d` only. Measured again on mains with the machine in use, which lengthens wall times for both wheels: the deduplication of 100,000 names takes 16.6–16.7 s of CPU, against 16.5 s with the earlier fit and 30.0 s for 1.0.2 in the same runs; 1.57–1.60 s against 1.57 s at 30,000. With a 256-dimension model, `potion-base-8M`, 30,000 names take 0.34–0.35 s against 0.82–0.86 s for 1.0.2, and 8,300 names, just above the threshold, 55–57 ms against 77 ms.
-1	~/Desktop/univo only. Measured again on mains with the machine in use, which lengthens wall times for both wheels: the deduplication of 100,000 names takes 16.6–16.7 s of CPU, against 16.5 s with the earlier fit and 30.0 s for 1.0.2 in the same runs; 1.57–1.60 s against 1.57 s at 30,000. With a 256-dimension model, , 30,000 names take 0.34–0.35 s against 0.82–0.86 s for 1.0.2, and 8,300 names, just above the threshold, 55–57 ms against 77 ms.
 - **After removals.** Only active records count as pairs, and every row of a field counts against them, so a report over the few records left in a large index builds no sketch.
 - **Small reports.** Sketching costs the fit of its directions and 32 projections per row. With 6,000 names in one partition a report takes 22.6 ms with sketches and 22.2 ms without; with 8,000, 33.4 ms against 38.5 ms. Sketches are used from about 8,000 records in a partition.
 - **One record at a time.** A lexical `check_or_add` at 100,000 records takes 0.11–0.12 ms at the median and 0.29–0.30 ms at p95, against 0.15 and 0.35–0.36 ms. A semantic one is unchanged at 0.51 ms: it does not use sketches.
@@ -603,3 +602,57 @@ One search at 0.8 on one thread, `main` and the change alternated in A B B A ord
 - **Budgets.** `engine.lexical_search` measures 104 µs at the median and 0.25 ms at p95 at 0.8, against 141–146 µs and 0.30–0.33 ms; the index still builds in 35 ms. No budget changes.
 - **What remains.** Both reports stay quadratic in the records of a partition. Lexical time is now bounded by the entries read, a constant share of the partition for these names; semantic time by 32 multiplications per pair.
 - **Reproduce.** `cargo run --release -p univo-engine --example lexical_all_pairs -- names.txt 300000 8`, with the names of `scale.py`, one per line; `python -I benchmarks/comparison/partitions.py --mode semantic --records 1000000 --partitions 10 --model-path $MODEL`.
+
+## Int8 sketches
+
+Semantic all-pairs reports ran on SSE2 instructions on every x86-64 CPU. On those with AVX2, the sketch of a row is now 62 int8 coordinates instead of 32 `f32` ones, compared with 32 queries at a time ([all pairs](../design/vector-search.md#all-pairs)). Reports are the same, scores included; other CPUs, arm64 among them, run what they ran.
+
+AMD Ryzen 7 5800X3D (8 cores, 16 threads, 96 MiB of L3), 15 GiB RAM, Linux 7.0, CPython 3.13, Rust 1.99.1, portable release builds. Synthetic names of [scale.py](../../benchmarks/comparison/scale.py), one partition, every core, default model already loaded: time of `find` at 0.8 alone, three alternated runs of each. [Raw results](../../benchmarks/performance/int8-sketches-linux-x86_64.jsonl).
+
+| Names | Before | Int8 sketches | Peak memory, before | Peak memory, int8 |
+| --- | --- | --- | --- | --- |
+| 100,000 | 1.75–1.82 s | **0.56–0.57 s** | 194–195 MiB | 199 MiB |
+| 300,000 | 14.2–14.3 s | **3.04–3.06 s** | 494–495 MiB | 489–490 MiB |
+
+- **Small reports.** Fitting 62 directions costs more than 32, but the scan makes up for it from the 8,192 records at which sketches start: medians of 39 ms against 41–43 ms at 8,500 names, 41–42 ms against 49 ms at 10,000, 77–81 ms against 118–125 ms at 20,000.
+- **Two stages.** The first 34 directions alone rule out most groups of 32 queries; the other 28 leave few pairs beyond those that match.
+- **What remains.** The scan is still quadratic: one run at 1,000,000 names took 25.8 s. This CPU's cache holds the sketches of 1,000,000 names; one with less cache would wait for memory more.
+- **Not measured.** CPUs with AVX2 and a smaller cache, Intel CPUs, and AVX-512, which is not used.
+
+## Parallel preparation of the records
+
+Outside the scan, a report over 100,000 names spent about 0.25 s before comparing anything: encoding (157 ms) used at most four threads per batch of 1,024 texts and quantized the vectors on one, and records were normalized one by one with the interpreter held (58 ms). Batches are now encoded and quantized in parallel, in place in the index's own buffer, and records are normalized in parallel with the interpreter released.
+
+Same machine, names and method as [int8 sketches](#int8-sketches); `find` at 0.8, `before` being the commit of int8 sketches; five alternated runs of each, three at 300,000. The pairs are the same. [Raw results](../../benchmarks/performance/input-preparation-linux-x86_64.jsonl).
+
+| Names | Mode | Before | After | Peak memory, before | Peak memory, after |
+| --- | --- | --- | --- | --- | --- |
+| 10,000 | semantic | 49–51 ms | **35–37 ms** | 59 MiB | 58–60 MiB |
+| 100,000 | semantic | 0.56–0.57 s | **0.40–0.41 s** | 199 MiB | 198–199 MiB |
+| 300,000 | semantic | 3.03 s | **2.57–2.58 s** | 490–491 MiB | 484–487 MiB |
+| 100,000 | lexical | 1.07–1.08 s | **0.99–1.00 s** | 141–142 MiB | 141–142 MiB |
+
+- **Who frees the copies.** Workers that freed the Python values copied by the calling thread waited for the lock of its heap: preparing 100,000 names took 58 ms instead of 7 ms. The calling thread frees them.
+- **Unchanged.** With one thread, 5,000 records take as long as before, and so do a report over two records and a single search.
+- **What remains.** For 100,000 names, about 20 ms to copy the Python values, 35–45 ms to encode, 20 ms for the ID and exact indexes, 45 ms for the trigram index of a lexical field, all but the encoding on one thread. The scan is still quadratic: one run at 1,000,000 names took 23.6 s.
+
+## Lexical all-pairs join
+
+A lexical report searched the trigram index once per record. At 300,000 names each search read 41,500 entries, 18,000 distinct records, to score six: reading and rejecting them took 97% of the time. `find` and `group` now file every record under the keys its matches must share with it, for the threshold of the report ([all pairs](../design/lexical-search.md#all-pairs)). The matches are the same, scores included.
+
+Same machine, names and method as [int8 sketches](#int8-sketches); lexical `find` at 0.8, `before` being the parent commit; three alternated runs of each, at 1,000,000 one before and two after. [Raw results](../../benchmarks/performance/lexical-join-linux-x86_64.jsonl).
+
+| Names | Before | After | Peak memory, before | Peak memory, after |
+| --- | --- | --- | --- | --- |
+| 10,000 | 32–33 ms | **26–30 ms** | 32 MiB | 33–34 MiB |
+| 100,000 | 1.00–1.06 s | **0.30–0.32 s** | 141–142 MiB | 151 MiB |
+| 300,000 | 7.67–7.93 s | **1.36–1.38 s** | 390–392 MiB | 403–404 MiB |
+| 1,000,000 | 83.8 s | **10.8 s** | 1,268 MiB | 1,265–1,266 MiB |
+
+- **Recall.** The planted pairs found stay at 73–74%: the join finds what the score accepts, no more.
+- **Other thresholds and texts.** Best of three on 30,000 names, two alternated runs: 2.30 s to 1.52 s at 0.6, 0.61 to 0.25 s at 0.7, 56 to 41 ms at 0.9; 0.89 to 0.29 s at 0.8 on one thread. 20,000 texts of 8 to 12 words: 183 to 115 ms.
+- **No gain.** Reports whose partitions hold fewer than 4,000 records, and texts of more than about 160 trigrams, search the index as before. 5,000 texts of 40 to 60 words took 0–7% longer from one series of runs to another, partitions of 300 records 0–5%.
+- **Memory.** The keys add 10 to 14 MiB to the peak at 100,000 and 300,000 names.
+- **Bits.** The signatures of candidates are compared 32 at a time, with `popcnt` on the x86-64 CPUs that have it, detected at run time.
+- **What remains.** The keys of these names, made of 30 syllables, are shared by a number of records that grows with the partition: the time is still quadratic, with a constant about eight times smaller. 20,000 texts of 40 to 60 words take 14 s.
+- **Not measured.** Other CPUs, arm64 among them, and real names.
