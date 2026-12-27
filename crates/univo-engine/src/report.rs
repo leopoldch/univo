@@ -45,6 +45,7 @@ impl SearchIndex {
         self.check_scan(exhaustive, max_pairs, max_semantic_comparisons)?;
         let queries: Vec<usize> = self.store().active_slots().collect();
         let sketches = self.dense_sketches(queries.len(), exhaustive);
+        let joins = self.lexical_joins(options.min_score, exhaustive);
         let found = crate::fold_queries(
             self.query_blocks(&queries),
             || Found::new(options.limit),
@@ -59,6 +60,7 @@ impl SearchIndex {
                             left,
                             options,
                             exhaustive,
+                            &joins,
                             dense,
                             &mut |right, score| {
                                 found.keep(RankedPair {

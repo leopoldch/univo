@@ -45,7 +45,11 @@ use univo_core::{
     lexical_similarity, partition_fingerprint, positional_trigrams,
 };
 
+use univo_simd::SIGNATURES;
+
 use crate::store::RecordStore;
+
+pub(crate) mod join;
 
 /// A record whose text is similar enough to the query's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -274,7 +278,6 @@ impl LexicalIndex {
         let sketch = Sketch {
             chars,
             trigrams: trigrams.len(),
-            signature: summary.signature,
             characters: &summary.characters,
         };
         let mut seen = Seen::new(
@@ -300,10 +303,7 @@ impl LexicalIndex {
             // large index each fetch waits for memory, and the fetches of
             // a batch wait together.
             for batch in slots[..allowed].chunks(BATCH) {
-                let mut entries = [Entry::default(); BATCH];
-                for (entry, &slot) in entries.iter_mut().zip(batch) {
-                    *entry = self.entries[slot as usize];
-                }
+                let entries = self.fetch(batch);
                 for (entry, &slot) in entries.iter().zip(batch) {
                     if !seen.insert(slot) {
                         continue;
@@ -315,12 +315,15 @@ impl LexicalIndex {
                     let other = Sketch {
                         chars: entry.chars as usize,
                         trigrams: entry.trigrams as usize,
-                        signature: entry.signature,
                         characters: &self.characters[slot],
                     };
                     // The size filter admits indexed texts only: a rejected
                     // candidate counts as verified, as it would have been.
-                    if !sketch.may_reach(&other, threshold) {
+                    let alone = [
+                        summary.signature & !entry.signature,
+                        entry.signature & !summary.signature,
+                    ];
+                    if !sketch.may_reach(&other, alone.map(count_bits), threshold) {
                         result.candidates_verified += 1;
                         continue;
                     }
@@ -349,6 +352,15 @@ impl LexicalIndex {
             }
         }
         Ok(result)
+    }
+
+    /// The entries of at most [`BATCH`] slots.
+    fn fetch(&self, slots: &[u32]) -> [Entry; BATCH] {
+        let mut entries = [Entry::default(); BATCH];
+        for (entry, &slot) in entries.iter_mut().zip(slots) {
+            *entry = self.entries[slot as usize];
+        }
+        entries
     }
 
     fn postings(&self, partition: u64, trigram: u64) -> &[u32] {
@@ -514,7 +526,7 @@ struct Entry {
 }
 
 /// Entries fetched together by a search.
-const BATCH: usize = 32;
+const BATCH: usize = SIGNATURES;
 
 /// Buckets of the character counts a [`Summary`] keeps.
 const BUCKETS: usize = 32;
@@ -548,6 +560,12 @@ impl Summary {
     }
 }
 
+/// The bits set in part of a signature.
+#[allow(clippy::cast_possible_truncation)] // At most 128.
+fn count_bits(bits: u128) -> u8 {
+    bits.count_ones() as u8
+}
+
 /// Edits needed at least between two texts, from their character counts:
 /// the larger of the characters each has in excess, bucket by bucket.
 fn bag_distance(characters: &[u8; BUCKETS], other: &[u8; BUCKETS]) -> usize {
@@ -560,24 +578,22 @@ fn bag_distance(characters: &[u8; BUCKETS], other: &[u8; BUCKETS]) -> usize {
 }
 
 /// A text as the bounds see it: its characters, distinct trigrams and
-/// [`Summary`]. The character counts are behind a reference, so that a
+/// [`Summary`], but for the signatures, compared a batch at a time. The character counts are behind a reference, so that a
 /// candidate rejected without them does not read them.
 struct Sketch<'a> {
     chars: usize,
     trigrams: usize,
-    signature: u128,
     characters: &'a [u8; BUCKETS],
 }
 
 impl Sketch<'_> {
-    /// Whether the texts may reach `threshold`: `false` only when upper
+    /// Whether the texts may reach `threshold`, given the bits that each
+    /// one's signature has and the other's lacks: `false` only when upper
     /// bounds of both their Jaccard index and their edit similarity are
     /// below it (see the module documentation). The bounds use the
     /// comparator's own arithmetic, so a score at the threshold passes.
-    fn may_reach(&self, other: &Self, threshold: f32) -> bool {
-        let (signature, other_signature) = (self.signature, other.signature);
-        let missing = (signature & !other_signature).count_ones() as usize;
-        let other_missing = (other_signature & !signature).count_ones() as usize;
+    fn may_reach(&self, other: &Self, alone: [u8; 2], threshold: f32) -> bool {
+        let [missing, other_missing] = alone.map(usize::from);
         let shared = self
             .trigrams
             .saturating_sub(missing)
@@ -639,7 +655,6 @@ mod tests {
         Sketch {
             chars: text.chars().count(),
             trigrams: grams.len(),
-            signature: summary.signature,
             characters: &summary.characters,
         }
     }
@@ -653,6 +668,8 @@ mod tests {
             let a_sketch = sketch(a, a_summary);
             for (b, b_summary) in texts.iter().zip(&summaries) {
                 let b_sketch = sketch(b, b_summary);
+                let (a_bits, b_bits) = (a_summary.0.signature, b_summary.0.signature);
+                let alone = [a_bits & !b_bits, b_bits & !a_bits].map(count_bits);
                 let (score, _) = lexical_similarity(a, &a_summary.1, b, &b_summary.1);
                 for threshold in [
                     0.1,
@@ -667,7 +684,7 @@ mod tests {
                     if !(threshold > 0.0 && threshold <= 1.0) {
                         continue;
                     }
-                    if !a_sketch.may_reach(&b_sketch, threshold) {
+                    if !a_sketch.may_reach(&b_sketch, alone, threshold) {
                         rejected += 1;
                         assert!(score < threshold, "{a:?} {b:?} {score} {threshold}");
                     }

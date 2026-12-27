@@ -31,6 +31,7 @@ use univo_embed::Embedder;
 use crate::acronyms::AcronymIndex;
 use crate::exact::ExactIndex;
 use crate::lexical::LexicalIndex;
+use crate::lexical::join::LexicalJoin;
 use crate::store::RecordStore;
 use crate::values::ValueIndex;
 use crate::vectors::{RecordVectors, is_embedded};
@@ -131,6 +132,9 @@ impl std::fmt::Debug for SearchIndex {
     }
 }
 
+/// For each lexical index, its join for one report, if it has one.
+pub(crate) type LexicalJoins = [Option<LexicalJoin>];
+
 /// The query, its embeddings and what it must not match: its own slot and
 /// typed ID.
 struct Query<'a> {
@@ -141,6 +145,8 @@ struct Query<'a> {
     /// The dense candidates of each semantic field, when an all-pairs
     /// report computed them for a block of queries ([`crate::blocks`]).
     dense: Option<&'a [Vec<u32>]>,
+    /// The join of each lexical index, when an all-pairs report built them.
+    joins: Option<&'a LexicalJoins>,
     /// The lowest similarity at which the lanes of each field propose
     /// candidates, by schema index, when it is not the search's own:
     /// infinite for a field whose lanes propose nothing.
@@ -550,6 +556,7 @@ impl SearchIndex {
             slot: None,
             min_slot: 0,
             dense: None,
+            joins: None,
             lanes: None,
         };
         self.search_candidates(&query, options)
@@ -591,6 +598,7 @@ impl SearchIndex {
             slot: None,
             min_slot: 0,
             dense: None,
+            joins: None,
             lanes: None,
         };
         let slots = self
@@ -677,6 +685,7 @@ impl SearchIndex {
             slot: Some(slot),
             min_slot: 0,
             dense: None,
+            joins: None,
             lanes: None,
         })
     }

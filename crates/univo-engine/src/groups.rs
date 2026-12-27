@@ -246,6 +246,7 @@ impl SearchIndex {
         let mut nodes: Vec<usize> = exact.sizes.keys().copied().collect();
         nodes.sort_unstable();
         let sketches = self.dense_sketches(nodes.len(), options.exhaustive);
+        let joins = self.lexical_joins(options.min_score, options.exhaustive);
         let counts = crate::fold_queries(
             self.query_blocks(&nodes),
             || (0usize, false, false),
@@ -264,6 +265,7 @@ impl SearchIndex {
                             from,
                             search,
                             options.exhaustive,
+                            &joins,
                             dense,
                             &mut |slot, score| {
                                 let to = exact.node[slot];

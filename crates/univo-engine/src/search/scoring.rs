@@ -9,7 +9,9 @@ use univo_core::{
     has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
 };
 
-use super::{Query, SearchIndex, SearchMatch, SearchOptions, SearchResult, check_options};
+use super::{
+    LexicalJoins, Query, SearchIndex, SearchMatch, SearchOptions, SearchResult, check_options,
+};
 
 /// Which records [`SearchIndex::visit_candidates`] hands over.
 #[derive(Debug, Clone, Copy)]
@@ -335,6 +337,7 @@ impl SearchIndex {
         slot: usize,
         options: SearchOptions,
         exhaustive: bool,
+        joins: &LexicalJoins,
         dense: Option<&[Vec<u32>]>,
         visit: &mut dyn FnMut(usize, f32) -> Result<()>,
     ) -> Result<SearchResult> {
@@ -342,6 +345,7 @@ impl SearchIndex {
         let mut query = self.stored_query(slot)?;
         query.min_slot = slot + 1;
         query.dense = dense;
+        query.joins = Some(joins);
         let mut result = SearchResult::default();
         if exhaustive {
             // Partitions list slots in increasing order; the earlier ones
