@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from univo import _univo
 from univo.errors import UnivoError
 
 RecordId = str | int
+#: How `Finder.merge` keeps one value of a field, by name or by a function of
+#: the values that are not missing.
+MergeRule = (
+    Literal["most_common", "first", "longest", "min", "max", "newest"]
+    | Callable[[list[Any]], object]
+)
 
 
 class _Table(Protocol):
@@ -206,6 +212,22 @@ class Groups:
     candidate_truncated: bool
     warnings: tuple[str, ...]
     weights: Weights | None = None
+
+
+@dataclass(frozen=True)
+class MergedRecord:
+    """The record proposed for a group by ``Finder.merge``.
+
+    ``record`` holds one value for each field, ``None`` when no member has
+    one, and the ID of the first member. ``sources`` gives, for each field but
+    the ID, the members that hold the value kept, and ``discarded`` the other
+    values, for the fields that have some.
+    """
+
+    members: tuple[RecordId, ...]
+    record: dict[str, Any]
+    sources: dict[str, tuple[RecordId, ...]]
+    discarded: dict[str, tuple[Any, ...]]
 
 
 @dataclass(frozen=True)
@@ -582,6 +604,34 @@ class Finder:
             candidate_truncated=raw["candidate_truncated"],
             warnings=tuple(warnings),
             weights=None if weights is None else Weights(**weights),
+        )
+
+    def merge(
+        self,
+        records: Iterable[Mapping[str, Any]],
+        groups: Groups | Iterable[Group | Sequence[RecordId]],
+        *,
+        default: MergeRule = "most_common",
+        rules: Mapping[str, MergeRule] | None = None,
+        newest_by: str | None = None,
+    ) -> list[MergedRecord]:
+        """Propose one record for each group, with the source of each value.
+
+        ``groups`` is what ``group`` returned for ``records``, or the groups
+        you kept of it. ``rules`` says how to choose the value of a field, and
+        ``default`` of the others. Nothing is changed: neither the records nor
+        the Finder's index.
+        """
+        from univo._merge import merge
+
+        _check_records(records)
+        return merge(
+            records,
+            groups.groups if isinstance(groups, Groups) else groups,
+            None if self._schema is None else self._schema.id_field,
+            default,
+            rules or {},
+            newest_by,
         )
 
     def search(

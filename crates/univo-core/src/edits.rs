@@ -224,6 +224,29 @@ pub fn full_edit_similarity(left: &str, right: &str) -> f32 {
     edit_similarity_from(left, right, 0.0)
 }
 
+/// Among the texts with the highest count, the place of the one most similar
+/// to all of them, each as many times as it counts: of several misspellings,
+/// the one with the fewest errors. The first one on a tie.
+pub fn central(texts: &[(String, u32)]) -> usize {
+    let most = texts.iter().map(|text| text.1).max();
+    let mut best = (0, f64::NEG_INFINITY);
+    for (place, (text, count)) in texts.iter().enumerate() {
+        if Some(*count) == most {
+            let similarity: f64 = texts
+                .iter()
+                .map(|(other, count)| {
+                    f64::from(full_edit_similarity(text, other)) * f64::from(*count)
+                })
+                .sum();
+            // Not for the rounding of a sum in another order.
+            if similarity > best.1 + 1e-6 {
+                best = (place, similarity);
+            }
+        }
+    }
+    best.0
+}
+
 /// [`full_edit_similarity`] where it is at least `floor`, else that or 0:
 /// two long texts that share little are told apart early.
 pub(crate) fn edit_similarity_from(left: &str, right: &str, floor: f32) -> f32 {
@@ -263,6 +286,24 @@ pub(crate) fn edit_similarity_from(left: &str, right: &str, floor: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_central_text_is_the_closest_of_those_that_count_the_most() {
+        let place = |texts: &[(&str, u32)]| {
+            let texts = texts.iter().map(|&(text, count)| (text.to_owned(), count));
+            central(&texts.collect::<Vec<_>>())
+        };
+        assert_eq!(place(&[]), 0);
+        assert_eq!(place(&[("martin", 1), ("marten", 1)]), 0);
+        assert_eq!(place(&[("mxrtxn", 1), ("martin", 1), ("martxn", 1)]), 2);
+        assert_eq!(
+            place(&[("marvin", 1), ("smith", 1), ("martin", 1), ("martyn", 1)]),
+            2
+        );
+        // The count comes first, then weighs on the distances.
+        assert_eq!(place(&[("martin", 1), ("smith", 2), ("martyn", 1)]), 1);
+        assert_eq!(place(&[("ab", 2), ("zzzz", 2), ("zzzy", 1)]), 1);
+    }
 
     #[test]
     #[allow(clippy::float_cmp)] // The same value, not a close one.

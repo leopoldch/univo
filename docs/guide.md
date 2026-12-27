@@ -183,6 +183,46 @@ Neither `find` nor `group` stores the records.
 
 With several fields, `group(records, min_probability=0.9)` proposes [entities](design/groups.md#entities) instead, by weights learned from the records.
 
+## One record for each group
+
+*New after 1.0.2.*
+
+`merge` proposes one record for each group, and says where each value comes from. You choose the groups: those of a report, or the ones you kept after review.
+
+```python
+from univo import Finder, Schema, Text
+
+people = [
+    {"id": 1, "name": "Ada Lovelace", "phone": "555-0100", "city": "Paris", "seen": 2019},
+    {"id": 2, "name": "Ada Lovelace", "phone": None, "city": "London", "seen": 2024},
+    {"id": 3, "name": "Ada Lovelase", "phone": "555-0100", "city": None, "seen": 2021},
+    {"id": 4, "name": "Alan Turing", "phone": None, "city": "Wilmslow", "seen": 2020},
+]
+finder = Finder(schema=Schema(id_field="id", fields={"name": Text()}))
+groups = finder.group(people)
+merged = finder.merge(people, groups, rules={"city": "newest", "seen": "max"}, newest_by="seen")
+for result in merged:
+    print(result.record)
+    print("from", result.sources)
+    print("left", result.discarded)
+
+grouped = {member for result in merged for member in result.members}
+clean = [result.record for result in merged] + [p for p in people if p["id"] not in grouped]
+print([person["id"] for person in clean])
+```
+
+```text
+{'id': 1, 'name': 'Ada Lovelace', 'phone': '555-0100', 'city': 'London', 'seen': 2024}
+from {'name': (1, 2), 'phone': (1, 3), 'city': (2,), 'seen': (2,)}
+left {'name': ('Ada Lovelase',), 'city': ('Paris',), 'seen': (2019, 2021)}
+[1, 4]
+```
+
+- **Nothing is changed.** Your records stay as they are, and nothing is stored: you write the result where you want.
+- **By default, the most common value** of each field. On a tie between texts, the one closest to all the others, which has the fewest typos. `rules` sets another choice for a field, `default` for all the others ([rules](reference/api.md#merge)).
+- **Each field is chosen alone.** A street of one record can meet the city of another: keep an address in one field, or date both with `"newest"`.
+- **A table** is given as dicts: `df.to_dicts()` in Polars, `df.to_dict("records")` in pandas.
+
 ## Link two lists
 
 *New after 1.0.2.*

@@ -85,7 +85,29 @@ Closing the pairs needs the right minimum, which takes labels to find: at 0.5, o
 - `search_profile`, `candidate_truncated` and `warnings` say whether the underlying search was exhaustive, bounded or approximate. With a bounded or approximate search, a missing pair keeps records apart, so groups are only ever *smaller*, never wrongly joined.
 - `qualifying_pairs`, `split_pairs`, `candidates` and `processed` describe the work done.
 
-Groups never merge or change records. A later addition may choose representatives and keep field provenance; groups only propose what to review together.
+Groups never merge or change records: they only propose what to review together.
+
+## Merged records
+
+*New after 1.0.2.*
+
+`Finder.merge` is a separate, explicit step: it reads the groups you give it and returns new records, with the members that hold each value and the values left out. It writes nothing.
+
+**Why the most common value, then the closest to the others.** In Febrl 3, a synthetic reference set, each altered copy comes from a known original. The original was left out, and each rule had to find its values again from the true groups of two to five copies. Share of the values found ([record_merge.py](../../benchmarks/records/record_merge.py), rules chosen on the validation half):
+
+| Rule | Validation half | Test half |
+| --- | --- | --- |
+| **Most common, on a tie the closest to all (default)** | 89.1% | 89.7% |
+| GoldenMatch 3.28.0, majority vote | 87.3% | 88.1% |
+| First | 77.4% | 78.7% |
+| Longest | 73.7% | 74.3% |
+| GoldenMatch 3.28.0, most complete (its default) | 73.7% | 74.3% |
+
+A majority alone keeps the first of the values that tie, as GoldenMatch does. With only two values nothing tells them apart, and the first one is kept.
+
+**Limits.** Each field is chosen alone, so a merged address can mix two addresses when its parts are separate fields. Values are not cleaned: a format that most members share wins over a better one.
+
+**Cost.** 100,000 groups of three persons with six fields take 1.8 s, against 1.4 s for GoldenMatch's majority vote with its provenance (Ryzen 7 5800X3D, best of three; not published). Comparing the texts that tie grows with the square of their number in a group.
 
 ## Cost
 

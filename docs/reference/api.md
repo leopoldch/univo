@@ -4,7 +4,8 @@ Everything `import univo` exposes. Names not listed here, and names starting wit
 
 ```python
 from univo import Finder, Schema, Text, Exact                 # build and search
-from univo import Match, Report, Group, Groups, Decision      # results
+from univo import Match, Report, Weights                      # pairs
+from univo import Group, Groups, MergedRecord, Decision       # groups, checks
 from univo import UnivoError                                  # and one subclass per kind of error
 import univo.models                                           # models: download, inspect
 ```
@@ -107,6 +108,34 @@ Groups of records to review together. A record joins a group only if it reaches 
 | `min_probability` | `None` | Propose [entities](../design/groups.md#entities) instead, by weights learned from the records as in `find`. `min_score` is then not used. New after 1.0.2. |
 
 `records`, `min_score`, `max_entries` and `exhaustive` are as in `find`.
+
+### merge
+
+```python
+finder.merge(records, groups, *, default="most_common", rules=None, newest_by=None)
+    -> list[MergedRecord]
+```
+
+Proposes one record for each group, in the order of the groups. Neither the records nor the Finder's index change. New after 1.0.2.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `records` | | The dicts that were grouped, not a table: `df.to_dicts()` or `df.to_dict("records")`. |
+| `groups` | | What `group` returned, whose `groups` are read, or an iterable of `Group` or of sequences of IDs. Each record is in one group at most. |
+| `default` | `"most_common"` | The rule of the fields that `rules` does not name. |
+| `rules` | `None` | A dict from a field, a key of the records, to its rule. |
+| `newest_by` | `None` | The field that dates the records, for `"newest"`. |
+
+| Rule | Keeps |
+| --- | --- |
+| `"most_common"` | The value of the most members. On a tie between texts, the one most similar to all the values, by edit distance; otherwise the first. |
+| `"first"` | That of the first member that has one: sort the records by source to prefer one. |
+| `"longest"` | The longest text or list. |
+| `"min"`, `"max"` | The lowest or the highest value. |
+| `"newest"` | That of the member with the highest `newest_by`, among those that have both. |
+| a function | What it returns for the list of the values, in the order of the members. |
+
+Missing values never count: `None`, blank texts, and NaN. Values are compared as they are, without normalization: `"ADA"` and `"Ada"` are two values. The ID is always that of the first member. A nested object is one value. The values are those of your records, not copies of them. Raises `InvalidParameterError` for an unknown rule, field or ID.
 
 ### add
 
@@ -324,6 +353,17 @@ What `group` returns.
 | `min_score` | `float` | The lowest score among its pairs. |
 | `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. |
 
+### MergedRecord
+
+What `merge` returns for each group.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `members` | `tuple[RecordId, ...]` | The group. |
+| `record` | `dict` | One value for each field of its records, `None` when no member has one. |
+| `sources` | `dict[str, tuple[RecordId, ...]]` | For each field but the ID, the members that hold the value kept. Empty for a missing value, and for one that a function made. |
+| `discarded` | `dict[str, tuple]` | The other values, for the fields whose members disagree. |
+
 ### Decision
 
 What `check_or_add` returns.
@@ -395,7 +435,7 @@ From 1.0, Univo follows [Semantic Versioning](https://semver.org/). This page sa
 - **Python API.**
   - **Names.** Every name in `univo.__all__` and in `univo.models`.
   - **Parameters.** Their parameters and defaults.
-  - **Results.** The attributes of `Report`, `Match`, `Groups`, `Group` and `Decision`.
+  - **Results.** The attributes of `Report`, `Match`, `Groups`, `Group`, `MergedRecord` and `Decision`.
   - **Errors.** The exception classes and their hierarchy.
   - **Additions.** A minor release may add keyword parameters with defaults, attributes and exception subclasses.
   - **Removals and renamings.** These wait for 2.0, after a deprecation warning in a 1.x release.
@@ -410,6 +450,7 @@ Each change is announced in the [release notes](https://github.com/leopoldch/uni
 
 - **Scores.** Raising `SCORING_VERSION` changes the scores of some pairs, as version 4 did for names with distinct words. Rankings stay explained; thresholds calibrated on an earlier version should be checked again.
 - **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates: probabilities and matches may change, as scores do.
+- **Merged records.** Which of several equally common texts `merge` keeps.
 - **The default model.** It is pinned by revision and checksums. A new default model is a minor release. Existing snapshots keep the model they were built with: `Finder.load` uses the pinned model recorded in the snapshot, not the current default.
 - **Messages, hints and warning texts.**
 

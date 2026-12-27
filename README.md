@@ -88,6 +88,7 @@ Without `model`, Univo uses its 15 MB multilingual default. The model downloads 
 - **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
 - **Two lists, too.** `link(left, right)` finds the records of one in the other ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#link-two-lists), new after 1.0.2).
 - **Probabilities without labels.** `find(records, min_probability=0.9)` learns from the records what each field is worth, and `group(records, min_probability=0.9)` proposes entities ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#decide-by-probability), new after 1.0.2).
+- **One record for each group.** `merge(records, groups)` proposes it by rules you choose, with the source of each value, and changes nothing ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#one-record-for-each-group), new after 1.0.2).
 - **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
 - **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.
 - **Fast, exact by default, and light.** 100,000 names deduplicated by meaning in 4.5 s on an Apple M2 (1.0.2). Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.0 to 2.3 MiB, no Python dependency.

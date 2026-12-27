@@ -7,12 +7,23 @@ use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyDict, PyList, PyString, PyTuple};
-use univo_core::{Comparison, Error, ExactMatch, PreparedRecord, RecordId, Signal, Transforms};
+use univo_core::{
+    Comparison, Error, ExactMatch, PreparedRecord, RecordId, Signal, Transforms, central,
+};
 use univo_engine::{SearchIndex, WeightedMatch};
 use univo_simd::arrow::{Texts, Values, export};
 
 use crate::errors::to_py_err;
 use crate::schema::external_id;
+
+/// The place of the text most similar to all of `texts`, among those that
+/// count the most.
+#[pyfunction]
+#[allow(clippy::needless_pass_by_value)] // Owned: read without Python.
+pub(crate) fn central_text(py: Python<'_>, texts: Vec<String>, counts: Vec<u32>) -> usize {
+    let texts: Vec<(String, u32)> = texts.into_iter().zip(counts).collect();
+    py.detach(|| central(&texts))
+}
 
 /// A record identifier as Python receives it.
 #[derive(Debug, Clone)]

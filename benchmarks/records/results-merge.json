@@ -1,0 +1,128 @@
+[
+  {
+    "tool": "univo",
+    "version": "1.0.2",
+    "dataset": "febrl3",
+    "rules": [
+      {
+        "half": "validation",
+        "rule": "most_common",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.8912,
+        "seconds": 0.0243
+      },
+      {
+        "half": "validation",
+        "rule": "first",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.7743,
+        "seconds": 0.0138
+      },
+      {
+        "half": "validation",
+        "rule": "longest",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.7374,
+        "seconds": 0.0145
+      },
+      {
+        "half": "test",
+        "rule": "most_common",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.8969,
+        "seconds": 0.016
+      },
+      {
+        "half": "test",
+        "rule": "first",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.7871,
+        "seconds": 0.0126
+      },
+      {
+        "half": "test",
+        "rule": "longest",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.7431,
+        "seconds": 0.0136
+      }
+    ]
+  },
+  {
+    "tool": "goldenmatch",
+    "version": "3.28.0",
+    "dataset": "febrl3",
+    "rules": [
+      {
+        "half": "validation",
+        "rule": "most_complete",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.7374,
+        "seconds": 0.302
+      },
+      {
+        "half": "validation",
+        "rule": "majority_vote",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.8726,
+        "seconds": 0.0102
+      },
+      {
+        "half": "validation",
+        "rule": "longest_value",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.7374,
+        "seconds": 0.0093
+      },
+      {
+        "half": "validation",
+        "rule": "first_non_null",
+        "groups": 410,
+        "values": 4018,
+        "right": 0.7743,
+        "seconds": 0.0094
+      },
+      {
+        "half": "test",
+        "rule": "most_complete",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.7431,
+        "seconds": 0.0095
+      },
+      {
+        "half": "test",
+        "rule": "majority_vote",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.8813,
+        "seconds": 0.0091
+      },
+      {
+        "half": "test",
+        "rule": "longest_value",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.7431,
+        "seconds": 0.0089
+      },
+      {
+        "half": "test",
+        "rule": "first_non_null",
+        "groups": 387,
+        "values": 3791,
+        "right": 0.7871,
+        "seconds": 0.009
+      }
+    ]
+  }
+]

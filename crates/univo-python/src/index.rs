@@ -13,7 +13,7 @@ use univo_engine::{
 
 use crate::cache::PyEmbeddingCache;
 use crate::errors::to_py_err;
-use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed};
+use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed, paths};
 use crate::models::Model;
 use crate::pool::{LazyPool, PARALLEL_MIN_RECORDS, PyWorkerPool, run};
 use crate::schema::{PySchema, batch, external_id, has_semantic, ids, record};
