@@ -101,6 +101,9 @@ pub struct WeightedReport {
     pub candidates: usize,
     pub candidate_truncated: bool,
     pub approximate: bool,
+    /// Whether the minimum is so low that a pair whose fields all differ, or
+    /// are missing, may reach it: only an exhaustive report reads those.
+    pub unlike_left_out: bool,
     pub weights: Weights,
     pub fit: Fit,
 }
@@ -377,7 +380,10 @@ impl SearchIndex {
             }
             self.pairs_by_search(&scale, needed, options, exhaustive, &queries)?
         };
-        self.weighted_report(kept, scale, fit)
+        let unlike_left_out = !exhaustive && needed <= scale.different;
+        let mut report = self.weighted_report(kept, scale, fit)?;
+        report.unlike_left_out = unlike_left_out;
+        Ok(report)
     }
 
     /// The pairs a search from every record finds.
@@ -466,6 +472,7 @@ impl SearchIndex {
             candidates: kept.scored,
             candidate_truncated: kept.truncated,
             approximate: kept.approximate,
+            unlike_left_out: false,
             weights: scale.weights,
             fit,
         })

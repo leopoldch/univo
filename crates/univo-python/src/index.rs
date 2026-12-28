@@ -560,7 +560,7 @@ impl NativeIndex {
             max_entries,
             every_lane: false,
         };
-        let (report, weighed, paths, weights, learned_from) = py
+        let (report, weighed, paths, weights, learned_from, unlike_left_out) = py
             .detach(|| {
                 let state = self.read()?;
                 let result = run(self.report_pool(state.index.len())?.as_deref(), || {
@@ -596,7 +596,9 @@ impl NativeIndex {
                     processed: state.index.len(),
                     generation: state.generation,
                 };
-                Ok((report, weighed, paths, result.weights, result.fit.rows))
+                let left_out = result.unlike_left_out;
+                let learned = (result.weights, result.fit.rows);
+                Ok((report, weighed, paths, learned.0, learned.1, left_out))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
         let out = report_dict(py, &report)?;
@@ -615,6 +617,7 @@ impl NativeIndex {
         }
         out.set_item("weights", weights_dict(py, &paths, &weights)?)?;
         out.set_item("learned_from", learned_from)?;
+        out.set_item("unlike_left_out", unlike_left_out)?;
         Ok(out)
     }
 

@@ -25,7 +25,8 @@ BLOCK = re.compile(
 def examples() -> list[tuple[str, str, str | None]]:
     found = []
     for page in PAGES:
-        for number, match in enumerate(BLOCK.finditer((DOCS / page).read_text()), 1):
+        text = (DOCS / page).read_text(encoding="utf-8")
+        for number, match in enumerate(BLOCK.finditer(text), 1):
             indent, code, expected = match.groups()
             if indent:
                 code = textwrap.dedent(code)

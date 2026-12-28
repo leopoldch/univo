@@ -52,6 +52,9 @@ pub enum TextMode {
     Lexical,
     Semantic,
     Hybrid,
+    /// By edit distance alone, whatever the length: no trigrams, no
+    /// acronyms, no rule on distinct words.
+    Edit,
 }
 
 /// A value compared for typed equality after its normalizer.
@@ -177,6 +180,7 @@ impl Schema {
                         TextMode::Lexical => 0,
                         TextMode::Semantic => 1,
                         TextMode::Hybrid => 2,
+                        TextMode::Edit => 3,
                     });
                 }
                 FieldKind::Exact(exact) => {

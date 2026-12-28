@@ -271,11 +271,10 @@ impl<R: Read> Reader<'_, R> {
             }
             _ => None,
         };
-        let (acronyms, word_bits) = match &state {
-            FieldState::Text(text) => (
-                crate::AcronymKeys::of(text),
-                crate::distinct::word_bits(text),
-            ),
+        let (acronyms, word_bits) = match (&state, &field.kind) {
+            (FieldState::Text(text), FieldKind::Text(options)) => {
+                crate::prepare::name_keys(text, options.mode)
+            }
             _ => (crate::AcronymKeys::default(), 0),
         };
         Ok(PreparedField {

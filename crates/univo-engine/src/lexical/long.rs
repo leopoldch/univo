@@ -57,8 +57,10 @@ struct Shape {
     apart: usize,
 }
 
-/// For each record, the others whose Jaccard index with it may reach the
-/// threshold, when the larger of the two has more than [`RANKED_TRIGRAMS`].
+/// For each record, the others whose similarity with it may reach the
+/// threshold, when the larger of the two is long: of more than
+/// [`RANKED_TRIGRAMS`] by Jaccard index, or than the characters of one word
+/// by edit distance ([`super::edits`]).
 #[derive(Default)]
 pub(super) struct LongPairs {
     /// Where the partners of each slot start, and the end of the last ones;
@@ -121,8 +123,20 @@ impl LongPairs {
             from = to;
         }
 
-        let mut starts = vec![0u32; index.len() + 2];
         let long_texts = &texts[texts.len() - long..];
+        let read = read.spent.into_inner() * 2 / long;
+        Self::of(index.len(), &found, long_texts, read)
+    }
+
+    /// The `found` pairs of slots, and each of the long texts, by size and
+    /// slot, with itself.
+    pub(super) fn of(
+        slots: usize,
+        found: &[(u32, u32)],
+        long_texts: &[(u32, u32)],
+        read: usize,
+    ) -> Option<Self> {
+        let mut starts = vec![0u32; slots + 2];
         let both = || {
             let own = long_texts.iter().map(|&(_, slot)| (slot, slot));
             found.iter().flat_map(|&(a, b)| [(a, b), (b, a)]).chain(own)
@@ -145,7 +159,7 @@ impl LongPairs {
         Some(Self {
             starts,
             partners,
-            read: read.spent.into_inner() * 2 / long,
+            read,
         })
     }
 

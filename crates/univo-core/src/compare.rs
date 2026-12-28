@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 
 use crate::acronym::{ACRONYM_SIMILARITY, acronym_similarity};
 use crate::distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
+use crate::edits::full_edit_similarity;
 use crate::error::{Error, Result};
 use crate::lexical;
 use crate::normalize::NormalizedValue;
@@ -327,6 +328,16 @@ fn compare_text(
     right_field: &PreparedField,
     vectors: Option<(&[f32], &[f32])>,
 ) -> FieldComparison {
+    if mode == TextMode::Edit {
+        return FieldComparison {
+            similarity: Some(full_edit_similarity(left, right)),
+            signal: Signal::EditDistance,
+            contradiction: false,
+            veto: false,
+            incomplete: false,
+            evidence: 1.0,
+        };
+    }
     let lexical = match (mode, &left_field.trigrams, &right_field.trigrams) {
         (TextMode::Lexical | TextMode::Hybrid, Some(a), Some(b)) => {
             Some(lexical_similarity(left, a, right, b))
