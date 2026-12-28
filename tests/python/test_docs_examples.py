@@ -6,6 +6,7 @@ and those that import a table library only where it is installed.
 """
 
 import contextlib
+import importlib.util
 import io
 import os
 import re
@@ -49,4 +50,20 @@ def test_example(
     with contextlib.redirect_stdout(output):
         exec(compile(code, name, "exec"), {})
     if expected is not None:
+        assert output.getvalue() == expected
+
+
+def test_the_readme_from_top_to_bottom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    rows = [f"{row},Person {row // 2},person{row // 2}@example.org\n" for row in range(600)]
+    Path("customers.csv").write_text("id,name,email\n" + "".join(rows), encoding="utf-8")
+    names: dict[str, object] = {}
+    for _, code, expected in BLOCK.findall((DOCS.parent / "README.md").read_text(encoding="utf-8")):
+        if "import pandas" in code and importlib.util.find_spec("pandas") is None:
+            continue
+        if 'mode="semantic"' in code and not os.environ.get("UNIVO_TEST_MODEL_DIR"):
+            continue
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            exec(compile(code, "README.md", "exec"), names)
         assert output.getvalue() == expected

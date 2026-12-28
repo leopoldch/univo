@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="228" viewBox="0 0 720 228" role="img" aria-labelledby="t">
+<title id="t">Four customers and what Univo decides: a typo is a likely duplicate, another VAT number is ruled out.</title>
+<rect x=".5" y=".5" width="719" height="227" rx="8" fill="#0d1117" stroke="#3d444d"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="15">
+<g fill="#9198a1" font-size="13"><text x="24" y="28">Company</text><text x="260" y="28">City</text><text x="370" y="28">VAT</text><text x="500" y="28">Decision</text></g>
+<path d="M1 44.5H719" stroke="#3d444d"/>
+<text x="24" y="73" fill="#f0f6fc">Northwind Traders</text>
+<text x="260" y="73" fill="#f0f6fc">Lyon</text>
+<text x="370" y="73" fill="#f0f6fc">FR401</text>
+<text x="500" y="73" fill="#9198a1">Reference</text>
+<path d="M1 90.5H719" stroke="#3d444d"/>
+<text x="24" y="119" fill="#f0f6fc">Northwnd Traders</text>
+<text x="260" y="119" fill="#f0f6fc">LYON</text>
+<text x="370" y="119" fill="#f0f6fc">FR401</text>
+<rect x="488" y="100" width="172" height="27" rx="13.5" fill="#12261e"/>
+<path transform="translate(500 109.5)" d="M0 4.5 3.5 8 10 0" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="520" y="119" fill="#3fb950" font-weight="600">Likely duplicate</text>
+<path d="M1 136.5H719" stroke="#3d444d"/>
+<text x="24" y="165" fill="#f0f6fc">Northwind Traders</text>
+<text x="260" y="165" fill="#f0f6fc">Lyon</text>
+<text x="370" y="165" fill="#f85149">FR999</text>
+<rect x="488" y="146" width="172" height="27" rx="13.5" fill="#25171c"/>
+<path transform="translate(500 155.5)" d="M0 0 8 8M8 0 0 8" fill="none" stroke="#f85149" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="520" y="165" fill="#f85149" font-weight="600">Conflicting VAT</text>
+<path d="M1 182.5H719" stroke="#3d444d"/>
+<text x="24" y="211" fill="#f0f6fc">Contoso</text>
+<text x="260" y="211" fill="#f0f6fc">Paris</text>
+<text x="370" y="211" fill="#f0f6fc">FR872</text>
+<text x="500" y="211" fill="#9198a1">Unrelated</text>
+</g>
+</svg>
