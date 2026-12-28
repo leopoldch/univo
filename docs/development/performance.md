@@ -818,6 +818,31 @@ Same machine, persons and settings as [above](#known-alike-values). Medians of t
 - **Wheel.** 2.267 to 2.303 MiB (+37 KiB) on Linux x86-64.
 - **Left.** Splink takes 7.7 s at 1,000,000: still 1.9 times faster. About 10 of the 14.7 s are the pairs, whose number grows with the square of the records.
 
+## Linking two sources
+
+`link` reads the pairs across two sources only. Before it, one could `add` a source and `search` each record of the other, or give both to `find` and keep the pairs across them. Ryzen 7 5800X3D, 16 threads, another program using about one of them.
+
+**By score**, distinct GeoNames names, those of the smaller source with one in five an edited copy of a name of the other, at 0.8; best of two runs for `link`, one for the loop. Same pairs in both.
+
+| Left | Right | `add`, then `search` for each | `link` |
+| --- | --- | --- | --- |
+| 1,000 | 100,000 | 0.17 s | 0.11 s |
+| 100,000 | 1,000 | 1.04 s | 0.11 s |
+| 50,000 | 50,000 | 1.63 s | 0.13 s |
+
+**By probability**, persons of the [comparison](../benchmarks.md#larger-sizes-on-linux) in two halves, at 0.99:
+
+| Records in both | `find` on all of them, pairs inside a source included | `link` |
+| --- | --- | --- |
+| 300,000 | 4.0 s, 146 million pairs read | 3.3 s, 69 million |
+| 1,000,000 | 14.1 s | 11.3 s, 331 million |
+
+- **Weights learned across the sources.** On Febrl 4, whose sources hold no duplicate, a pair needs 1 bit less than when both are taken as one list: -11.3 instead of -12.3. At a probability of 0.9, F1 is 0.995 instead of 0.990 on the validation half, and 0.995 for both on the test half.
+- **Same pairs as the reference.** `link` equals `exhaustive=True`, and `find` on both lists for scores, on 215 random datasets of names, long texts, edit distance, records and probabilities, and on 30 by meaning.
+- **Other calls unchanged.** `find` gives the same digests on 17 shapes of names and texts, on `historical_50k` and on `febrl4`, in the same times, and 300,000 persons take 4.0 s in both versions.
+- **Wheel.** 2,471,863 to 2,476,480 bytes (+4.5 KiB) on Linux x86-64.
+- **Left.** At 1,000,000, Splink takes 6.4 s. Half the pairs are gone but not half the time: alike values are still looked for inside each source too, and the records are numbered and sorted as before.
+
 ## Edit distance at any length
 
 `Text(mode="edit")` compares by edit distance alone. Its pairs above 64 characters have [a join of their own](../design/lexical-search.md#all-pairs). `find` at 0.85 and 0.9 on the data of the [comparison](../benchmarks.md#larger-sizes-on-linux), Ryzen 7 5800X3D, 16 threads; medians of three runs, two at 1,000,000, alternated with the lexical mode. [Raw results](../../benchmarks/comparison/results/large-edit-linux-x86_64.jsonl).

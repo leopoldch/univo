@@ -177,6 +177,10 @@ impl ExactIndex {
         Ok(slots)
     }
 
+    pub(crate) fn begin_second(&mut self) {
+        self.store.begin_second();
+    }
+
     pub(crate) fn remove(&mut self, ids: &[RecordId]) -> Result<Vec<RecordId>> {
         self.store.remove(ids)
     }
@@ -216,7 +220,7 @@ impl ExactIndex {
                 continue;
             }
             let record = &records[slot];
-            if query.id().is_some() && query.id() == record.id() {
+            if self.store.same_id(query, record) {
                 continue;
             }
             if is_exact_match(self.store.schema(), query, record)? {
@@ -255,7 +259,7 @@ impl ExactIndex {
             }
             result.candidates_examined += 1;
             let record = &self.store.records()[slot];
-            if query.id().is_some() && query.id() == record.id() {
+            if self.store.same_id(query, record) {
                 continue;
             }
             let Some(evidence) = exact_match(self.store.schema(), query, record)? else {

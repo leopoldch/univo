@@ -127,7 +127,7 @@ fn match_data(
     }
     Ok(MatchData {
         left: OutputId::of(left, left_slot),
-        right: OutputId::of(right, right_slot),
+        right: OutputId::of(right, index.position(right_slot)),
         score: comparison.score,
         coverage: comparison.coverage,
         exact: exact.is_some(),
@@ -338,18 +338,24 @@ impl NativeIndex {
             .map_err(|e| to_py_err(py, &e))
     }
 
-    #[pyo3(signature = (inputs, semantic_budget=None))]
+    /// Adds a batch. With `second`, it is the second of two sources to link,
+    /// after which a temporary index accepts no other.
+    #[pyo3(signature = (inputs, semantic_budget=None, second=false))]
     fn add(
         &self,
         py: Python<'_>,
         inputs: &Bound<'_, PyAny>,
         semantic_budget: Option<usize>,
+        second: bool,
     ) -> PyResult<Vec<Py<PyAny>>> {
         let records = batch(py, &self.schema, inputs, self.max_records, |records| {
             self.report_pool(records)
         })?;
         let ids = py
             .detach(|| {
+                if second {
+                    self.write()?.index.begin_second_source();
+                }
                 // The budget is checked before any encoding work, then again
                 // under the exclusive lock, in case records arrived between.
                 if let Some(budget) = semantic_budget {
@@ -371,7 +377,7 @@ impl NativeIndex {
                 state.generation = generation;
                 let store = state.index.store();
                 Ok(slots
-                    .map(|slot| OutputId::of(&store.records()[slot], slot))
+                    .map(|slot| OutputId::of(&store.records()[slot], state.index.position(slot)))
                     .collect::<Vec<_>>())
             })
             .map_err(|e: Error| to_py_err(py, &e))?;

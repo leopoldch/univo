@@ -19,6 +19,8 @@ pub struct RecordStore {
     ids: HashMap<RecordId, usize>,
     active: Vec<bool>,
     live: usize,
+    /// The first slot of the second source, when two are linked.
+    second: Option<usize>,
 }
 
 impl RecordStore {
@@ -32,6 +34,66 @@ impl RecordStore {
             ids: HashMap::new(),
             active: Vec::new(),
             live: 0,
+            second: None,
+        }
+    }
+
+    /// The records appended from here on are those of a second source, to be
+    /// linked with the ones before: a pair has one of each, and an ID of one
+    /// source says nothing of the same ID in the other. For a store that
+    /// serves reports: removing by ID only knows the second source.
+    pub(crate) fn begin_second(&mut self) {
+        self.second = Some(self.records.len());
+        self.ids = HashMap::new();
+    }
+
+    /// The first slot of the second source, when two are linked.
+    pub(crate) fn second(&self) -> Option<usize> {
+        self.second
+    }
+
+    /// The active slots from which a report reads pairs, each once, with
+    /// those from [`Self::partners_from`] on.
+    pub(crate) fn queries(&self) -> Vec<usize> {
+        let end = self.second.unwrap_or(self.records.len());
+        self.active_slots().take_while(|&slot| slot < end).collect()
+    }
+
+    /// The first slot that a query of a report is paired with.
+    pub(crate) fn partners_from(&self, query: usize) -> usize {
+        self.second.unwrap_or(query + 1)
+    }
+
+    /// Whether two records may be a pair: not when both are of one of two
+    /// linked sources.
+    pub(crate) fn may_pair(&self, left: usize, right: usize) -> bool {
+        self.second
+            .is_none_or(|second| (left < second) != (right < second))
+    }
+
+    /// Whether two records are one record given twice: the same ID, unless
+    /// two sources are linked.
+    pub(crate) fn same_id(&self, left: &PreparedRecord, right: &PreparedRecord) -> bool {
+        self.second.is_none() && left.id().is_some() && left.id() == right.id()
+    }
+
+    /// The pairs of the active records among `slots`, those of one partition
+    /// in order, that a report may hold.
+    pub(crate) fn pairs_among(&self, slots: &[u32]) -> usize {
+        let active = |slots: &[u32]| {
+            let active = slots.iter().filter(|&&slot| self.is_active(slot as usize));
+            active.count()
+        };
+        match self.second {
+            None => {
+                let count = active(slots);
+                count.saturating_mul(count.saturating_sub(1)) / 2
+            }
+            Some(second) => {
+                let (left, right) =
+                    slots.split_at(slots.partition_point(|&slot| (slot as usize) < second));
+                active(left).saturating_mul(active(right))
+            }
         }
     }
 

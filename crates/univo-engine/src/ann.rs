@@ -303,7 +303,7 @@ impl AnnIndex {
                     if slot < min_slot
                         || Some(slot) == exclude_slot
                         || !store.is_active(slot)
-                        || (query.id().is_some() && query.id() == record.id())
+                        || store.same_id(query, record)
                     {
                         continue;
                     }

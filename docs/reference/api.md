@@ -21,7 +21,7 @@ Finder(*, fields=None, id_field=None, schema=None, model=None, model_path=None,
        ann_max_candidates=1024)
 ```
 
-Finds duplicates in a batch (`find`, `group`) and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
+Finds duplicates in a batch (`find`, `group`) or between two (`link`), and keeps an index of records to search and update (`add`, `upsert`, `remove`, `search`, `check_or_add`). Creating a Finder loads no model and opens no connection. A Finder is safe to share between threads: searches run in parallel, changes one at a time.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -33,10 +33,10 @@ Finds duplicates in a batch (`find`, `group`) and keeps an index of records to s
 | `hub_url` | `None` | A Hugging Face compatible mirror. Defaults to `HF_ENDPOINT`, then `https://huggingface.co`. |
 | `offline` | `False` | Never connect: use only the cache or a local model. |
 | `cache_dir` | `None` | Model cache. Defaults to `UNIVO_CACHE_DIR`, then the platform cache directory. |
-| `threads` | `None` | Threads for `find`, `group` and encoding. `None` uses every core. |
+| `threads` | `None` | Threads for `find`, `link`, `group` and encoding. `None` uses every core. |
 | `max_records` | `100_000` | Records an index may hold, from 1 to 2³² − 1. Above it: `ResourceLimitError`. |
-| `max_exhaustive_pairs` | `1_000_000` | Pairs a `find` or `group` with `exhaustive=True` may compare. |
-| `max_semantic_comparisons` | `1_000_000` | Vector comparisons a `find` or `group` with semantic fields may make, with either `retrieval`, unless `exhaustive=True`. It is checked before the work, as a conservative bound: about n² for n records in one partition with `"exact"`, so the default covers about 1,000 records per partition. Above it: `ResourceLimitError`; raise it for larger batches. |
+| `max_exhaustive_pairs` | `1_000_000` | Pairs a `find`, `link` or `group` with `exhaustive=True` may compare. |
+| `max_semantic_comparisons` | `1_000_000` | Vector comparisons a `find`, `link` or `group` with semantic fields may make, with either `retrieval`, unless `exhaustive=True`. It is checked before the work, as a conservative bound: about n² for n records in one partition with `"exact"`, or n × m to link n records with m, so the default covers about 1,000 records per partition. Above it: `ResourceLimitError`; raise it for larger batches. |
 | `embedding_cache_bytes` | `4 << 20` | Memory for recently encoded texts, so repeated texts are encoded once. `0` disables it ([embedding cache](../design/embedding-cache.md)). |
 | `retrieval` | `"exact"` | `"exact"` compares every vector of a partition; `"hnsw"` uses an approximate graph ([approximate search](../design/approximate-search.md)). |
 | `ann_ef_search` | `512` | With `"hnsw"`: breadth of the graph search, from 1 to 8,192. Higher finds more, slower. |
@@ -66,13 +66,30 @@ Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before a
 
 #### Tables
 
-`find`, `group`, `add` and `upsert` take any object with an `__arrow_c_stream__` method: DataFrames of pandas and Polars, tables and record batch readers of PyArrow, DuckDB relations. The result is that of the same rows given as dicts, except that a pandas NaN is a missing value.
+`find`, `link`, `group`, `add` and `upsert` take any object with an `__arrow_c_stream__` method: DataFrames of pandas and Polars, tables and record batch readers of PyArrow, DuckDB relations. The result is that of the same rows given as dicts, except that a pandas NaN is a missing value.
 
 - **Types read**: null, boolean, integers, 32 and 64-bit floats, text, lists, structs (nested fields) and dictionaries (categories). Another type in a selected column raises `InvalidRecordError` at its first value that is not null: dates, times, decimals and binary, as their Python values would, but also fixed-size lists, list views and 16-bit floats, whose Python values are accepted. In another column it is ignored.
 - **Columns**: a table without a column the schema reads raises `InvalidParameterError`, since the schema does not fit it. A key absent from one dict is a missing value. Without a schema, a table raises `InvalidParameterError`: name its columns in `fields`.
 - **Series**: an object that is not a table gives one record per value. If it cannot be exported, or holds dicts, it is iterated.
 - **Memory**: batches are read one at a time and released. Give a reader or a relation, not a table, to keep the source out of memory. A reader is read once: a second call finds no record.
 - **Errors**: when the source fails while it is read, `RuntimeError` carries its message, as Univo received it. A library that refuses to export raises its own error. Nothing is added.
+
+### link
+
+```python
+finder.link(left, right, *, min_score=0.8, limit=1000, max_entries=None, exhaustive=False,
+            min_probability=None) -> Report
+```
+
+Every pair of a record of `left` and one of `right` scoring at least `min_score`, best first: the matches between two sources, never those inside one. The Finder's own index is unchanged. New after 1.0.2.
+
+- **IDs.** `left_id` is an ID of `left` and `right_id` one of `right`. The same ID in both names two records, which may match. An ID repeated inside one source raises `DuplicateIdError`. Without `id_field`, each source counts its positions from 0.
+- **Every match.** A record may be in several pairs: keeping the best one is up to your code ([guide](../guide.md#link-two-lists)).
+- **Limits.** `max_records` bounds both sources together.
+- **Probabilities.** With `min_probability`, weights are learned from pairs across the sources only.
+- **Errors.** An error in a record gives its position in its source, and a note says which source it is.
+
+`left` and `right` are each what `records` is in `find`, a table or not, and the other options are the same.
 
 ### group
 

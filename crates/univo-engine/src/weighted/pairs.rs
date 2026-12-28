@@ -214,7 +214,9 @@ struct List {
 struct Look {
     held: bool,
     /// Bits an equal value adds, in halves, rounded up. In the last look of a
-    /// plan, which is that of the partition, the class of the record.
+    /// plan, which is that of the partition, the class of the record, and
+    /// `held` tells whether it finds those of its own class: not in the second
+    /// of two linked sources.
     equal: i16,
     /// Records that hold the value, as a power of two.
     records: u8,
@@ -655,7 +657,11 @@ impl<'a> Report<'a> {
                 looks.extend((0..self.fields).map(|field| self.look(slot, field)));
                 let record = &self.index.store().records()[slot];
                 looks.push(Look {
-                    held: true,
+                    held: self
+                        .index
+                        .store()
+                        .second()
+                        .is_none_or(|second| slot < second),
                     equal: i16::from(self.classes.of[slot]),
                     records: power(self.index.partition(record).len()),
                 });
@@ -730,7 +736,7 @@ impl<'a> Report<'a> {
         let mut searched = vec![0u8; self.fields];
         // A record finds those of its class and of the more common ones.
         let own = usize::try_from(looks[self.fields].equal).unwrap_or(0);
-        for class in 0..=own {
+        for class in 0..own + usize::from(looks[self.fields].held) {
             let lanes = &mut lanes[class * self.fields..(class + 1) * self.fields];
             self.choose_for(looks, class, &searched, lanes);
             for (searched, &read) in searched.iter_mut().zip(lanes.iter()) {
@@ -990,6 +996,30 @@ impl<'a> Report<'a> {
         Ok(())
     }
 
+    /// Which of the records at `places` of `slots`, all of one class and in
+    /// order, the one at `left` is compared with. Each pair once: from the
+    /// record of the `rarer` class, which alone reads the lists of the other,
+    /// or from the earlier one. Of two linked sources, those of the other.
+    fn paired(
+        &self,
+        slots: &[u32],
+        places: Range<usize>,
+        left: usize,
+        rarer: bool,
+    ) -> Range<usize> {
+        let before = |slot: usize| {
+            let held = &slots[places.clone()];
+            places.start + held.partition_point(|&other| (other as usize) < slot)
+        };
+        match self.index.store().second() {
+            Some(second) if left < second => before(second)..places.end,
+            Some(second) if rarer => places.start..before(second),
+            Some(_) => places.end..places.end,
+            None if rarer => places,
+            None => before(left + 1)..places.end,
+        }
+    }
+
     /// The pairs of the record at `left` with the later records of `lists`.
     fn compare_one(
         &self,
@@ -1008,13 +1038,8 @@ impl<'a> Report<'a> {
             places,
         } in lists
         {
-            // Each pair once: from the record of the rarer class, which alone
-            // reads the lists of the other, or from the earlier one.
-            let later = if class < own {
-                &slots[places.clone()]
-            } else {
-                after(&slots[places.clone()], left)
-            };
+            let places = self.paired(slots, places, left, class < own);
+            let later = &slots[places.clone()];
             kept.scored += later.len();
             if later.len() < SHORT {
                 for &right in later {
@@ -1026,8 +1051,7 @@ impl<'a> Report<'a> {
             if bounded.replace(class) != Some(class) {
                 self.bound(bounds, (left, class), lane);
             }
-            let first = places.end - later.len();
-            for at in (first..places.end).step_by(BATCH) {
+            for at in (places.start..places.end).step_by(BATCH) {
                 let rights = &slots[at..(at + BATCH).min(places.end)];
                 let mut reach =
                     self.may_reach_block(left, (level, lane), bounds, marks, (block, at));
@@ -1630,11 +1654,6 @@ fn ranks(values: &[Values]) -> Vec<usize> {
         ranks[field] = rank;
     }
     ranks
-}
-
-/// The slots after `slot`, in a list in order.
-fn after(slots: &[u32], slot: usize) -> &[u32] {
-    &slots[slots.partition_point(|&other| other as usize <= slot)..]
 }
 
 #[allow(clippy::cast_precision_loss)] // An estimate, or a small count.
