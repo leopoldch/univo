@@ -4,9 +4,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use univo_core::{Error, Result};
-use univo_embed::{Embedder, ModelDescriptor};
+use univo_embed::ModelDescriptor;
 
-type Row = Option<Arc<[f32]>>;
+pub(crate) type Row = Option<Arc<[f32]>>;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheStats {
@@ -71,11 +71,8 @@ impl State {
         }
     }
 
-    fn insert(&mut self, text: &str, row: Row, max_bytes: usize) {
-        let bytes = text
-            .len()
-            .saturating_add(row.as_ref().map_or(0, |v| v.len() * 4))
-            .saturating_add(64);
+    fn insert(&mut self, text: &str, row: Option<&[f32]>, max_bytes: usize) {
+        let bytes = entry_bytes(text, row);
         if bytes > max_bytes || self.entries.contains_key(text) {
             return;
         }
@@ -107,6 +104,7 @@ impl State {
         }
         let key: Arc<str> = text.into();
         self.order.push_back(Arc::clone(&key));
+        let row = row.map(Arc::from);
         self.entries.insert(key, Entry { row, bytes });
         self.payload_bytes += bytes;
     }
@@ -163,49 +161,62 @@ impl EmbeddingCache {
         Ok(())
     }
 
-    /// Distinct, normalized semantic texts of one field. Missing model tokens
-    /// are cached too. Inference runs outside the lock: concurrent cold
-    /// requests may duplicate work, but cache publication is synchronized.
-    pub(crate) fn encode(&self, texts: &[&str], embedder: &dyn Embedder) -> Result<Vec<Row>> {
-        self.check_model(embedder.descriptor())?;
-        let mut rows = vec![None; texts.len()];
-        let mut missing = Vec::new();
-        let mut positions = Vec::new();
-        {
-            let mut state = self.state()?;
-            for (position, text) in texts.iter().enumerate() {
-                if let Some(entry) = state.entries.get(*text) {
-                    rows[position].clone_from(&entry.row);
-                    state.hits = state.hits.saturating_add(1);
-                } else {
-                    missing.push(*text);
-                    positions.push(position);
-                    state.misses = state.misses.saturating_add(1);
-                }
-            }
+    /// The retained rows of `texts`, distinct normalized semantic texts of
+    /// one field, with their positions in increasing order. A missing row is
+    /// a text without any token the model knows.
+    pub(crate) fn lookup(&self, texts: &[&str]) -> Result<Vec<(usize, Row)>> {
+        let mut state = self.state()?;
+        let mut found = Vec::new();
+        if !state.entries.is_empty() {
+            found.extend(texts.iter().enumerate().filter_map(|(position, text)| {
+                let entry = state.entries.get(*text)?;
+                Some((position, entry.row.clone()))
+            }));
         }
-        if missing.is_empty() {
-            return Ok(rows);
-        }
-        let encoded = embedder.encode_batch(&missing)?;
-        self.check_model(embedder.descriptor())?;
-        if encoded.len() != missing.len() || encoded.dimension() != self.model.dimension {
-            return Err(Error::corrupt_model(
-                &self.model.name(),
-                "the encoder returned an incompatible cache batch",
-            ));
+        state.hits = state.hits.saturating_add(found.len());
+        state.misses = state.misses.saturating_add(texts.len() - found.len());
+        Ok(found)
+    }
+
+    /// Retains the rows of `encoded`, in order. Concurrent cold requests may
+    /// have encoded the same texts: the first publication stays.
+    ///
+    /// Eviction is first in, first out, so the entries whose successors fill
+    /// the budget alone would not outlive this call: they are counted as
+    /// evicted without being copied.
+    pub(crate) fn publish(&self, encoded: &[(&str, Option<&[f32]>)]) -> Result<()> {
+        if self.max_bytes == 0 {
+            return Ok(());
         }
         let mut state = self.state()?;
-        let mut absent = encoded.absent().iter().peekable();
-        for (index, (text, position)) in missing.iter().zip(positions).enumerate() {
-            let row = if absent.next_if_eq(&&index).is_some() {
-                None
-            } else {
-                Some(Arc::from(encoded.row(index)))
-            };
-            state.insert(text, row.clone(), self.max_bytes);
-            rows[position] = row;
+        let mut following = 0usize;
+        let mut first = encoded.len();
+        for (text, row) in encoded.iter().rev() {
+            let bytes = entry_bytes(text, *row);
+            // An entry above the budget is refused and evicts nothing.
+            if bytes <= self.max_bytes {
+                following = following.saturating_add(bytes);
+                if following > self.max_bytes {
+                    break;
+                }
+            }
+            first -= 1;
         }
-        Ok(rows)
+        let passing = encoded[..first]
+            .iter()
+            .filter(|(text, row)| entry_bytes(text, *row) <= self.max_bytes)
+            .count();
+        state.evictions = state.evictions.saturating_add(passing);
+        for (text, row) in &encoded[first..] {
+            state.insert(text, *row, self.max_bytes);
+        }
+        Ok(())
     }
+}
+
+/// What an entry is charged besides its share of the containers.
+fn entry_bytes(text: &str, row: Option<&[f32]>) -> usize {
+    text.len()
+        .saturating_add(row.map_or(0, |row| row.len() * 4))
+        .saturating_add(64)
 }

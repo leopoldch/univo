@@ -82,21 +82,7 @@ impl Embeddings {
                 "a vector has the wrong dimension",
             ));
         }
-        let mut absent = Vec::new();
-        for (index, row) in data.chunks_exact(dimension).enumerate() {
-            let norm_squared: f32 = row.iter().map(|value| value * value).sum();
-            if !norm_squared.is_finite() {
-                return Err(Error::corrupt_model(model, "a vector is not finite"));
-            }
-            if norm_squared == 0.0 {
-                absent.push(index);
-            } else if (norm_squared.sqrt() - 1.0).abs() > UNIT_TOLERANCE {
-                return Err(Error::corrupt_model(
-                    model,
-                    "a vector is not of unit length",
-                ));
-            }
-        }
+        let absent = absent_rows(model, &data, dimension)?;
         Ok(Self {
             data,
             dimension,
@@ -130,6 +116,27 @@ impl Embeddings {
     }
 }
 
+/// The zero rows of `data`, checking that every other one is finite and of
+/// unit length.
+fn absent_rows(model: &str, data: &[f32], dimension: usize) -> Result<Vec<usize>> {
+    let mut absent = Vec::new();
+    for (index, row) in data.chunks_exact(dimension).enumerate() {
+        let norm_squared: f32 = row.iter().map(|value| value * value).sum();
+        if !norm_squared.is_finite() {
+            return Err(Error::corrupt_model(model, "a vector is not finite"));
+        }
+        if norm_squared == 0.0 {
+            absent.push(index);
+        } else if (norm_squared.sqrt() - 1.0).abs() > UNIT_TOLERANCE {
+            return Err(Error::corrupt_model(
+                model,
+                "a vector is not of unit length",
+            ));
+        }
+    }
+    Ok(absent)
+}
+
 /// Encodes texts into unit vectors; the substitution point between
 /// embedding backends.
 pub trait Embedder: Send + Sync {
@@ -142,6 +149,39 @@ pub trait Embedder: Send + Sync {
     /// Returns `model.corrupt` when the model fails or produces a vector
     /// that is not finite or not of unit length.
     fn encode_batch(&self, texts: &[&str]) -> Result<Embeddings>;
+
+    /// Encodes `texts` into `out`, one row of the descriptor's dimension
+    /// each, and returns the rows without semantic signal, which are zero,
+    /// in increasing order. Callers may encode several batches at once.
+    ///
+    /// The default copies [`Embedder::encode_batch`]; an embedder that can
+    /// write its rows in place saves that buffer.
+    ///
+    /// # Errors
+    ///
+    /// As [`Embedder::encode_batch`], and `model.corrupt` when the rows do
+    /// not fill `out`. The content of `out` is then unspecified.
+    fn encode_into(&self, texts: &[&str], out: &mut [f32]) -> Result<Vec<usize>> {
+        let embeddings = self.encode_batch(texts)?;
+        let descriptor = self.descriptor();
+        if embeddings.len() != texts.len()
+            || embeddings.dimension() != descriptor.dimension
+            || embeddings.data.len() != out.len()
+        {
+            return Err(Error::corrupt_model(
+                &descriptor.name(),
+                &format!(
+                    "the model returned {} vectors of {} dimensions for {} texts, expected {} dimensions",
+                    embeddings.len(),
+                    embeddings.dimension(),
+                    texts.len(),
+                    descriptor.dimension
+                ),
+            ));
+        }
+        out.copy_from_slice(&embeddings.data);
+        Ok(embeddings.absent)
+    }
 }
 
 /// A static embedding model: token vectors averaged, then normalized.
@@ -415,5 +455,23 @@ impl Embedder for StaticEmbedder {
             }
         }
         Embeddings::new(&name, data, dimension)
+    }
+
+    fn encode_into(&self, texts: &[&str], out: &mut [f32]) -> Result<Vec<usize>> {
+        let name = self.descriptor.name();
+        let dimension = self.descriptor.dimension;
+        if out.len() != texts.len() * dimension {
+            return Err(Error::corrupt_model(
+                &name,
+                "the output does not hold one row per text",
+            ));
+        }
+        if let Backend::Native(model) = &self.backend {
+            guarded(&name, || model.encode_into(texts, out))?;
+            return absent_rows(&name, out, dimension);
+        }
+        let embeddings = self.encode_batch(texts)?;
+        out.copy_from_slice(&embeddings.data);
+        Ok(embeddings.absent)
     }
 }

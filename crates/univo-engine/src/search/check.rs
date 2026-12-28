@@ -131,6 +131,7 @@ impl SearchIndex {
             slot: None,
             min_slot: 0,
             dense: None,
+            joins: None,
             lanes: None,
         };
         if exhaustive {

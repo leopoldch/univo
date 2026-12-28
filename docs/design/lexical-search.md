@@ -34,6 +34,19 @@ Every candidate is verified with the scoring function, so the index only has to 
   - **Rejection.** A candidate is rejected only when both bounds are below `t`. They are computed with the comparator's own float arithmetic, so a score exactly at `t` passes. Otherwise the scoring function verifies the candidate, unchanged.
 - **Records already read** are tracked in a bitmap over the index when the query's partition is a large share of it, in a hash set otherwise, so a search in a small partition does not allocate for the whole index.
 
+## All pairs
+
+`find` and `group` search every record. In a search, only the query's keys can be chosen; the postings then hold every record with one of the trigrams read, a constant share of the partition. In a report both sides of a pair are known, so each record is filed under the few keys a match must share with it, for the report's threshold (`crates/univo-engine/src/lexical/join.rs`):
+
+- **Edit keys.** With `d` the largest edit distance that two lengths allow, a text is filed under its `d + 1` disjoint segments, each with its length, `d` and its rank. Some segment `i` is intact with exactly `i` edits before it and at most `d - i` after it, so it is in the other text shifted by at most `i` positions. The query looks up those few substrings (Pass-Join, Li et al., VLDB 2011).
+- **Jaccard keys.** Trigrams are ordered from the rarest, the same way for every record. Two sets of `a` and `b` trigrams whose Jaccard index reaches `t` share at least `s = ⌈t/(1+t)·(a+b)⌉` of them, hence one among the first `a − s + 1` of one and the first `b − s + 1` of the other (prefix filtering). Sets of at most 48 trigrams are filed with their size and the trigram's rank; larger ones with a class of sizes.
+- **Verification.** Keys are hashed into buckets, so a bucket can also hold unrelated records. The size and summary filters and the scoring function decide as in a search, and the partition is compared by value: the matches are the same.
+- **When it applies.** From a minimum score of 0.6, for partitions of 4,000 records on average as queries see them, unless most texts have more than 160 trigrams. Otherwise, and for each query of more than 160 trigrams, the index is searched.
+- **Work limit.** A query whose keys hold more than `max_entries` entries searches the index instead. The limit therefore truncates no query it did not truncate before, and fewer of them.
+- **Memory.** About 16 entries of 4 bytes per name of 20 characters, and one 4-byte bucket for every one to two entries, for the duration of the report.
+
+`find` by probability uses the index: the similarity it searches from differs from one record to the next.
+
 ## Cost
 
 Synthetic company names of about 20 characters (two or three words of syllables and a number), 100,000 records in one partition, Apple M2, one thread:
@@ -82,5 +95,12 @@ Unit tests in `crates/univo-engine/src/lexical.rs` check the summary bounds agai
   - the summary bound adds one edit to the bag distance.
 
   The oracle tests fail when a candidate is checked against another slot's summary.
+
+Unit tests in `crates/univo-engine/src/lexical/join.rs` compare the join with scoring every pair:
+- **Texts.** Families a few edits or a rotation apart, up to and beyond 64 characters, over two to six letters, in two partitions, and every text of up to four letters among two; thresholds from 0.6 to 1.
+- **Threads.** The buckets are the same on one thread and on four.
+- **Mutation checks.** The tests fail when a shift, a prefix or a class of sizes is one short, when trigrams are not in order, when a candidate is kept twice, and when the last batch is dropped.
+
+`crates/univo-engine/src/search/lanes.rs` compares whole reports, over two fields with removed records, with searches of the index one by one.
 
 `crates/univo-engine/tests/lexical_search_budget.rs` enforces the build and search budgets in release builds.

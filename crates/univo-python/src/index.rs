@@ -278,9 +278,9 @@ impl NativeIndex {
         }
     }
 
-    /// The pool of an all-pairs report over `records`, started on first
-    /// use, or `None` to run the report on the calling thread: one thread,
-    /// or a report too small to pay for waking the workers.
+    /// The pool that prepares `records` or reports on them, started on first
+    /// use, or `None` to run on the calling thread: one thread, or too few
+    /// records to pay for waking the workers.
     fn report_pool(&self, records: usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> {
         match &self.pool {
             Some(pool) if pool.threads > 1 && records >= PARALLEL_MIN_RECORDS => {
@@ -322,7 +322,9 @@ impl NativeIndex {
         inputs: &Bound<'_, PyAny>,
         semantic_budget: Option<usize>,
     ) -> PyResult<Vec<Py<PyAny>>> {
-        let records = batch(py, &self.schema, inputs, self.max_records)?;
+        let records = batch(py, &self.schema, inputs, self.max_records, |records| {
+            self.report_pool(records)
+        })?;
         let ids = py
             .detach(|| {
                 // The budget is checked before any encoding work, then again
@@ -351,7 +353,9 @@ impl NativeIndex {
     }
 
     fn upsert(&self, py: Python<'_>, inputs: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAny>>> {
-        let records = batch(py, &self.schema, inputs, self.max_records)?;
+        let records = batch(py, &self.schema, inputs, self.max_records, |records| {
+            self.report_pool(records)
+        })?;
         let ids = py
             .detach(|| {
                 let mut guard = self.write()?;

@@ -22,7 +22,7 @@ const MAX_CODE: f32 = 127.0;
 const EXACT_CHUNK: usize = 1 << 16;
 
 /// What bounds the dot product of a query with one row, besides its codes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct RowBound {
     scale: f32,
     /// Upper bound on the norm of the row minus its decoded codes.
@@ -31,8 +31,9 @@ pub(crate) struct RowBound {
     norm: f32,
 }
 
-/// Appends the codes of `row` to `codes` and returns its bound.
-pub(crate) fn quantize(row: &[f32], codes: &mut Vec<i8>) -> RowBound {
+/// Writes the codes of `row` in `codes`, of the same length, and returns
+/// its bound.
+pub(crate) fn quantize(row: &[f32], codes: &mut [i8]) -> RowBound {
     let (scale, residual, norm) = encode(row, codes);
     RowBound {
         scale,
@@ -54,7 +55,7 @@ pub(crate) struct QueryBound {
 
 impl QueryBound {
     pub(crate) fn new(query: &[f32]) -> Self {
-        let mut codes = Vec::with_capacity(query.len());
+        let mut codes = vec![0; query.len()];
         let (scale, residual, norm) = encode(query, &mut codes);
         let decoded = codes
             .iter()
@@ -88,9 +89,10 @@ impl QueryBound {
     }
 }
 
-/// The codes of `vector`, appended to `codes`, with its scale and the norms
-/// of its residual and of itself.
-fn encode(vector: &[f32], codes: &mut Vec<i8>) -> (f32, f64, f64) {
+/// Writes the codes of `vector` in `codes` and returns its scale and the
+/// norms of its residual and of itself.
+fn encode(vector: &[f32], codes: &mut [i8]) -> (f32, f64, f64) {
+    debug_assert_eq!(vector.len(), codes.len());
     let max = vector
         .iter()
         .fold(0.0f32, |max, value| max.max(value.abs()));
@@ -99,14 +101,14 @@ fn encode(vector: &[f32], codes: &mut Vec<i8>) -> (f32, f64, f64) {
     // the residual is the whole vector.
     let scale = if scale > 0.0 { scale } else { 1.0 };
     let (mut residual, mut norm) = (0.0f64, 0.0f64);
-    codes.extend(vector.iter().map(|&value| {
+    for (code, &value) in codes.iter_mut().zip(vector) {
         #[allow(clippy::cast_possible_truncation)]
-        let code = (value / scale).round().clamp(-MAX_CODE, MAX_CODE) as i8;
-        let error = f64::from(value) - f64::from(scale) * f64::from(code);
+        let nearest = (value / scale).round().clamp(-MAX_CODE, MAX_CODE) as i8;
+        *code = nearest;
+        let error = f64::from(value) - f64::from(scale) * f64::from(nearest);
         residual += error * error;
         norm += f64::from(value) * f64::from(value);
-        code
-    }));
+    }
     (scale, residual.sqrt(), norm.sqrt())
 }
 
@@ -177,7 +179,7 @@ mod tests {
             for query in &queries {
                 let bound = QueryBound::new(query);
                 for row in &rows {
-                    let mut codes = Vec::new();
+                    let mut codes = vec![0; row.len()];
                     let row_bound = quantize(row, &mut codes);
                     let upper = bound.upper(&codes, row_bound);
                     assert!(
@@ -196,7 +198,7 @@ mod tests {
         let query = &rows[0];
         let bound = QueryBound::new(query);
         for row in &rows {
-            let mut codes = Vec::new();
+            let mut codes = vec![0; row.len()];
             let row_bound = quantize(row, &mut codes);
             let gap = bound.upper(&codes, row_bound) - f64::from(dot(query, row));
             assert!(gap < 0.02, "{gap}");
@@ -210,9 +212,8 @@ mod tests {
             vec![f32::MIN_POSITIVE / 4.0; 16],
             vec![-1e-30; 16],
         ] {
-            let mut codes = Vec::new();
+            let mut codes = vec![0; row.len()];
             let row_bound = quantize(&row, &mut codes);
-            assert_eq!(codes.len(), 16);
             for query in [vec![0.25f32; 16], vec![-0.25f32; 16]] {
                 let upper = QueryBound::new(&query).upper(&codes, row_bound);
                 assert!(f64::from(dot(&query, &row)) <= upper);

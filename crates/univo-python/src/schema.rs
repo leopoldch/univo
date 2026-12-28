@@ -1,9 +1,11 @@
 //! Python schemas and the conversion of Python records to prepared records.
 
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString};
+use rayon::prelude::*;
 use univo_core::{
     Conflict, Error, Exact, ExactNormalizer, FieldKind, FieldPath, Limits, Map, PreparedRecord,
     RecordId, Schema, Text, TextMode, Value, prepare,
@@ -11,6 +13,7 @@ use univo_core::{
 
 use crate::errors::to_py_err;
 use crate::models::Model;
+use crate::pool::run;
 
 type FieldSpec = (String, String, String, f32, bool, bool, String);
 
@@ -248,17 +251,24 @@ fn convert(
     Err(Error::unsupported_type(path, "unsupported Python object"))
 }
 
-fn project(
-    input: &Bound<'_, PyAny>,
-    paths: &[&FieldPath],
+/// One selected key of an object: a value to copy, or an object of which
+/// some keys are selected.
+struct Selected<'a, 'py> {
+    key: &'a str,
+    /// The key as a Python string, made once: its hash is kept with it.
+    lookup: Bound<'py, PyString>,
+    /// The first selected path through this key.
+    path: &'a FieldPath,
+    /// The keys selected below, none to copy the value.
+    nested: Vec<Selected<'a, 'py>>,
+}
+
+/// The keys at `depth` of `paths`, which share their first `depth` keys.
+fn select<'a, 'py>(
+    py: Python<'py>,
+    paths: &[&'a FieldPath],
     depth: usize,
-    limits: Limits,
-    used: &mut usize,
-) -> univo_core::Result<Value> {
-    let parent = paths[0].prefix(depth);
-    let dict = input
-        .cast::<PyDict>()
-        .map_err(|_| Error::wrong_shape(&parent, "an object", "non-object"))?;
+) -> Vec<Selected<'a, 'py>> {
     let mut groups: Vec<(&str, Vec<&FieldPath>)> = Vec::new();
     for path in paths {
         let key = path.keys()[depth].as_ref();
@@ -268,71 +278,186 @@ fn project(
             groups.push((key, vec![path]));
         }
     }
-    let mut entries = Vec::new();
-    for (key, group) in groups {
-        if let Some(value) = dict
-            .get_item(key)
-            .map_err(|_| Error::unsupported_type(&parent, "object lookup"))?
-        {
-            let path = group[0];
-            let value = if path.keys().len() == depth + 1 {
-                convert(&value, path, 0, limits, used)?
+    groups
+        .into_iter()
+        .map(|(key, group)| Selected {
+            key,
+            lookup: PyString::new(py, key),
+            path: group[0],
+            nested: if group[0].keys().len() == depth + 1 {
+                Vec::new()
             } else {
-                project(&value, &group, depth + 1, limits, used)?
+                select(py, &group, depth + 1)
+            },
+        })
+        .collect()
+}
+
+fn project(
+    input: &Bound<'_, PyAny>,
+    selected: &[Selected<'_, '_>],
+    depth: usize,
+    limits: Limits,
+    used: &mut usize,
+) -> univo_core::Result<Value> {
+    let parent = || selected[0].path.prefix(depth);
+    let dict = input
+        .cast::<PyDict>()
+        .map_err(|_| Error::wrong_shape(&parent(), "an object", "non-object"))?;
+    let mut entries = Vec::with_capacity(selected.len());
+    for selected in selected {
+        if let Some(value) = dict
+            .get_item(&selected.lookup)
+            .map_err(|_| Error::unsupported_type(&parent(), "object lookup"))?
+        {
+            let value = if selected.nested.is_empty() {
+                convert(&value, selected.path, 0, limits, used)?
+            } else {
+                project(&value, &selected.nested, depth + 1, limits, used)?
             };
-            entries.push((key.to_owned(), value));
+            entries.push((selected.key.to_owned(), value));
         }
     }
     Map::new(entries)
         .map(Value::Map)
-        .map_err(|e| Error::duplicate_key(&parent, &e.0))
+        .map_err(|e| Error::duplicate_key(&parent(), &e.0))
+}
+
+/// Where a schema's records are read: the selected keys, or the whole
+/// record when there are none.
+struct Selection<'a, 'py> {
+    keys: Vec<Selected<'a, 'py>>,
+    limits: Limits,
+}
+
+impl<'a, 'py> Selection<'a, 'py> {
+    fn new(py: Python<'py>, schema: &'a Schema) -> univo_core::Result<Self> {
+        let paths: Vec<_> = if schema.compares_whole_record() {
+            Vec::new()
+        } else {
+            schema
+                .id_field()
+                .into_iter()
+                .chain(schema.partition_by())
+                .chain(schema.fields().iter().map(|f| &f.path))
+                .collect()
+        };
+        for path in &paths {
+            if path.keys().len() > univo_core::MAX_NESTING_DEPTH {
+                return Err(Error::nesting_too_deep(path, univo_core::MAX_NESTING_DEPTH));
+            }
+        }
+        Ok(Self {
+            keys: select(py, &paths, 0),
+            limits: schema.limits(),
+        })
+    }
+
+    /// The selected values of a Python record, adding their size to `used`.
+    fn read(&self, input: &Bound<'_, PyAny>, used: &mut usize) -> univo_core::Result<Value> {
+        let mut size = 0;
+        let value = if self.keys.is_empty() {
+            convert(input, &FieldPath::root(), 0, self.limits, &mut size)
+        } else {
+            project(input, &self.keys, 0, self.limits, &mut size)
+        };
+        *used = used.saturating_add(size);
+        value
+    }
 }
 
 pub(crate) fn record(
     schema: &Schema,
     input: &Bound<'_, PyAny>,
 ) -> univo_core::Result<PreparedRecord> {
-    let mut used = 0;
-    if schema.compares_whole_record() {
-        return prepare(
-            schema,
-            &convert(input, &FieldPath::root(), 0, schema.limits(), &mut used)?,
-        );
-    }
-    let paths: Vec<_> = schema
-        .id_field()
-        .into_iter()
-        .chain(schema.partition_by())
-        .chain(schema.fields().iter().map(|f| &f.path))
-        .collect();
-    for path in &paths {
-        if path.keys().len() > univo_core::MAX_NESTING_DEPTH {
-            return Err(Error::nesting_too_deep(path, univo_core::MAX_NESTING_DEPTH));
-        }
-    }
     prepare(
         schema,
-        &project(input, &paths, 0, schema.limits(), &mut used)?,
+        &Selection::new(input.py(), schema)?.read(input, &mut 0)?,
     )
 }
 
+/// Records whose Python values are copied before they are prepared, unless
+/// the copies reach [`WINDOW_BYTES`] first.
+const WINDOW: usize = 8192;
+const WINDOW_BYTES: usize = 16 << 20;
+
+/// The prepared records of a Python iterable, a window at a time: values are
+/// copied with the interpreter held, then prepared without it, in parallel
+/// on the pool `workers` gives for the size of the window, if any. The error
+/// returned is that of the first invalid record.
 pub(crate) fn batch(
     py: Python<'_>,
     schema: &Schema,
     inputs: &Bound<'_, PyAny>,
     max: usize,
+    workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>> + Sync,
 ) -> PyResult<Vec<PreparedRecord>> {
-    let mut records = Vec::new();
-    for (i, input) in inputs.try_iter()?.enumerate() {
-        if i >= max {
-            return Err(to_py_err(
-                py,
-                &Error::index_capacity(i.saturating_add(1), max),
-            ));
+    let selection = Selection::new(py, schema);
+    let mut inputs = inputs.try_iter()?;
+    let mut records: Vec<PreparedRecord> = Vec::new();
+    loop {
+        let mut values = Vec::new();
+        let mut size = 0;
+        let mut next = |position: usize, size: &mut usize| -> PyResult<Option<Value>> {
+            let Some(input) = inputs.next() else {
+                return Ok(None);
+            };
+            if position >= max {
+                return Err(to_py_err(
+                    py,
+                    &Error::index_capacity(position.saturating_add(1), max),
+                ));
+            }
+            let input = input?;
+            selection
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|selection| selection.read(&input, size))
+                .map(Some)
+                .map_err(|e| to_py_err(py, &e.with_record(position, None)))
+        };
+        let mut end = None;
+        while values.len() < WINDOW && size < WINDOW_BYTES {
+            match next(records.len() + values.len(), &mut size) {
+                Ok(Some(value)) => values.push(value),
+                Ok(None) => {
+                    end = Some(Ok(()));
+                    break;
+                }
+                Err(error) => {
+                    end = Some(Err(error));
+                    break;
+                }
+            }
         }
-        records.push(record(schema, &input?).map_err(|e| to_py_err(py, &e.with_record(i, None)))?);
+        // The records before an invalid one may hold an earlier error.
+        let start = records.len();
+        let prepared = py
+            .detach(|| prepare_all(schema, &values, &workers))
+            .map_err(|e| to_py_err(py, &e))?;
+        for (offset, record) in prepared.into_iter().enumerate() {
+            records.push(record.map_err(|e| to_py_err(py, &e.with_record(start + offset, None)))?);
+        }
+        if let Some(end) = end {
+            return end.map(|()| records);
+        }
     }
-    Ok(records)
+}
+
+fn prepare_all(
+    schema: &Schema,
+    values: &[Value],
+    workers: impl Fn(usize) -> univo_core::Result<Option<Arc<rayon::ThreadPool>>>,
+) -> univo_core::Result<Vec<univo_core::Result<PreparedRecord>>> {
+    // The caller drops the values, which it allocated: freed by the workers,
+    // they would contend for the lock of its heap.
+    let one = |value: &Value| prepare(schema, value);
+    Ok(match workers(values.len())? {
+        Some(pool) => run(Some(&pool), || {
+            values.par_iter().with_min_len(64).map(one).collect()
+        }),
+        None => values.iter().map(one).collect(),
+    })
 }
 
 pub(crate) fn ids(

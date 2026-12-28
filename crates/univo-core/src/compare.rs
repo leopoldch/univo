@@ -248,7 +248,7 @@ fn aggregate<F: std::borrow::Borrow<FieldComparison>>(
         }
     }
     #[allow(clippy::cast_possible_truncation)]
-    let score = (evidence > 0.0).then(|| (weighted / evidence) as f32);
+    let score = (evidence > 0.0).then_some((weighted / evidence) as f32);
     #[allow(clippy::cast_possible_truncation)]
     let coverage = if total > 0.0 {
         (evidence / total) as f32

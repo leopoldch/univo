@@ -329,6 +329,93 @@ fn encoder_buffers_are_chunked_with_identical_rows_and_warm_reuse() {
     assert_eq!(field.get(0), field.get(2049));
 }
 
+/// Vectors that depend on the text, none for one text in eleven.
+struct Varied(ModelDescriptor);
+impl Embedder for Varied {
+    fn descriptor(&self) -> &ModelDescriptor {
+        &self.0
+    }
+    fn encode_batch(&self, texts: &[&str]) -> univo_core::Result<Embeddings> {
+        let rows = texts.iter().flat_map(|text| {
+            let number: u16 = text.split(' ').next_back().unwrap().parse().unwrap();
+            if number % 11 == 3 {
+                return [0.0, 0.0];
+            }
+            let angle = f32::from(number) / 1000.0;
+            [angle.cos(), angle.sin()]
+        });
+        Embeddings::new("test", rows.collect(), 2)
+    }
+}
+
+#[test]
+fn parallel_batches_and_partial_hits_give_the_rows_encoded_one_at_a_time() {
+    let schema = schema();
+    let model = Varied(Counting::new().model.clone());
+    let records: Vec<_> = (0..5000)
+        .map(|i| record(&schema, &format!("text {}", i % 4500)))
+        .collect();
+    let in_order = embed_records(&schema, &records, &model).unwrap();
+    let field = in_order.field(0).unwrap();
+    for (i, record) in records.iter().enumerate().step_by(97) {
+        let alone = embed_records(&schema, std::slice::from_ref(record), &model).unwrap();
+        assert_eq!(field.get(i), alone.field(0).unwrap().get(0));
+        assert_eq!(field.get(i).is_none(), (i % 4500) % 11 == 3);
+    }
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    // Hits spread over every batch, absent texts among them, then a cache
+    // too small for the batch.
+    let warm: Vec<_> = records.iter().step_by(3).cloned().collect();
+    for budget in [1 << 20, 20_000] {
+        let cache = EmbeddingCache::new(model.0.clone(), budget);
+        embed_records_cached(&schema, &warm, &model, Some(&cache)).unwrap();
+        assert!(cache.stats().unwrap().entries > 0);
+        let parallel = pool
+            .install(|| embed_records_cached(&schema, &records, &model, Some(&cache)))
+            .unwrap();
+        assert_eq!(parallel, in_order);
+        let stats = cache.stats().unwrap();
+        assert!(stats.hits > 0 && stats.bytes <= budget);
+    }
+    let parallel = pool
+        .install(|| embed_records(&schema, &records, &model))
+        .unwrap();
+    assert_eq!(parallel, in_order);
+}
+
+#[test]
+fn a_batch_larger_than_the_cache_retains_what_single_texts_would() {
+    let schema = schema();
+    let model = Counting::new();
+    let records: Vec<_> = (0..300)
+        .map(|i| match i {
+            // Refused alone: evicts nothing.
+            250 => record(&schema, &"x".repeat(5000)),
+            _ => record(&schema, &format!("known {i}")),
+        })
+        .collect();
+    let [whole, single] = [(); 2].map(|()| EmbeddingCache::new(model.model.clone(), 4096));
+    embed_records_cached(&schema, &records, &model, Some(&whole)).unwrap();
+    for record in &records {
+        let record = std::slice::from_ref(record);
+        embed_records_cached(&schema, record, &model, Some(&single)).unwrap();
+    }
+    // How many texts are retained varies with the growth of the hash table,
+    // but they are always the last ones.
+    for cache in [&whole, &single] {
+        let before = cache.stats().unwrap();
+        assert!(before.entries > 0 && before.evictions > 0);
+        assert_eq!(before.entries + before.evictions, records.len() - 1);
+        let last = &records[records.len() - before.entries..];
+        embed_records_cached(&schema, last, &model, Some(cache)).unwrap();
+        assert_eq!(cache.stats().unwrap().hits - before.hits, last.len());
+    }
+}
+
 #[test]
 fn later_encoding_failure_does_not_partially_add_records() {
     let schema = schema();

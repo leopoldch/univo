@@ -33,7 +33,7 @@ Follow current maintainer instructions for the task; reconcile changes with the 
 - Use explicit typed errors; never let a panic cross the Python FFI boundary.
 - Convert inputs in batches. Release the Python runtime during long Rust-only work; do not touch Python objects while detached.
 - Avoid per-candidate Python callbacks, unnecessary copies and unbounded caches. Control thread counts and avoid nested thread-pool oversubscription.
-- Prefer safe Rust and maintained components. Any unsafe optimization needs a written invariant, tests and a measured benefit.
+- Prefer safe Rust and maintained components. Any unsafe optimization needs a written invariant, tests and a measured benefit, and belongs in `crates/univo-simd`: every other crate forbids unsafe code.
 - Compile distributed binaries for portable CPU targets; any optional instruction-set acceleration needs a tested fallback.
 
 ## Validation and performance

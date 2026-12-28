@@ -44,12 +44,13 @@ In a large report, each field is first sketched, and the sketches rule out most 
 
 - **Sketch.** The rows are projected on 32 orthonormal directions `Q`, fitted to 512 rows spread over the field as their principal directions, in time and memory that grow with the dimension, not with its square. A row's sketch is its 32 coordinates `Q·r` and the norm of what they leave out, `‖r⊥‖`: 132 bytes, held for the duration of the call.
 - **Bound.** `q·r = (Q·q)·(Q·r) + q⊥·r⊥ ≤ (Q·q)·(Q·r) + ‖q⊥‖·‖r⊥‖` for any orthonormal directions: they only decide how tight the bound is. The directions are orthonormalized in `f64`, the rest norms are rounded up, and a margin of `4·n·ε` covers the rounding of the two dot products.
-- **Use.** A row's sketch is compared with eight queries in one pass. Only the pairs whose bound reaches the threshold read their `f32` rows, and they get the similarity scoring computes. Reports are those of the scan without sketches, bit for bit.
+- **On int8 codes.** On x86-64 CPUs with AVX2, detected at run time, the sketch has 62 directions stored as int8 codes with the rest norm: 72 bytes per row. A row is compared with 32 queries at once, on its first 34 directions and, when one of them can still reach the threshold, on all 62. The bound adds what rounding the codes can hide, measured for each row, so it stays an upper bound. A field with a row that is not a unit vector, or whose sample spans fewer than 62 directions, uses the `f32` sketch, as do other CPUs.
+- **Use.** An `f32` sketch is compared with eight queries in one pass. Only the pairs whose bound reaches the threshold read their `f32` rows, and they get the similarity scoring computes. Reports are those of the scan without sketches, bit for bit.
 - **When.** When the report compares at least 4,096 pairs for each of its records and for each row of the field, a partition of about 8,000 records; the sketch breaks even near 6,000. Only active records count as pairs, and the rows of removed records count as rows: a small report over a large index is not sketched. Fields of fewer than 64 dimensions, and fields whose sample spans fewer than 32 directions, are scanned without one, as are exhaustive and approximate reports.
 
 ## Cost
 
-A query reads every candidate's codes once, and the `f32` row of those that can reach the threshold: `O(n·d)` operations. All pairs of a set of `n` records take `O(n²)` sketch comparisons of 32 dimensions, or `O(n²·d)` operations without sketches.
+A query reads every candidate's codes once, and the `f32` row of those that can reach the threshold: `O(n·d)` operations. All pairs of a set of `n` records take `O(n²)` sketch comparisons of 32 dimensions (34 on int8 codes), or `O(n²·d)` operations without sketches.
 
 The dot product sums eight independent lanes:
 - the compiler vectorizes it with the instructions every supported CPU has (SSE2, NEON), with no runtime feature detection;
@@ -74,4 +75,5 @@ The dot product sums eight independent lanes:
   - only semantic fields embedded;
   - batches appended, and batches of another schema, model or dimension refused unchanged;
   - records of another schema, and embedders returning too few rows or rows of another dimension.
+- `crates/univo-engine/src/codes.rs` checks that the int8 bound admits every pair at its own similarity, including rows whose codes are clamped. `crates/univo-simd` compares the AVX2 scan and the portable one with the definition, saturating sums included. `crates/univo-engine/src/blocks.rs` finds the same candidates with each form of sketch as without.
 - `crates/univo-engine/tests/vector_search_budget.rs` enforces the budget in release builds.

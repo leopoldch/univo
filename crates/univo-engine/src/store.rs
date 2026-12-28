@@ -1,5 +1,6 @@
 //! Stable slots with typed active IDs and tombstones for obsolete versions.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -180,22 +181,29 @@ impl RecordStore {
                 self.max_records,
             ));
         }
-        let mut batch = HashSet::new();
-        for (index, record) in records.iter().enumerate() {
-            let locate = |error: Error| error.with_record(index, record.id().cloned());
-            if !record.is_prepared_with(&self.schema) {
-                return Err(locate(Error::schema_mismatch()));
-            }
-            if let Some(id) = record.id()
-                && (self.ids.contains_key(id) || !batch.insert(id))
-            {
-                return Err(locate(Error::duplicate_id()));
-            }
+        if self.schema.id_field().is_some() {
+            self.ids.reserve(records.len());
         }
-        for (offset, record) in records.iter().enumerate() {
-            if let Some(id) = record.id() {
-                self.ids.insert(id.clone(), start + offset);
+        for (index, record) in records.iter().enumerate() {
+            let refused = if !record.is_prepared_with(&self.schema) {
+                Error::schema_mismatch()
+            } else if let Some(id) = record.id() {
+                match self.ids.entry(id.clone()) {
+                    Entry::Vacant(free) => {
+                        free.insert(start + index);
+                        continue;
+                    }
+                    Entry::Occupied(_) => Error::duplicate_id(),
+                }
+            } else {
+                continue;
+            };
+            // The IDs inserted so far were new: without them, the store is
+            // as it was.
+            for id in records[..index].iter().filter_map(PreparedRecord::id) {
+                self.ids.remove(id);
             }
+            return Err(refused.with_record(index, record.id().cloned()));
         }
         self.active.extend(std::iter::repeat_n(true, records.len()));
         self.live += records.len();

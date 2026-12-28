@@ -18,8 +18,10 @@ use univo_core::{
     Result, SKETCH_GROUP, SketchGroup, dot, dots_reaching, partition_fingerprint, rest_norm,
     rounding_margin,
 };
+use univo_simd::{CodeGroup, GROUP, Hit};
 
 use crate::SearchIndex;
+use crate::codes::CodeSketch;
 use crate::search::lane_threshold;
 use crate::sketch::DenseSketch;
 use crate::vectors::FieldVectors;
@@ -153,7 +155,7 @@ impl SearchIndex {
                 let vectors = vectors.field(field)?;
                 let rows = vectors.data.len() / vectors.dimension().max(1);
                 enough(pairs, rows)
-                    .then(|| DenseSketch::new(vectors))
+                    .then(|| Sketch::new(vectors, univo_simd::scan_is_fast()))
                     .flatten()
             })
             .collect()
@@ -225,13 +227,20 @@ impl SearchIndex {
             if let Some(sketch) = sketches.get(position).and_then(Option::as_ref) {
                 let scan = Sketched {
                     vectors: field_vectors,
-                    sketch,
                     members: &members,
                     threshold,
                 };
                 let rows = &partition[start..];
                 let mut keep = |member: usize, slot| found[member][position].push(slot);
-                if !self.sketched_rows(&scan, rows, budget, &mut held, &mut keep) {
+                let within = match sketch {
+                    Sketch::Codes(sketch) => {
+                        self.coded_rows(&scan, sketch, rows, budget, &mut held, &mut keep)
+                    }
+                    Sketch::Floats(sketch) => {
+                        self.sketched_rows(&scan, sketch, rows, budget, &mut held, &mut keep)
+                    }
+                };
+                if !within {
                     return Dense::OverBudget;
                 }
                 continue;
@@ -299,6 +308,7 @@ impl SearchIndex {
     fn sketched_rows(
         &self,
         scan: &Sketched<'_>,
+        sketch: &DenseSketch,
         rows: &[u32],
         budget: usize,
         held: &mut usize,
@@ -306,7 +316,6 @@ impl SearchIndex {
     ) -> bool {
         let Sketched {
             vectors,
-            sketch,
             members,
             threshold,
         } = *scan;
@@ -356,17 +365,105 @@ impl SearchIndex {
         }
         true
     }
+
+    /// [`Self::sketched_rows`] with int8 sketches, [`PICKED`] rows at a time.
+    fn coded_rows(
+        &self,
+        scan: &Sketched<'_>,
+        sketch: &CodeSketch,
+        rows: &[u32],
+        budget: usize,
+        held: &mut usize,
+        keep: &mut dyn FnMut(usize, u32),
+    ) -> bool {
+        let Sketched {
+            vectors,
+            members,
+            threshold,
+        } = *scan;
+        let dimension = vectors.dimension();
+        let limits = CodeSketch::limits(threshold, rounding_margin(dimension));
+        let groups: Vec<CodeGroup> = members
+            .chunks(GROUP)
+            .map(|group| {
+                let queries: Vec<_> = group.iter().map(|m| sketch.query(m.vector)).collect();
+                CodeGroup::new(&queries)
+            })
+            .collect();
+        let mut slots: Vec<u32> = Vec::with_capacity(PICKED);
+        let mut picked: Vec<u32> = Vec::with_capacity(PICKED);
+        let mut hits: Vec<Hit> = Vec::new();
+        for rows in rows.chunks(PICKED) {
+            slots.clear();
+            picked.clear();
+            for &slot in rows {
+                if self.store().is_active(slot as usize)
+                    && let Some(row) = vectors.rows[slot as usize]
+                {
+                    slots.push(slot);
+                    picked.push(row);
+                }
+            }
+            hits.clear();
+            univo_simd::scan(&groups, &sketch.rows, limits, &picked, &mut hits);
+            for hit in &hits {
+                let (slot, row) = (
+                    slots[hit.position as usize],
+                    picked[hit.position as usize] as usize,
+                );
+                let vector = &vectors.data[row * dimension..(row + 1) * dimension];
+                let mut queries = hit.queries;
+                while queries != 0 {
+                    let query = queries.trailing_zeros() as usize;
+                    queries &= queries - 1;
+                    let member = &members[hit.group as usize * GROUP + query];
+                    // The members of the block are compared with later rows.
+                    if member.slot < slot as usize
+                        && dot(member.vector, vector).clamp(0.0, 1.0) >= threshold
+                    {
+                        keep(member.index, slot);
+                        *held += 1;
+                    }
+                }
+                if *held > budget {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+/// Rows compared with a block between two looks at what they found.
+const PICKED: usize = 256;
+
+/// The sketch of a field, in the form that is fastest on this CPU.
+#[derive(Debug)]
+pub(crate) enum Sketch {
+    Codes(CodeSketch),
+    Floats(DenseSketch),
+}
+
+impl Sketch {
+    /// The sketch of `vectors`, on int8 codes when `codes` is set and the
+    /// field allows it; `None` when it allows no sketch.
+    fn new(vectors: &FieldVectors, codes: bool) -> Option<Self> {
+        codes
+            .then(|| CodeSketch::new(vectors))
+            .flatten()
+            .map(Self::Codes)
+            .or_else(|| DenseSketch::new(vectors).map(Self::Floats))
+    }
 }
 
 /// The sketch of each semantic field, in the order of the fields; `None`
 /// for a field without one, and empty when no field is sketched.
-pub(crate) type DenseSketches = Vec<Option<DenseSketch>>;
+pub(crate) type DenseSketches = Vec<Option<Sketch>>;
 
-/// One sketched field of a block: its rows, their sketches and the queries.
+/// One sketched field of a block: its rows and the queries.
 #[derive(Clone, Copy)]
 struct Sketched<'a> {
     vectors: &'a FieldVectors,
-    sketch: &'a DenseSketch,
     members: &'a [Member<'a>],
     threshold: f32,
 }
@@ -378,7 +475,7 @@ mod tests {
     use univo_core::{FieldPath, Map, Schema, Text, TextMode, Value, prepare};
     use univo_embed::{Embedder, Embeddings, ModelDescriptor, ModelSource};
 
-    use super::{Dense, QUERY_BLOCK};
+    use super::{Dense, DenseSketches, QUERY_BLOCK, Sketch};
     use crate::SearchIndex;
 
     /// Every text gets the same unit vector: every pair matches.
@@ -554,8 +651,22 @@ mod tests {
     fn sketched_blocks_find_what_unsketched_blocks_find() {
         let index = clustered(1500).with_dense_sketch_pairs(0);
         let queries: Vec<usize> = index.store().active_slots().collect();
-        let sketches = index.dense_sketches(queries.len(), false);
-        assert!(matches!(sketches.as_slice(), [Some(_)]));
+        assert!(matches!(
+            index.dense_sketches(queries.len(), false).as_slice(),
+            [Some(_)]
+        ));
+        // Both forms, whatever the CPU: the int8 scan has a portable version.
+        let vectors = index
+            .vectors
+            .as_ref()
+            .unwrap()
+            .field(index.semantic[0])
+            .unwrap();
+        let forms: [DenseSketches; 2] = [false, true].map(|codes| {
+            let sketch = Sketch::new(vectors, codes).unwrap();
+            assert_eq!(matches!(sketch, Sketch::Codes(_)), codes);
+            vec![Some(sketch)]
+        });
         let (mut candidates, mut sizes) = (0, std::collections::HashSet::new());
         for min_score in [0.3, 0.6, 0.8, 0.95, 1.0] {
             for block in index.query_blocks(&queries) {
@@ -563,20 +674,26 @@ mod tests {
                 for block in [&block[..], &block[..block.len().min(11)], &block[..1]] {
                     sizes.insert(block.len());
                     let plain = index.dense_block(block, min_score, false, usize::MAX, &Vec::new());
-                    let with = index.dense_block(block, min_score, false, usize::MAX, &sketches);
-                    let (Dense::Found(plain), Dense::Found(with)) = (plain, with) else {
+                    let Dense::Found(plain) = plain else {
                         panic!("the dense lane applies");
                     };
                     candidates += plain.iter().flatten().map(Vec::len).sum::<usize>();
-                    assert_eq!(with, plain, "{min_score}");
-                    for budget in [0, 10] {
-                        let over = |sketches| {
-                            matches!(
-                                index.dense_block(block, min_score, false, budget, sketches),
-                                Dense::OverBudget
-                            )
+                    let over = |budget, sketches: &DenseSketches| {
+                        matches!(
+                            index.dense_block(block, min_score, false, budget, sketches),
+                            Dense::OverBudget
+                        )
+                    };
+                    let expected = [0, 10].map(|budget| over(budget, &Vec::new()));
+                    for sketches in &forms {
+                        let Dense::Found(with) =
+                            index.dense_block(block, min_score, false, usize::MAX, sketches)
+                        else {
+                            panic!("the dense lane applies");
                         };
-                        assert_eq!(over(&sketches), over(&Vec::new()), "{min_score} {budget}");
+                        assert_eq!(with, plain, "{min_score}");
+                        let found = [0, 10].map(|budget| over(budget, sketches));
+                        assert_eq!(found, expected, "{min_score}");
                     }
                 }
             }

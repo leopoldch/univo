@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use crate::EmbeddingCache;
+use crate::encoding::encode_texts;
 use crate::quantized::{QueryBound, RowBound, quantize};
 use univo_core::{
     Error, FieldKind, FieldState, PreparedRecord, Result, Schema, TextMode, semantic_similarity,
@@ -20,8 +21,8 @@ pub struct FieldVectors {
     pub(crate) data: Vec<f32>,
     /// Int8 codes of `data`, row by row, and their bounds, derived from
     /// `data` and never stored: see [`crate::quantized`].
-    codes: Vec<i8>,
-    bounds: Vec<RowBound>,
+    pub(crate) codes: Vec<i8>,
+    pub(crate) bounds: Vec<RowBound>,
     /// Row of each record in `data`, or `None`.
     pub(crate) rows: Vec<Option<u32>>,
 }
@@ -40,10 +41,11 @@ impl FieldVectors {
     /// Embeddings stored row after row in `data`, with the row of each
     /// record.
     pub(crate) fn from_rows(dimension: usize, data: Vec<f32>, rows: Vec<Option<u32>>) -> Self {
-        let mut codes = Vec::with_capacity(data.len());
+        let mut codes = vec![0; data.len()];
         let bounds = data
             .chunks_exact(dimension.max(1))
-            .map(|row| quantize(row, &mut codes))
+            .zip(codes.chunks_exact_mut(dimension.max(1)))
+            .map(|(row, codes)| quantize(row, codes))
             .collect();
         Self {
             dimension,
@@ -146,15 +148,15 @@ impl FieldVectors {
         let row = self.data.len() / self.dimension.max(1);
         let row = u32::try_from(row).map_err(|_| Error::index_capacity(row + 1, MAX_ROWS))?;
         self.data.extend_from_slice(vector);
-        self.bounds.push(quantize(vector, &mut self.codes));
+        let start = self.codes.len();
+        self.codes.resize(start + vector.len(), 0);
+        self.bounds.push(quantize(vector, &mut self.codes[start..]));
         Ok(row)
     }
 }
 
 /// Distinct embeddings one field can hold.
-const MAX_ROWS: usize = u32::MAX as usize;
-/// About 1 MiB of transient float data, with at most 1,024 texts per call.
-const MAX_BATCH_VALUES: usize = 256 * 1024;
+pub(crate) const MAX_ROWS: usize = u32::MAX as usize;
 
 /// Embeddings of every embedded field of a set of records, indexed by the
 /// schema's field order, with the schema and the model that produced them.
@@ -413,7 +415,6 @@ pub(crate) fn embed_records_selected(
             "zero embedding dimension",
         ));
     }
-    let batch_rows = (MAX_BATCH_VALUES / dimension).clamp(1, 1024);
     let mut fields = Vec::with_capacity(schema.fields().len());
     for index in 0..schema.fields().len() {
         if !is_embedded(schema, index) {
@@ -436,44 +437,7 @@ pub(crate) fn embed_records_selected(
                 _ => None,
             })
             .collect();
-        let mut vectors = FieldVectors::new(dimension);
-        let mut rows = Vec::with_capacity(distinct.len());
-        // Bound temporary encoder matrices and Arc rows, including cold cache
-        // misses. Only the final contiguous field buffer grows with the corpus.
-        for chunk in distinct.chunks(batch_rows) {
-            if embedder.descriptor() != &model {
-                return Err(Error::model_mismatch(
-                    &model.name(),
-                    &embedder.descriptor().name(),
-                ));
-            }
-            if let Some(cache) = cache {
-                for row in cache.encode(chunk, embedder)? {
-                    rows.push(row.map(|row| vectors.add_row(&row)).transpose()?);
-                }
-            } else {
-                let embeddings = embedder.encode_batch(chunk)?;
-                if embeddings.len() != chunk.len() || embeddings.dimension() != dimension {
-                    return Err(Error::corrupt_model(
-                        &model.name(),
-                        &format!(
-                            "the model returned {} vectors of {} dimensions for {} texts, expected {dimension} dimensions",
-                            embeddings.len(),
-                            embeddings.dimension(),
-                            chunk.len()
-                        ),
-                    ));
-                }
-                let mut absent = embeddings.absent().iter().peekable();
-                for position in 0..chunk.len() {
-                    rows.push(if absent.next_if_eq(&&position).is_some() {
-                        None
-                    } else {
-                        Some(vectors.add_row(embeddings.row(position))?)
-                    });
-                }
-            }
-        }
+        let (mut vectors, rows) = encode_texts(&distinct, embedder, &model, cache)?;
         vectors.rows = texts
             .into_iter()
             .map(|text| text.and_then(|position| rows[position]))
