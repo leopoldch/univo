@@ -6,6 +6,7 @@
 mod cache;
 mod errors;
 mod index;
+mod matches;
 mod models;
 mod pool;
 mod schema;
@@ -28,6 +29,7 @@ fn extension(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(models::load_model, module)?)?;
     module.add_class::<schema::PySchema>()?;
     module.add_class::<index::NativeIndex>()?;
+    module.add_class::<matches::NativeMatches>()?;
     module.add_class::<cache::PyEmbeddingCache>()?;
     module.add_class::<snapshot::PySnapshot>()?;
     module.add_class::<pool::PyWorkerPool>()?;

@@ -73,9 +73,9 @@ On macOS, Python 3.13 and later skip `.pth` files that carry the `hidden` file f
 | --- | --- |
 | `crates/univo-core` | Values, schema, normalization, record preparation and exact matching; no Python, network or inference dependency |
 | `crates/univo-embed` | Model references, pinned registry, download plans, verified cache and static inference; no network access |
-| `crates/univo-engine` | Record store and typed IDs, the [exact index](../design/exact-index.md), [lexical candidates](../design/lexical-search.md), [vector search](../design/vector-search.md), [search](../design/search.md) by score with its exhaustive oracle, reports, groups and snapshots |
+| `crates/univo-engine` | Record store and typed IDs, the [exact index](../design/exact-index.md), [lexical candidates](../design/lexical-search.md), [vector search](../design/vector-search.md), [search](../design/search.md) by score with its exhaustive oracle, reports ([larger than memory](../design/large-reports.md), a plan), groups and snapshots |
 | `crates/univo-python` | PyO3 extension `univo._univo`; conversions only |
-| `crates/univo-simd` | Vector kernels chosen at run time from the CPU's instructions, each with a portable version of equal results, and the structures of the Arrow C stream; the only crate that may use unsafe code |
+| `crates/univo-simd` | Vector kernels chosen at run time from the CPU's instructions, each with a portable version of equal results, the structures of the Arrow C stream, and the call that gives freed memory back to the system; the only crate that may use unsafe code |
 | `crates/univo-testkit` | Unpublished test helpers shared by the crates: the critical corpus |
 | `python/univo` | Public Python package |
 | `tests/python` | Tests of the installed package, run on every platform, including `perf` budget checks |

@@ -75,7 +75,7 @@ impl CompactTexts {
             return None;
         }
         let place = Place {
-            signature: trigrams.iter().fold(0, |bits, &trigram| {
+            signature: trigrams.iter().fold(0, |bits, trigram| {
                 bits | 1 << (trigram.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57)
             }),
             start: u32::try_from(self.texts.len()).ok()?,
@@ -255,7 +255,7 @@ mod tests {
             })
             .collect();
         let field = &schema.fields()[0];
-        let compact = CompactTexts::new(field, records.iter().map(|record| &record.fields()[0]));
+        let compact = CompactTexts::new(field, records.iter().map(|record| &*record.fields()[0]));
         let (mut told, mut below) = (0, 0);
         for (a, left) in records.iter().enumerate() {
             let Some(query) = compact.query(a) else {

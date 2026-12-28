@@ -6,7 +6,7 @@ use crate::fingerprint::Stages;
 use crate::normalize::Transforms;
 use crate::{
     Error, FieldKind, FieldState, Map, NormalizedValue, PreparedField, PreparedRecord, RecordId,
-    Result, Schema, TextMode, Value, normalize_hostname, normalize_text, normalize_value,
+    Result, Schema, Value, normalize_hostname, normalize_text, normalize_value,
 };
 
 fn invalid() -> Error {
@@ -264,10 +264,8 @@ impl<R: Read> Reader<'_, R> {
             *stage = u64::from_le_bytes(self.bytes()?);
         }
         let trigrams = match (&state, &field.kind) {
-            (FieldState::Text(text), FieldKind::Text(options))
-                if options.mode != TextMode::Semantic =>
-            {
-                Some(crate::trigrams(text))
+            (FieldState::Text(text), FieldKind::Text(options)) => {
+                crate::prepare::trigrams_of(text, options.mode)
             }
             _ => None,
         };
@@ -347,7 +345,7 @@ pub fn read_record(
         if schema.compares_whole_record() && !matches!(prepared.state, FieldState::Text(_)) {
             return Err(invalid());
         }
-        fields.push(prepared);
+        fields.push(std::sync::Arc::new(prepared));
     }
 
     Ok(PreparedRecord {

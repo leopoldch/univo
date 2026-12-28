@@ -92,4 +92,6 @@ The default model is data, not a package dependency.
 
 Tables are read through the Arrow C stream interface, three C structures described in `crates/univo-simd/src/arrow.rs`, rather than with the `arrow` crates: no package is added. `univo-python` enables the feature `python` of `univo-simd`, which adds `pyo3` (already linked) to take the stream out of its capsule; `univo-engine` does not enable it. The structures are in that crate because no other may use unsafe code. The Linux x86-64 wheel grows by 24 KiB, from 2,485,876 to 2,510,290 bytes.
 
+A report is given to these libraries through the same interface, by `crates/univo-simd/src/arrow/export.rs`: 20 KiB more, from 2,519,251 to 2,539,760 bytes.
+
 pandas, Polars, PyArrow and DuckDB are used by the tests when they are installed; they are not development dependencies.

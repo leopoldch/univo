@@ -818,6 +818,33 @@ Same machine, persons and settings as [above](#known-alike-values). Medians of t
 - **Wheel.** 2.267 to 2.303 MiB (+37 KiB) on Linux x86-64.
 - **Left.** Splink takes 7.7 s at 1,000,000: still 1.9 times faster. About 10 of the 14.7 s are the pairs, whose number grows with the square of the records.
 
+## Two fields at once
+
+Reading persons by probability compared every pair of records that share a common city or first name, 1.6 billion at 1,000,000 and 5.6 at 2,000,000. Sharing that value is never enough for a pair, so a record now looks for a second field in common inside those long lists ([method](../design/search.md#pairs-by-value)). The pairs, scores, probabilities and weights are the same.
+
+- **Long lists** of equal or alike values are read through a second field when that costs less.
+- **Short lists** of the values alike a common one, mostly its misspellings, are copied together before they are compared: at 1,000,000, tens of millions of them held one record each, read from its own place in memory.
+- **Alike values** are kept up to 16 per record instead of 8. At 2,000,000, postcodes went just over 8 and were searched twice.
+- **Partial likenesses** cost more to search than estimated: records ask for them less often.
+- **Buffers** are shared between tasks, one set per thread, where each part of the work had its own.
+- **The temporary index** of `find` and `group` is freed once its report is read, before Python builds the matches: this is where the peak was.
+
+Same machine, persons and settings as [above](#known-alike-values). Medians of three alternated runs, two at 2,000,000, one for the second sample; another program used about half a core. [Raw results](../../benchmarks/performance/second-fields-linux-x86_64.jsonl).
+
+| Persons | Before | After | Pairs compared, before | Pairs compared, after | Peak, before | Peak, after |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100,000 | 1.32 s | 1.33 s | 22 million | 25 million | 535 MiB | 517 MiB |
+| 300,000 | 4.51 s | **4.03 s** | 100 million | 146 million | 1,222 MiB | 1,159 MiB |
+| 1,000,000, first sample | 14.7 s | **13.7 s** | 1,644 million | 586 million | 3,638 MiB | 3,182 MiB |
+| 1,000,000, second sample | 14.6 s | **13.6 s** | 1,664 million | 553 million | 3,630 MiB | 3,233 MiB |
+| 2,000,000 | 40.9 s | **34.7 s** | 5,613 million | 1,729 million | 6,811 MiB | 6,118 MiB |
+
+- **Same reports.** Digests are equal on every row, on another sample of 300,000 (3.9 s in both versions), and on `historical_50k`, `febrl3` and `febrl4` at 0.5 and 0.99, whose times do not change.
+- **By score.** Same pairs for `find` on synthetic names, medians of three: 0.27 s in both versions at 100,000, with 128 MiB instead of 139; at 1,000,000, 11.0 s instead of 10.8, 2% slower for a reason not found, with 1,089 MiB instead of 1,148. By meaning, 0.41 s in both at 100,000.
+- **Tried and left out.** Searching the values in the order of their texts, for neighbours to read the same entries: no gain, the time is not spent waiting for memory. Costs three times lower or higher than those chosen: at most 3% apart.
+- **Wheel.** 2.335 to 2.354 MiB (+20 KiB) on Linux x86-64.
+- **Left.** Twice the records still take 2.5 times as long. At 1,000,000, about 7.5 s are the pairs: 3 s to find the alike values, surnames and postcodes above all, and 3.5 s to compare. Splink takes 7.7 s in all. Memory, more than 3 KiB per record, is what keeps 10,000,000 out of reach.
+
 ## Linking two sources
 
 `link` reads the pairs across two sources only. Before it, one could `add` a source and `search` each record of the other, or give both to `find` and keep the pairs across them. Ryzen 7 5800X3D, 16 threads, another program using about one of them.
@@ -879,3 +906,86 @@ The first version was measured on texts of about 240 characters only. A review f
 
 - **Wheel.** 2,468,181 to 2,471,782 bytes (+3.5 KiB) on Linux x86-64.
 - **Left.** Long texts and low minimums are still far slower than in the default mode. Texts made from one template, most of which match, have their distance computed three times: 1,000 of 1,100 characters, 294,000 matches, take 8.6 s, on one thread because the records are few.
+
+## Values shared by records
+
+A report prepares each repeated text once, and its temporary index keeps no table of IDs and lists only the records whose fingerprint comes back ([exact index](../design/exact-index.md)). Linux x86-64, 16 threads, release wheels, no model, alternated runs, one other process using about one core. Median time and peak memory of the process, input included. [Raw results](../../benchmarks/performance/shared-values-linux-x86_64.jsonl).
+
+| Data | Runs of each | Time before | Time after | Peak before | Peak after |
+| --- | --- | --- | --- | --- | --- |
+| Synthetic persons, by probability, 100,000 | 3 | 1.39 s | 1.33 s | 525 MiB | 453 MiB |
+| Synthetic persons, by probability, 300,000 | 3 | 4.24 s | 3.98 s | 1,192 MiB | 962 MiB |
+| Synthetic persons, by probability, 1,000,000 | 2 | 13.7 s | 13.1 s | 3,211 MiB | 2,260 MiB |
+| News texts, semantic, 50,000 | 4 | 0.22 s | 0.22 s | 142 MiB | 140 MiB |
+| Places, lexical, 300,000 | 3 | 0.67 s | 0.64 s | 337 MiB | 303 MiB |
+| Synthetic names, edit, 100,000 | 3 | 0.14 s | 0.13 s | 124 MiB | 128 MiB |
+| Synthetic names, edit, 1,000,000 | 2 | 2.16 s | 2.00 s | 1,064 MiB | 994 MiB |
+| Synthetic names, lexical, 100,000 | 3 | 0.26 s | 0.25 s | 129 MiB | 127 MiB |
+| Synthetic names, lexical, 1,000,000 | 2 | 10.6 s | 10.3 s | 1,076 MiB | 938 MiB |
+
+- **Where it helps.** Records whose cities, dates and first names come back. A field of different texts gains only what the index no longer keeps: 100,000 names in edit mode take 4 MiB more, not explained.
+- **When texts do not come back.** A field is left alone early when fewer than two of its first 128 texts, in each of 64 parts, had been met. With one later check only, at 1,024, 50,000 news texts by meaning took 3 to 5% longer and 3 to 7 MiB more than before.
+- **Same results.** Equal pairs, scores and probabilities on every row above, on 17 shapes of names, 8 of long texts (the best 300,000 pairs and the count of all), historical_50k, febrl3 and febrl4.
+- **Wheel.** 2,476,482 to 2,484,364 bytes (+7.7 KiB) on Linux x86-64.
+- **Left.** About 2,000 bytes per person at the peak, above the input: [10 million do not fit yet](../design/large-reports.md).
+
+## Memory of large reports
+
+The bounds of a search are kept once for the records that share a prepared text, trigrams of characters below U+0400 take 4 bytes instead of 8, memory freed between the steps of a report on 131,072 records or more goes back to the system, and the matches of a report share their strings. Linux x86-64, 16 threads, release wheels, no model, three alternated runs of each, one other process using about one core. Median time and peak memory of the process, input included. [Raw results](../../benchmarks/performance/report-memory-linux-x86_64.jsonl).
+
+| Data | Time before | Time after | Peak before | Peak after |
+| --- | --- | --- | --- | --- |
+| Synthetic persons, by probability, 100,000 | 1.24 s | 1.17 s | 452 MiB | 405 MiB |
+| Synthetic persons, by probability, 300,000 | 3.81 s | 3.50 s | 959 MiB | 704 MiB |
+| Synthetic persons, by probability, 1,000,000 | 13.2 s | 12.3 s | 2,285 MiB | 1,830 MiB |
+| Places, lexical, 300,000 | 0.62 s | 0.60 s | 303 MiB | 285 MiB |
+| Synthetic names, edit, 100,000 | 0.131 s | 0.121 s | 129 MiB | 116 MiB |
+| Synthetic names, edit, 1,000,000 | 2.01 s | 1.72 s | 996 MiB | 817 MiB |
+| Synthetic names, lexical, 100,000 | 0.238 s | 0.235 s | 127 MiB | 116 MiB |
+| Synthetic names, lexical, 1,000,000 | 10.37 s | 10.45 s | 938 MiB | 857 MiB |
+
+- **One loss.** A million names in lexical mode take 0.8% longer. The cause was not looked for further; giving the memory back takes part of it.
+- **After the report.** With 1,000,000 persons, a separate run of the native report kept 1,864 MiB in the process at its end, 1,097 after one call to `malloc_trim`, which took 57 ms. Before, that memory stayed with the process of the caller. Other systems than Linux with glibc are not measured, and are left as they were.
+- **Same results.** Equal pairs, scores and probabilities on every row above, on 17 shapes of names, 8 of long texts (the best 300,000 pairs and the count of all), historical_50k, febrl3 and febrl4.
+- **Wheel.** 2,484,367 to 2,499,218 bytes (+14.5 KiB) on Linux x86-64.
+- **Left.** About 1,470 bytes per person at the peak, above the input: [10 million do not fit yet](../design/large-reports.md).
+
+### Without the trigrams of short texts
+
+A text of at most 64 characters no longer keeps its trigrams, which took more memory than the text: they are read from it when it is filed or compared. How common each value is takes 4 bytes per record and field, not a table by value. Same machine and method as above, three alternated runs of each, against the build before. [Raw results](../../benchmarks/performance/report-trigrams-linux-x86_64.jsonl).
+
+| Data | Time before | Time after | Peak before | Peak after |
+| --- | --- | --- | --- | --- |
+| Synthetic persons, by probability, 100,000 | 1.18 s | 1.11 s | 409 MiB | 386 MiB |
+| Synthetic persons, by probability, 300,000 | 3.48 s | 3.36 s | 710 MiB | 666 MiB |
+| Synthetic persons, by probability, 1,000,000 | 12.28 s | 11.89 s | 1,817 MiB | 1,707 MiB |
+| Places, lexical, 300,000 | 0.592 s | 0.569 s | 285 MiB | 263 MiB |
+| Synthetic names, edit, 100,000 | 0.121 s | 0.115 s | 116 MiB | 106 MiB |
+| Synthetic names, edit, 1,000,000 | 1.70 s | 1.61 s | 817 MiB | 720 MiB |
+| Synthetic names, lexical, 100,000 | 0.234 s | 0.233 s | 116 MiB | 109 MiB |
+| Synthetic names, lexical, 1,000,000 | 10.50 s | 10.39 s | 857 MiB | 763 MiB |
+
+- **Report alone.** Above the process that holds a table of 1,000,000 persons, 905 to 761 bytes per record after `add` and 1,482 to 1,362 at the peak of the native report, medians of three. The whole process gains less: its peak is now the matches as Python objects.
+- **What pays for it.** Reading trigrams again would cost 9% on average over 17 shapes of names, 24% at a threshold of 0.6. A query now puts its trigrams and the positions of its letters once in a table for all its candidates, a join takes the sizes and signatures of stored texts from the index, and the random pairs that chance is learned from are first told by their bounds.
+- **Losses.** Reports on 1,000 to 3,000 names take 0.3 to 0.5 ms longer. The index of 100,000 names builds in 83 ms instead of 69 on one thread, since it reads the trigrams that preparing a record used to compute; `add` to a lasting index is unchanged on one thread, and took 120 ms instead of 114 on 16 (medians of 7, two runs of each). Found later, against the same commit, medians of 5: exhaustive search on texts of 40 to 64 characters takes 1.4 times as long (218 ms instead of 151 for 60 searches of 3,000 records with two fields), and 6,000 texts of 56 to 64 characters at 0.6 take 1.25 s instead of 1.08.
+- **Same results.** Equal pairs, scores and probabilities on every row above, on 17 shapes of names, on names in Latin, Cyrillic and Chinese characters, 5 shapes of long texts, historical_50k, febrl3 and febrl4.
+- **Wheel.** 2,512,980 to 2,519,251 bytes (+6.1 KiB) on Linux x86-64.
+
+### Matches read as a table
+
+The matches of a report stay in Rust until they are read: as `Match` objects, made then in one step instead of two, or as the batches of an [Arrow stream](../reference/api.md#a-report-as-a-table). Same machine as above, three alternated runs of each, against the build before, another program using about one core. Times go from the records in memory to the matches read: every match as an object, or the table, whose two columns of IDs then become Python lists for persons. [Raw results](../../benchmarks/performance/report-table-linux-x86_64.jsonl), [script](../../benchmarks/performance/python_report_table.py) of the names with many matches.
+
+| Data | Objects before | Objects after | Table |
+| --- | --- | --- | --- |
+| 100,000 names, 1,200,000 matches | 3.65 s, 1,901 MiB | 2.83 s, 1,213 MiB | 0.52 s, 537 MiB |
+| Synthetic persons, by probability, 100,000 | 1.10 s, 379 MiB | 1.06 s, 369 MiB | 1.01 s, 365 MiB |
+| Synthetic persons, by probability, 1,000,000 | 11.98 s, 1,684 MiB | 11.45 s, 1,698 MiB | 10.74 s, 1,690 MiB |
+| Places, lexical, 300,000 | 0.610 s, 264 MiB | 0.589 s, 264 MiB | |
+| Synthetic names, edit, 1,000,000 | 1.674 s, 719 MiB | 1.666 s, 720 MiB | |
+
+- **Read batch by batch** and dropped, the 1,200,000 matches take 0.47 s and 439 MiB in all: the stream adds about 9 MiB to the peak of `find`.
+- **No gain in memory with few matches.** At 1,000,000 persons and about 250,000 matches, the peak of the process is that of the search itself.
+- **What stays.** A report keeps its matches in Rust beside the objects made from them.
+- **Single searches** are unchanged: 0.41 ms on 2,000 names, matches read or not.
+- **Same results.** Equal pairs and scores on every row of persons, names and places, and equal probabilities and weights on persons. A table holds the values of the objects, compared one by one in the tests.
+- **Wheel.** 2,519,251 to 2,539,760 bytes (+20.0 KiB) on Linux x86-64.

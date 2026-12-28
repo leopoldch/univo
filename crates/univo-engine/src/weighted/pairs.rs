@@ -34,6 +34,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::sync::{Mutex, PoisonError};
 
 use univo_core::{
     CLOSE_SIMILARITY, CompactTexts, FieldKind, FieldState, Level, NormalizedValue,
@@ -45,6 +46,10 @@ use crate::SearchIndex;
 use crate::lexical::join::LexicalJoin;
 use crate::lexical::{BATCH, TextBlock};
 use crate::search::lane_threshold;
+
+mod both;
+
+use both::Through;
 
 /// The number of a missing value.
 const NONE: u32 = u32::MAX;
@@ -62,10 +67,14 @@ const SEARCHED: usize = 256;
 /// Cost of reading an entry of a join, building it included, a pair of a list
 /// of equal values being 1. From 1.5 to 6, times do not change.
 const ENTRY_COST: f32 = 3.0;
+/// What an entry of the join from a partial likeness costs, one of the join
+/// from a close one being 1: more of what it finds is to be compared, and it is
+/// often built for a few values.
+const PARTIAL_COST: f32 = 4.0;
 /// Records, or values, one task reads.
 const TASK: usize = 256;
 /// Pairs of alike values kept for each record, at most: 8 bytes each.
-const MOST_ALIKE: usize = 8;
+const MOST_ALIKE: usize = 16;
 /// Entries read for each record, at most, to know all the values alike each
 /// one in a field where fewer are asked for.
 const COMPLETED: f32 = 16.0;
@@ -79,6 +88,10 @@ const PARTIAL: u8 = 1 << Level::Partial as u8;
 const ALIKE_COST: f32 = 12.0;
 /// Records from which a list is compared by batches.
 const SHORT: usize = 8;
+/// Records of a value from which the short lists of those alike it are
+/// gathered, each up to this many records too: each costs a read elsewhere in
+/// memory, once instead of once for each record.
+const GATHERED: usize = 16;
 /// Records compared with each record of a task before the next ones: they
 /// stay in the cache.
 const PART: usize = 2_048;
@@ -109,6 +122,7 @@ struct Classes {
 /// What [`Report::may_reach_block`] reads of every record, field by field, in
 /// the order of the lists of one field: a list is then read in order, not
 /// from a place in memory for each of its records.
+#[derive(Default)]
 struct Block {
     /// The number of a missing value is that of the values of the field.
     numbers: Vec<Vec<u32>>,
@@ -145,21 +159,43 @@ impl Alike {
         })
     }
 
-    /// `pairs` in order of their first value.
-    fn new(values: usize, pairs: &[Vec<(u32, u32)>], known: Vec<Option<Level>>) -> Self {
+    /// How many values are kept for `value`.
+    fn count(&self, value: usize) -> usize {
+        let ends = self.starts.get(value..value + 2);
+        ends.map_or(0, |ends| (ends[1] - ends[0]) as usize)
+    }
+
+    /// `pairs` in order of their first value, and of the other one too when
+    /// `both` are to know each other.
+    fn new(
+        values: usize,
+        pairs: Vec<Vec<(u32, u32)>>,
+        both: bool,
+        known: Vec<Option<Level>>,
+    ) -> Self {
+        let back = |other: u32| (other & !PARTLY) as usize;
         let mut starts = vec![0u32; values + 1];
-        for &(value, _) in pairs.iter().flatten() {
+        for &(value, other) in pairs.iter().flatten() {
             starts[value as usize + 1] += 1;
+            if both {
+                starts[back(other) + 1] += 1;
+            }
         }
         for value in 0..values {
             starts[value + 1] += starts[value];
         }
         let mut next = starts.clone();
         let mut found = vec![0; starts[values] as usize];
-        for &(value, other) in pairs.iter().flatten() {
-            let place = &mut next[value as usize];
+        let mut put = |value: usize, other: u32| {
+            let place = &mut next[value];
             found[*place as usize] = other;
             *place += 1;
+        };
+        for (value, other) in pairs.into_iter().flatten() {
+            put(value as usize, other);
+            if both {
+                put(back(other), value | other & PARTLY);
+            }
         }
         let complete = known.iter().all(|&known| known == Some(Level::Partial));
         Self {
@@ -194,6 +230,22 @@ struct Bound {
     /// The most an unknown value adds when its text cannot be close, then
     /// not even partly alike.
     unlike: [f32; 2],
+}
+
+/// The records of several short lists, and what they are compared by.
+#[derive(Default)]
+struct Gathered {
+    records: Vec<(Level, usize, u32)>,
+    slots: Vec<u32>,
+    block: Block,
+    lists: Vec<List>,
+}
+
+/// What a thread writes while it reads the lists of a field.
+struct Desk {
+    marks: Marks,
+    lists: Vec<List>,
+    gathered: Gathered,
 }
 
 /// The bits of a level that an earlier lane reads: the pair is its own.
@@ -370,6 +422,7 @@ struct Report<'a> {
     /// partial likeness, and from a close one.
     searches: Vec<[f32; 2]>,
     alike: Vec<Alike>,
+    through: Through,
 }
 
 /// Runs `make` over ranges of [`TASK`] that cover `0..len`, in parallel
@@ -455,6 +508,7 @@ impl<'a> Report<'a> {
             }
             self.alike.push(alike.unwrap_or_default());
         }
+        crate::search::release_after(self.numbers.len() / self.fields);
         let mut kept = Kept::new(self.options.limit);
         for field in 0..self.fields {
             let block = self.block(field);
@@ -509,7 +563,7 @@ impl<'a> Report<'a> {
                     }
                     last = Some((partition, key));
                     starts.push(place as u32);
-                    let share = scale.common(index, field, slot).map(|(_, share)| share);
+                    let share = scale.common(field, slot).map(|(_, share)| share);
                     equal.push(single(
                         scale.weights.fields[field].weight(Level::Equal, share),
                     ));
@@ -563,6 +617,7 @@ impl<'a> Report<'a> {
             order,
             searches: Vec::new(),
             alike: Vec::new(),
+            through: Through::default(),
         }
     }
 
@@ -578,7 +633,7 @@ impl<'a> Report<'a> {
             let first = (0..values.len()).map(|value| values.first(value));
             CompactTexts::new(
                 &self.index.schema().fields()[field],
-                first.map(|slot| &records[slot].fields()[field]),
+                first.map(|slot| &*records[slot].fields()[field]),
             )
         };
         if rayon::current_thread_index().is_some() {
@@ -840,6 +895,7 @@ impl<'a> Report<'a> {
         levels.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         // A value is searched once for all the records that hold it.
         let [partial, close] = self.searches[field].map(|cost| cost / records);
+        let partial = partial * PARTIAL_COST;
         let cost = |read: u8| {
             let pairs: f32 = levels.iter().filter(|l| read & l.1 != 0).map(|l| l.2).sum();
             let search = if read & PARTIAL & !searched != 0 {
@@ -867,6 +923,7 @@ impl<'a> Report<'a> {
     fn known_values(&self, field: usize, block: &Block) -> Result<Kept> {
         let values = &self.values[field];
         let reading = self.readings(field);
+        let long = self.long(field);
         // A task compares the records of several values, or some of one.
         let mut tasks: Vec<(Range<usize>, Range<usize>)> = Vec::new();
         let (mut first, mut held) = (0, 0);
@@ -885,34 +942,50 @@ impl<'a> Report<'a> {
             (first, held) = (value + 1, 0);
         }
         tasks.push((first..values.len(), 0..usize::MAX));
-        let state = crate::fold_queries(
+        // Rayon keeps a state for each part of the tasks, not for each thread.
+        let desks = Mutex::new(Vec::new());
+        let free = || desks.lock().unwrap_or_else(PoisonError::into_inner);
+        crate::fold_queries(
             tasks,
-            || (Kept::new(self.options.limit), self.marks(), Vec::new()),
-            |(mut kept, mut marks, mut lists), (held, part)| {
+            || Kept::new(self.options.limit),
+            |mut kept, (held, part)| {
+                let desk = free().pop();
+                let mut desk = desk.unwrap_or_else(|| Desk {
+                    marks: self.marks(),
+                    lists: Vec::new(),
+                    gathered: Gathered::default(),
+                });
+                let Desk {
+                    marks,
+                    lists,
+                    gathered,
+                } = &mut desk;
                 for value in held {
                     let places = values.places(value);
                     let lefts = places.start.max(part.start)..places.end.min(part.end);
                     lists.clear();
                     if places.len() > 1 {
-                        self.list(field, value, Level::Equal, &mut lists);
+                        self.list(field, value, Level::Equal, lists);
                     }
                     for (other, level) in self.alike[field].of(value) {
-                        self.list(field, other as usize, level, &mut lists);
+                        self.list(field, other as usize, level, lists);
                     }
-                    self.compare(
-                        field,
-                        lefts,
-                        &lists,
-                        &reading,
-                        block,
-                        (&mut marks, &mut kept),
-                    )?;
+                    while lefts.len() >= GATHERED && self.gather(field, lists, gathered) {
+                        let others = (&*gathered.slots, &gathered.block, &*gathered.lists);
+                        let state = (&mut *marks, &mut kept);
+                        self.compare(field, lefts.clone(), others, (&reading, &[]), state)?;
+                    }
+                    let done = lefts.clone();
+                    let done = self.read_long(field, done, lists, &reading, &long, &mut kept)?;
+                    let others = (values.slots.as_slice(), block, lists.as_slice());
+                    let state = (&mut *marks, &mut kept);
+                    self.compare(field, lefts, others, (&reading, &done), state)?;
                 }
-                Ok((kept, marks, lists))
+                free().push(desk);
+                Ok(kept)
             },
-            |(kept, marks, lists), (other, _, _)| (kept.merge(other), marks, lists),
-        )?;
-        Ok(state.0)
+            Kept::merge,
+        )
     }
 
     /// Adds the records of `value`, which another proposes at `level`, by
@@ -925,6 +998,46 @@ impl<'a> Report<'a> {
             class,
             places,
         }));
+    }
+
+    /// Takes the short ones of the `lists` of `lane` out, and puts their
+    /// records one after the other, by level and class, into `gathered`: about
+    /// [`PART`] of them, which stay in the cache. `false` when none is left.
+    fn gather(&self, lane: usize, lists: &mut Vec<List>, gathered: &mut Gathered) -> bool {
+        let Gathered {
+            records,
+            slots,
+            block,
+            lists: together,
+        } = gathered;
+        records.clear();
+        lists.retain(|list| {
+            if list.places.len() > GATHERED || records.len() >= PART {
+                return true;
+            }
+            let slots = &self.values[lane].slots[list.places.clone()];
+            records.extend(slots.iter().map(|&slot| (list.level, list.class, slot)));
+            false
+        });
+        records.sort_unstable_by_key(|&(level, class, slot)| (level as u8, class, slot));
+        together.clear();
+        let mut start = 0;
+        for list in records.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            let places = start..start + list.len();
+            start = places.end;
+            let (level, class, _) = list[0];
+            together.push(List {
+                level,
+                class,
+                places,
+            });
+        }
+        slots.clear();
+        slots.extend(records.iter().map(|&(_, _, slot)| slot));
+        if !slots.is_empty() {
+            self.fill(block, lane, slots);
+        }
+        !slots.is_empty()
     }
 
     /// Whether the records of `field` read each level.
@@ -950,14 +1063,15 @@ impl<'a> Report<'a> {
 
     /// The pairs of the records at the places `lefts` of the lists of
     /// `field`, which hold one value, with the later records of `lists`, for
-    /// those that read their level as `reading` says.
+    /// those that read their level as `reading` says. The lists are places of
+    /// `others`, which `block` describes; `done` tells those that each record
+    /// has read already.
     fn compare(
         &self,
         field: usize,
         lefts: Range<usize>,
-        lists: &[List],
-        reading: &[Vec<u16>; 3],
-        block: &Block,
+        (others, block, lists): (&[u32], &Block, &[List]),
+        (reading, done): (&[Vec<u16>; 3], &[bool]),
         (marks, kept): (&mut Marks, &mut Kept),
     ) -> Result<()> {
         let slots = &self.values[field].slots;
@@ -971,6 +1085,7 @@ impl<'a> Report<'a> {
                 held += list.places.len();
                 fits
             });
+            let first = from;
             let group = &lists[from..from + more.count()];
             from += group.len();
             let longest = group.iter().map(|list| list.places.len()).max();
@@ -978,8 +1093,10 @@ impl<'a> Report<'a> {
                 for left in lefts.clone() {
                     self.compare_one(
                         (field, slots[left] as usize),
-                        group.iter().filter_map(|list| {
-                            let read = reading[list.level as usize][left] >> list.class & 1 == 1;
+                        group.iter().zip(first..).filter_map(|(list, at)| {
+                            let done = done.get((left - lefts.start) * lists.len() + at);
+                            let read = reading[list.level as usize][left] >> list.class & 1 == 1
+                                && done != Some(&true);
                             let start = list.places.start + part;
                             let places = start..(start + PART).min(list.places.end);
                             (read && !places.is_empty()).then(|| List {
@@ -987,7 +1104,7 @@ impl<'a> Report<'a> {
                                 ..list.clone()
                             })
                         }),
-                        block,
+                        (others, block),
                         (marks, kept),
                     )?;
                 }
@@ -1025,10 +1142,9 @@ impl<'a> Report<'a> {
         &self,
         (lane, left): (usize, usize),
         lists: impl Iterator<Item = List>,
-        block: &Block,
+        (slots, block): (&[u32], &Block),
         (marks, kept): (&mut Marks, &mut Kept),
     ) -> Result<()> {
-        let slots = &self.values[lane].slots;
         let mut bounds: Option<Vec<Bound>> = None;
         let mut bounded = None;
         let own = usize::from(self.classes.of[left]);
@@ -1043,7 +1159,7 @@ impl<'a> Report<'a> {
             kept.scored += later.len();
             if later.len() < SHORT {
                 for &right in later {
-                    self.weigh(left, right as usize, (level, lane), kept)?;
+                    self.weigh(left, right as usize, (level, lane), None, kept)?;
                 }
                 continue;
             }
@@ -1059,7 +1175,7 @@ impl<'a> Report<'a> {
                     let place = reach.trailing_zeros() as usize;
                     reach &= reach - 1;
                     if let Some(&right) = rights.get(place) {
-                        self.weigh(left, right as usize, (level, lane), kept)?;
+                        self.weigh(left, right as usize, (level, lane), None, kept)?;
                     }
                 }
             }
@@ -1162,34 +1278,39 @@ impl<'a> Report<'a> {
     /// the last. The texts of `lane` itself are not: a list says how alike
     /// they are.
     fn block(&self, lane: usize) -> Block {
+        let mut block = Block::default();
+        self.fill(&mut block, lane, &self.values[lane].slots);
+        block
+    }
+
+    /// Fills `block` with what `slots` are compared by, in their order, when
+    /// `lane` proposes them.
+    fn fill(&self, block: &mut Block, lane: usize, slots: &[u32]) {
         use rayon::prelude::*;
-        let slots = self.values[lane].slots.as_slice();
-        #[allow(clippy::cast_possible_truncation)] // Fewer values than slots.
-        let number = |field: usize| {
+        let parallel = slots.len() > TASK * 16 && rayon::current_thread_index().is_some();
+        block.numbers.resize_with(self.fields, Vec::new);
+        block.texts.resize_with(self.fields, || None);
+        for (field, numbers) in block.numbers.iter_mut().enumerate() {
+            #[allow(clippy::cast_possible_truncation)] // Fewer values than slots.
             let missing = self.values[field].len() as u32;
-            move |&slot: &u32| match self.numbers(slot as usize)[field] {
+            let number = |&slot: &u32| match self.numbers(slot as usize)[field] {
                 NONE => missing,
                 number => number,
-            }
-        };
-        let numbers = |field: usize| {
-            let mut numbers: Vec<u32> = if rayon::current_thread_index().is_some() {
-                slots.par_iter().map(number(field)).collect()
-            } else {
-                slots.iter().map(number(field)).collect()
             };
-            #[allow(clippy::cast_possible_truncation)]
-            numbers.extend([self.values[field].len() as u32; BATCH]);
-            numbers
-        };
-        let texts = |(field, position): (usize, &Option<usize>)| {
+            numbers.clear();
+            if parallel {
+                slots.par_iter().map(number).collect_into_vec(numbers);
+            } else {
+                numbers.extend(slots.iter().map(number));
+            }
+            numbers.extend([missing; BATCH]);
+        }
+        for (field, texts) in block.texts.iter_mut().enumerate() {
             let known = field == lane || self.alike[field].complete;
-            let position = position.filter(|_| !known)?;
-            Some(self.index.lexical[position].block(slots))
-        };
-        Block {
-            numbers: (0..self.fields).map(numbers).collect(),
-            texts: self.lexical.iter().enumerate().map(texts).collect(),
+            if let Some(position) = self.lexical[field].filter(|_| !known) {
+                let texts = texts.get_or_insert_default();
+                self.index.lexical[position].fill(texts, slots, parallel);
+            }
         }
     }
 
@@ -1395,9 +1516,6 @@ impl<'a> Report<'a> {
                 for (other, level) in list {
                     let partly = if level == Level::Partial { PARTLY } else { 0 };
                     part.push((value, other | partly));
-                    if all {
-                        part.push((other, value | partly));
-                    }
                 }
                 Ok(())
             },
@@ -1407,7 +1525,7 @@ impl<'a> Report<'a> {
             },
         )?;
         let kept = total.into_inner() <= most;
-        Ok(kept.then(|| Alike::new(count, &pairs, known)))
+        Ok(kept.then(|| Alike::new(count, pairs, all, known)))
     }
 
     /// The pairs of records whose values of `field` are close or partly
@@ -1428,12 +1546,25 @@ impl<'a> Report<'a> {
                     self.list(field, other as usize, level, &mut lists);
                 }
                 let own = values.places(value as usize);
-                self.compare(field, own, &lists, &reading, block, (marks, kept))?;
+                let slots = values.slots.as_slice();
+                self.compare(
+                    field,
+                    own,
+                    (slots, block, &lists),
+                    (&reading, &[]),
+                    (marks, kept),
+                )?;
                 for (other, level) in found.into_iter().filter(|_| both) {
                     lists.clear();
                     self.list(field, value as usize, level, &mut lists);
                     let others = values.places(other as usize);
-                    self.compare(field, others, &lists, &reading, block, (marks, kept))?;
+                    self.compare(
+                        field,
+                        others,
+                        (slots, block, &lists),
+                        (&reading, &[]),
+                        (marks, kept),
+                    )?;
                 }
                 Ok(())
             },
@@ -1513,12 +1644,14 @@ impl<'a> Report<'a> {
     }
 
     /// Keeps the pair if it reaches the minimum and no earlier lane of `left`
-    /// proposes it; `lane` is the one that does.
+    /// proposes it; `lane` is the one that does. Of a list read through second
+    /// fields, those of `second`, its field is also to be the first.
     fn weigh(
         &self,
         left: usize,
         right: usize,
         (level, lane): (Level, usize),
+        second: Option<(usize, &[u8])>,
         kept: &mut Kept,
     ) -> Result<()> {
         if !self.may_reach(left, right, (level, lane)) {
@@ -1533,7 +1666,12 @@ impl<'a> Report<'a> {
         let Some(score) = self.index.pair_score(left, right)? else {
             return Ok(());
         };
-        if self.first_lane(searching, found)? == Some(lane) {
+        let lanes = self.lanes(searching, usize::from(self.classes.of[found]));
+        let mut first = self.first_lane(searching, found, lanes)? == Some(lane);
+        if let Some((field, lanes)) = second.filter(|_| first) {
+            first = self.first_lane(searching, found, lanes)? == Some(field);
+        }
+        if first {
             kept.keep(Ranked {
                 weight,
                 left,
@@ -1544,10 +1682,9 @@ impl<'a> Report<'a> {
         Ok(())
     }
 
-    /// The field of the first lane of `left` that proposes `right`.
-    fn first_lane(&self, left: usize, right: usize) -> Result<Option<usize>> {
+    /// The field of the first of the `lanes` of `left` that proposes `right`.
+    fn first_lane(&self, left: usize, right: usize, lanes: &[u8]) -> Result<Option<usize>> {
         let mut first: Option<usize> = None;
-        let lanes = self.lanes(left, usize::from(self.classes.of[right]));
         self.index
             .similarities(left, right, &mut |field, similarity| {
                 let Some(similarity) = similarity else {
@@ -1787,14 +1924,18 @@ mod tests {
         assert!(acronyms > 10, "{acronyms}");
     }
 
-    /// Persons of two countries with typos and any fields missing, more sets
+    /// Persons of two countries with typos, long mails and any fields missing, more sets
     /// of them than there are classes.
-    fn persons(count: usize) -> SearchIndex {
+    fn persons(count: usize, mode: TextMode) -> SearchIndex {
         let path = |name: &str| FieldPath::parse(name).unwrap();
-        let fields = ["name", "born", "code", "town", "mail"];
+        let fields = ["name", "born", "code", "town", "mail", "work"];
         let mut schema = Schema::builder().partition_by(path("country"));
         for field in fields {
-            schema = schema.text(path(field), Text::default());
+            let text = Text {
+                mode,
+                ..Text::default()
+            };
+            schema = schema.text(path(field), text);
         }
         let schema = schema.build().unwrap();
         let mut state = 7usize;
@@ -1814,14 +1955,25 @@ mod tests {
                 format!("19{}-0{}-1{}", 50 + below(40), 1 + below(9), below(9)),
                 format!("ab{} {}cd", below(40), below(9)),
                 towns[below(5)].to_owned(),
-                format!("{mail}{}@example.org", below(300)),
+                format!("{mail}{}@{mail}.a-rather-long-name.example.org", below(300)),
+                format!(
+                    "national institute of {} earths in {}",
+                    words[below(7)],
+                    towns[below(5)]
+                ),
             ];
+            let initials = |text: &str| -> String {
+                let words = text.split(' ').filter(|word| !["of", "in"].contains(word));
+                words.filter_map(|word| word.chars().next()).collect()
+            };
             for _ in 0..=below(3) {
                 let country = if records.len() % 7 == 0 { "be" } else { "fr" };
                 let mut entries = vec![("country".to_owned(), Value::Str(country.into()))];
                 for (field, text) in fields.iter().zip(&person) {
                     let mut text = text.clone();
-                    if below(5) == 0 {
+                    if *field == "work" && below(2) == 0 {
+                        text = initials(&text);
+                    } else if below(5) == 0 {
                         text.remove(below(text.len()));
                     }
                     if below(4) != 0 {
@@ -1837,12 +1989,20 @@ mod tests {
     }
 
     #[test]
-    fn pairs_are_the_same_whether_alike_values_are_kept_or_not() {
-        let index = persons(600);
+    fn pairs_are_the_same_whatever_is_kept_and_read_at_once() {
+        same_pairs(&persons(600, TextMode::Lexical));
+    }
+
+    #[test]
+    fn pairs_by_edits_are_the_same_whatever_is_kept_and_read_at_once() {
+        same_pairs(&persons(600, TextMode::Edit));
+    }
+
+    fn same_pairs(index: &SearchIndex) {
         let slots: Vec<usize> = index.store().active_slots().collect();
         let (weights, _) = index.fit_weights(&slots, false).unwrap();
         let scale = index.scale(weights);
-        let sorted = |kept: Kept| {
+        let sorted = |kept: &Kept| {
             assert_eq!(kept.total, kept.heap.len());
             let mut pairs: Vec<_> = kept.heap.iter().map(|p| (p.left, p.right)).collect();
             pairs.sort_unstable();
@@ -1857,13 +2017,33 @@ mod tests {
                 every_lane,
             };
             let every = index.pairs_by_search(&scale, needed, options(true), false, &slots);
-            let every = sorted(every.unwrap());
+            let every = sorted(&every.unwrap());
             for most_alike in [0, MOST_ALIKE * 100] {
-                let mut report = Report::new(&index, &scale, needed, options(false));
-                assert_eq!(report.classes.held.len(), CLASSES);
-                assert_eq!(sorted(report.pairs(most_alike).unwrap()), every, "{needed}");
-                let kept = report.alike.iter().filter(|alike| !alike.values.is_empty());
-                assert_eq!(kept.count() > 0, most_alike > 0, "{needed} {most_alike}");
+                let mut scored = Vec::new();
+                // As usual: no list is long. Then every list, whatever it costs,
+                // with a join of every field or none.
+                let every_list = |selective| Through {
+                    least: 2,
+                    cost: 0.0,
+                    selective,
+                };
+                let settings = [None, Some(every_list(f32::MAX)), Some(every_list(0.0))];
+                for through in settings {
+                    let mut report = Report::new(index, &scale, needed, options(false));
+                    assert_eq!(report.classes.held.len(), CLASSES);
+                    let selective = through.map_or(0.0, |through| through.selective);
+                    report.through = through.unwrap_or_default();
+                    let kept = report.pairs(most_alike).unwrap();
+                    assert_eq!(sorted(&kept), every, "{needed} {through:?}");
+                    scored.push(kept.scored);
+                    let kept = report.alike.iter().filter(|alike| !alike.values.is_empty());
+                    assert_eq!(kept.count() > 0, most_alike > 0, "{needed} {most_alike}");
+                    let joins = (0..report.fields).map(|field| report.long(field).joined());
+                    let joined = joins.sum::<usize>() > 0;
+                    assert!(joined || selective == 0.0 || most_alike > 0);
+                    assert!(!joined || selective > 0.0);
+                }
+                assert!(scored[1] < scored[0], "{needed} {most_alike} {scored:?}");
             }
             total += every.len();
         }

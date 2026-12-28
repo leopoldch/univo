@@ -538,6 +538,50 @@ def test_search_options_are_keyword_only_and_reasons_use_documented_signals() ->
         assert signal in signals or signal.startswith("normalized ("), reason
 
 
+@pytest.mark.parametrize("by_probability", [False, True])
+def test_matches_hold_their_own_lists_of_shared_names(by_probability: bool) -> None:
+    finder = Finder(
+        schema=Schema(
+            fields={"name": Text(mode="lexical"), "code": Exact()},
+            id_field="id",
+        ),
+        offline=True,
+    )
+    rows = [
+        {"id": 1, "name": "Marie Curie", "code": "a"},
+        {"id": 2, "name": "marie curie", "code": "a"},
+        {"id": 3, "name": "marie curia", "code": "a"},
+        {"id": 4, "name": "MARIE CURIE", "code": "a"},
+    ]
+    # Others, for the weights to be learned from.
+    words = ["lyon", "nantes", "quimper", "bordeaux", "toulouse", "vichy", "zurich"]
+    rows += [
+        {"id": 10 + n, "name": f"{words[n % 7]} {words[n // 7]}", "code": f"c{n}"}
+        for n in range(49)
+    ]
+    if by_probability:
+        report = finder.find(rows, limit=10_000, min_probability=0.01)
+    else:
+        report = finder.find(rows, limit=10_000, min_score=0.5)
+    matches = {(m.left_id, m.right_id): m for m in report.matches}
+    assert len(matches) == report.total_matches >= 3
+    first, second = matches[1, 2], matches[1, 4]
+    assert first.kind == second.kind == "exact"
+    exact = ["name: edit_distance", "code: exact", "name: normalized (case)"]
+    assert first.reasons == second.reasons == exact
+    assert matches[1, 3].reasons == exact[:2]
+    assert matches[1, 3].kind == "candidate"
+    assert matches[1, 3].field_scores["name"] == pytest.approx(10 / 11)
+    # The same strings, in lists and dicts of their own.
+    assert all(a is b for a, b in zip(first.reasons, second.reasons, strict=True))
+    first.reasons.clear()
+    first.field_scores.clear()
+    first.conflicts.append("name")
+    assert second.reasons == exact
+    assert list(second.field_scores) == ["name", "code"]
+    assert second.conflicts == []
+
+
 def test_the_reported_versions_are_the_native_ones() -> None:
     config = Finder().config()
     assert (config["scoring_version"], config["search_version"], config["normalizer_version"]) == (
@@ -635,6 +679,33 @@ def test_an_interruption_is_not_hidden_by_an_invalid_record() -> None:
 
     with pytest.raises(KeyboardInterrupt):
         Finder(fields=["name"]).add(rows())
+
+
+def test_a_report_leaves_its_temporary_index_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    schema = Schema(fields={"name": Text(mode="lexical")}, id_field="id")
+    finder = Finder(schema=schema, max_records=10)
+    finder.add([{"id": 9, "name": "Martin"}])
+    new_index = finder._new_index
+    made: list[_univo.Index] = []
+
+    def capture(**options: bool) -> _univo.Index:
+        made.append(new_index(**options))
+        return made[-1]
+
+    monkeypatch.setattr(finder, "_new_index", capture)
+    records = [{"id": number, "name": "Anna Martin"} for number in range(3)]
+    by_score = finder.find(records)
+    by_probability = finder.find(records, min_probability=0.1)
+    groups = finder.group(records)
+    assert (by_score.processed, by_probability.processed, groups.processed) == (3, 3, 3)
+    assert {(match.left_id, match.right_id) for match in by_score.matches} == {
+        (0, 1),
+        (0, 2),
+        (1, 2),
+    }
+    assert [index.stats()["records"] for index in made] == [0, 0, 0]
+    # The records added to the Finder are not a report's.
+    assert finder.stats()["records"] == 1
 
 
 def test_a_minimum_probability_below_that_of_unlike_records_warns() -> None:

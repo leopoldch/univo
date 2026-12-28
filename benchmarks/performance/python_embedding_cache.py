@@ -51,6 +51,7 @@ def main() -> None:
                 query = {**record, "id": record["id"] + args.records, "ignored": "new metadata"}
                 start = time.perf_counter_ns()
                 report = finder.search(query)
+                _ = report.matches  # Made when first read: part of the time.
                 samples.append((time.perf_counter_ns() - start) / 1e6)
                 assert len(report.matches) == 1
                 assert report.matches[0].right_id == record["id"]

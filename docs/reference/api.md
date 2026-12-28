@@ -259,11 +259,11 @@ A pair of records and why they match.
 
 ### Report
 
-What `find`, `search` and `check_or_add` return.
+What `find`, `link` and `search` return, and `check_or_add` in `decision.report`. It is also a [table](#a-report-as-a-table) of its matches.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
-| `matches` | `tuple[Match, ...]` | Best first, up to `limit`. |
+| `matches` | `tuple[Match, ...]` | Best first, up to `limit`. Made when it is first read. |
 | `total_matches` | `int` | All matches found, including those beyond `limit`. |
 | `processed` | `int` | Records processed. |
 | `candidates` | `int` | Pairs scored. With `min_probability`, pairs read, most of them rejected without being scored; a pair that several fields propose can count several times. |
@@ -274,6 +274,25 @@ What `find`, `search` and `check_or_add` return.
 | `output_truncated` | `bool` | More matches than `limit`. |
 | `warnings` | `tuple[str, ...]` | The above, explained. |
 | `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. |
+
+#### A report as a table
+
+A `Report` has an `__arrow_c_stream__` method, so that any library that reads the Arrow C stream takes it as a table, one row per match, without making the `Match` objects: `polars.DataFrame(report)`, `pyarrow.table(report)`, `pandas.DataFrame.from_arrow(report)` from pandas 3, or `from report` in a DuckDB query. New after 1.0.2.
+
+| Column | Arrow type |
+| --- | --- |
+| `left_id`, `right_id` | `int64`, or `large_utf8` when the IDs are texts |
+| `score`, `coverage` | `float64` |
+| `kind` | `large_utf8` |
+| `field_scores` | a struct of one `float64` per field, null without evidence |
+| `reasons`, `conflicts` | lists of `large_utf8` |
+| `probability`, `weight` | `float64`, only with `min_probability` |
+| `field_weights` | a struct as `field_scores`, only with `min_probability` |
+
+- **Same values** as the attributes of [`Match`](#match), in the same order. A report without matches gives the same columns and no row.
+- **Batches.** The rows come in batches of 65,536, each made when it is asked for and owned by who reads it. The report can be read again, as a table or as `matches`.
+- **IDs of both types** in one column, integers and texts, raise `InvalidParameterError`: read `matches`.
+- **Copies.** A report that was pickled, copied or made by `dataclasses.replace` keeps its `matches` but is not a table: it raises `InvalidParameterError`.
 
 ### Weights
 

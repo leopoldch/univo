@@ -27,7 +27,7 @@ use univo_core::{EditPattern, MAX_EDIT_CHARS, partition_fingerprint};
 
 use super::join::{MULTIPLIER, counters, for_each_range, mix, plain};
 use super::long::LongPairs;
-use super::{LexicalIndex, bag_distance, ceil_count, exact, indexed_text, most_edits};
+use super::{Indexed, LexicalIndex, bag_distance, ceil_count, exact, indexed_text, most_edits};
 use crate::store::RecordStore;
 
 /// Lengths of the substrings tried: shorter ones are in most texts, and
@@ -74,7 +74,7 @@ impl LongPairs {
         let threshold = f64::from(threshold);
         let shortest = ceil_count(threshold * exact(MAX_EDIT_CHARS + 1) - 1e-3);
         let mut held: Vec<(u32, u32)> = index
-            .entries
+            .outlines
             .iter()
             .zip(0u32..)
             .filter(|&(entry, slot)| {
@@ -125,7 +125,7 @@ impl Texts<'_> {
     fn substrings(&self, place: usize, length: usize, hashes: &mut Vec<u64>) {
         hashes.clear();
         let record = &self.store.records()[self.held[place].1 as usize];
-        let Some((text, _)) = indexed_text(record, self.index.field) else {
+        let Some(Indexed { text, .. }) = indexed_text(record, self.index.field) else {
             return;
         };
         let seed = mix(partition_fingerprint(record));
@@ -333,17 +333,17 @@ impl Texts<'_> {
         let text = |place: usize| {
             let (chars, slot) = self.held[place];
             indexed_text(&records[slot as usize], self.index.field)
-                .map(|(text, _)| (text, chars as usize, slot))
+                .map(|found| (found.text, chars as usize, slot))
         };
         let Some((own, _, slot)) = text(place) else {
             return;
         };
-        let characters = &self.index.characters;
+        let characters = |slot: u32| self.index.outlines.characters(slot as usize);
         let mut pattern = None;
         for &other in met {
             let (chars, other_slot) = self.held[other as usize];
             let most = most_edits(chars as usize, self.threshold);
-            let (left, right) = (&characters[slot as usize], &characters[other_slot as usize]);
+            let (left, right) = (characters(slot), characters(other_slot));
             if bag_distance(left, right) > most {
                 continue;
             }

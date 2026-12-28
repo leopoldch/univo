@@ -1,17 +1,21 @@
 //! Validation and normalization of one record against a schema, before any
 //! comparison.
 
+use std::borrow::Cow;
+use std::sync::{Arc, LazyLock};
+
 use crate::acronym::AcronymKeys;
 use crate::budget::Budget;
 use crate::distinct::word_bits;
 use crate::error::{Error, Result};
 use crate::fingerprint::{self, Stages};
-use crate::lexical;
+use crate::lexical::{Trigrams, kept_trigrams};
 use crate::normalize::{
     NormalizedValue, Transforms, normalize_hostname, normalize_text_observed, normalize_value,
     push_nfc,
 };
 use crate::path::FieldPath;
+use crate::repeated::RepeatedTexts;
 use crate::schema::{ExactNormalizer, FieldKind, Schema, Text, TextMode};
 use crate::value::{Lookup, Value};
 
@@ -29,7 +33,8 @@ pub struct PreparedRecord {
     pub(crate) schema: u64,
     pub(crate) id: Option<RecordId>,
     pub(crate) partition: Box<[NormalizedValue]>,
-    pub(crate) fields: Box<[PreparedField]>,
+    /// Shared with the other records of the same value ([`RepeatedTexts`]).
+    pub(crate) fields: Box<[Arc<PreparedField>]>,
 }
 
 /// One compared field, in schema order.
@@ -41,8 +46,9 @@ pub struct PreparedField {
     /// Fingerprints before the steps in `transforms`, to explain exact
     /// matches.
     pub(crate) stages: Stages,
-    /// Sorted character trigrams of normalized text compared lexically.
-    pub(crate) trigrams: Option<Box<[u64]>>,
+    /// Character trigrams of a normalized text that is compared by them alone,
+    /// being too long for an edit distance.
+    pub(crate) trigrams: Option<Trigrams>,
     /// Acronym and initials of normalized text, zero for other values.
     pub(crate) acronyms: AcronymKeys,
     /// [`word_bits`] of normalized text, zero for other values.
@@ -50,10 +56,19 @@ pub struct PreparedField {
 }
 
 impl PreparedField {
-    /// Sorted, deduplicated character trigrams of the normalized text, kept
-    /// for text fields compared lexically.
-    pub fn trigrams(&self) -> Option<&[u64]> {
-        self.trigrams.as_deref()
+    /// The distinct character trigrams of the normalized text, `None` for
+    /// other values. Those of a short text are computed at each call.
+    pub fn trigrams(&self) -> Option<Cow<'_, Trigrams>> {
+        match (&self.trigrams, &self.state) {
+            (Some(kept), _) => Some(Cow::Borrowed(kept)),
+            (None, FieldState::Text(text)) => Some(Cow::Owned(Trigrams::new(text))),
+            _ => None,
+        }
+    }
+
+    /// The trigrams the field keeps: those of a long text compared by them.
+    pub fn kept_trigrams(&self) -> Option<&Trigrams> {
+        self.trigrams.as_ref()
     }
 
     /// Hashes of the acronym and initials of the normalized text.
@@ -90,7 +105,7 @@ impl PreparedRecord {
         &self.partition
     }
 
-    pub fn fields(&self) -> &[PreparedField] {
+    pub fn fields(&self) -> &[Arc<PreparedField>] {
         &self.fields
     }
 
@@ -99,6 +114,20 @@ impl PreparedRecord {
         self.schema == schema.preparation_fingerprint()
     }
 }
+
+/// A field without a value: absent, then null.
+static MISSING: LazyLock<[Arc<PreparedField>; 2]> = LazyLock::new(|| {
+    [FieldState::Absent, FieldState::Null].map(|state| {
+        Arc::new(PreparedField {
+            state,
+            transforms: Transforms::NONE,
+            stages: Stages::default(),
+            trigrams: None,
+            acronyms: AcronymKeys::default(),
+            word_bits: 0,
+        })
+    })
+});
 
 /// Validates `record` against `schema` and normalizes its selected fields.
 ///
@@ -117,6 +146,33 @@ impl PreparedRecord {
 /// identifier and partition keys included, are too large. The error names
 /// the field path and carries a hint; see `docs/reference/errors.md`.
 pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
+    prepare_with(schema, record, None)
+}
+
+/// [`prepare`] for one record of many: it takes the fields whose text
+/// `repeated` has met from there, and gives the others to it.
+///
+/// # Errors
+///
+/// Those of [`prepare`].
+pub fn prepare_repeated(
+    schema: &Schema,
+    record: &Value,
+    repeated: &RepeatedTexts,
+) -> Result<PreparedRecord> {
+    prepare_with(schema, record, Some(repeated))
+}
+
+fn prepare_with(
+    schema: &Schema,
+    record: &Value,
+    repeated: Option<&RepeatedTexts>,
+) -> Result<PreparedRecord> {
+    let shared = |field: usize, text: &str, make: &dyn Fn() -> Result<PreparedField>| match repeated
+    {
+        Some(repeated) => repeated.field(field, text, make),
+        None => make().map(Arc::new),
+    };
     let root = FieldPath::root();
     let mut budget = Budget::new(schema.limits());
     if schema.compares_whole_record() {
@@ -124,10 +180,11 @@ pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
             return Err(Error::wrong_shape(&root, "a string", record.type_name()));
         };
         budget.charge_value(&root, record)?;
-        let field = match &schema.fields()[0].kind {
-            FieldKind::Text(options) => prepare_text(text, *options),
-            FieldKind::Exact(_) => prepare_text(text, Text::default()),
+        let options = match &schema.fields()[0].kind {
+            FieldKind::Text(options) => *options,
+            FieldKind::Exact(_) => Text::default(),
         };
+        let field = shared(0, text, &|| Ok(prepare_text(text, options)))?;
         return Ok(PreparedRecord {
             schema: schema.preparation_fingerprint(),
             id: None,
@@ -150,7 +207,7 @@ pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
         .collect::<Result<_>>()?;
 
     let mut fields = Vec::with_capacity(schema.fields().len());
-    for field in schema.fields() {
+    for (index, field) in schema.fields().iter().enumerate() {
         let value = match record.lookup(&field.path)? {
             Lookup::Present(value) if !matches!(value, Value::Null) => value,
             missing => {
@@ -158,18 +215,8 @@ pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
                     let null = matches!(missing, Lookup::Present(_));
                     return Err(Error::missing_required_field(&field.path, null));
                 }
-                let state = match missing {
-                    Lookup::Absent => FieldState::Absent,
-                    Lookup::Present(_) => FieldState::Null,
-                };
-                fields.push(PreparedField {
-                    state,
-                    transforms: Transforms::NONE,
-                    stages: Stages::default(),
-                    trigrams: None,
-                    acronyms: AcronymKeys::default(),
-                    word_bits: 0,
-                });
+                let null = matches!(missing, Lookup::Present(_));
+                fields.push(Arc::clone(&MISSING[usize::from(null)]));
                 continue;
             }
         };
@@ -182,8 +229,15 @@ pub fn prepare(schema: &Schema, record: &Value) -> Result<PreparedRecord> {
         }
         budget.charge_value(&field.path, value)?;
         fields.push(match (&field.kind, value) {
-            (FieldKind::Text(text), Value::Str(input)) => prepare_text(input, *text),
-            (FieldKind::Exact(exact), _) => prepare_exact(&field.path, value, exact.normalizer)?,
+            (FieldKind::Text(text), Value::Str(input)) => {
+                shared(index, input, &|| Ok(prepare_text(input, *text)))?
+            }
+            (FieldKind::Exact(exact), Value::Str(input)) => shared(index, input, &|| {
+                prepare_exact(&field.path, value, exact.normalizer)
+            })?,
+            (FieldKind::Exact(exact), _) => {
+                Arc::new(prepare_exact(&field.path, value, exact.normalizer)?)
+            }
             (FieldKind::Text(_), other) => {
                 return Err(Error::wrong_type(
                     &field.path,
@@ -252,6 +306,14 @@ pub(crate) fn name_keys(text: &str, mode: TextMode) -> (AcronymKeys, u64) {
     (AcronymKeys::of(text), word_bits(text))
 }
 
+/// The trigrams to keep of a text compared in `mode`.
+pub(crate) fn trigrams_of(text: &str, mode: TextMode) -> Option<Trigrams> {
+    match mode {
+        TextMode::Lexical | TextMode::Hybrid => kept_trigrams(text),
+        TextMode::Edit | TextMode::Semantic => None,
+    }
+}
+
 fn prepare_text(input: &str, options: Text) -> PreparedField {
     let mut out = String::with_capacity(input.len());
     let mut composed = None;
@@ -265,7 +327,7 @@ fn prepare_text(input: &str, options: Text) -> PreparedField {
     if transforms.contains(Transforms::CASE) {
         stages.0[1] = composed.unwrap_or_else(|| fingerprint::text(input));
     }
-    let trigrams = (options.mode != TextMode::Semantic).then(|| lexical::trigrams(&out));
+    let trigrams = trigrams_of(&out, options.mode);
     let (acronyms, word_bits) = name_keys(&out, options.mode);
     PreparedField {
         acronyms,

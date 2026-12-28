@@ -71,6 +71,7 @@ def main() -> None:
     for i, query in zip(indices, queries, strict=True):
         start = time.perf_counter_ns()
         report = finder.search(query, min_score=0.9, limit=100)
+        _ = report.matches  # Made when first read: part of the time.
         latencies.append((time.perf_counter_ns() - start) / 1e6)
         ids = {match.right_id for match in report.matches}
         hits += int(i in ids)

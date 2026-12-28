@@ -38,13 +38,15 @@
 //! A candidate is rejected only when both bounds are below the threshold:
 //! the search is exact, not approximate.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
-use std::sync::{PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use univo_core::{
-    EditPattern, Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedRecord, Result, Signal,
-    TextMode, edit_similarity, lexical_similarity, partition_fingerprint, positional_trigrams,
+    EditPattern, Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedField, PreparedRecord,
+    Result, ShortText, Signal, TextMode, Trigrams, edit_similarity, lexical_similarity,
+    partition_fingerprint, positional_trigrams, trigram_codes,
 };
 
 use rustc_hash::FxBuildHasher;
@@ -101,19 +103,22 @@ impl Rule {
 /// One text compared with many others by a [`Rule`].
 struct Compared<'a> {
     rule: Rule,
-    text: &'a str,
-    trigrams: &'a [u64],
+    text: Indexed<'a>,
+    /// The text, when [`Rule::Larger`] compares it and it is a plain one.
+    short: Option<ShortText>,
     /// The positions of the characters of `text`, for the first long text it
     /// is compared with to compute.
     pattern: Option<EditPattern>,
 }
 
 impl<'a> Compared<'a> {
-    fn new(rule: Rule, text: &'a str, trigrams: &'a [u64]) -> Self {
+    fn new(rule: Rule, text: Indexed<'a>) -> Self {
         Self {
             rule,
             text,
-            trigrams,
+            short: (rule == Rule::Larger)
+                .then(|| ShortText::new(text.text))
+                .flatten(),
             pattern: None,
         }
     }
@@ -122,20 +127,26 @@ impl<'a> Compared<'a> {
     /// least `threshold`.
     fn reaching(
         &mut self,
-        (other, trigrams, chars): (&str, &[u64], usize),
+        (other, entry): (Indexed<'_>, &Entry),
         own_chars: usize,
         threshold: f32,
     ) -> Option<(f32, Signal)> {
         let found = if self.rule == Rule::Larger {
-            lexical_similarity(self.text, self.trigrams, other, trigrams)
-        } else if let Some(similarity) = edit_similarity(self.text, other) {
+            let short = self.short.as_ref();
+            match short.and_then(|text| text.similarity(other.text, entry.trigrams as usize)) {
+                Some((edit, true)) => (edit, Signal::EditDistance),
+                Some((overlap, false)) => (overlap, Signal::Trigrams),
+                None => lexical_similarity(self.text.kept(), other.kept()),
+            }
+        } else if let Some(similarity) = edit_similarity(self.text.text, other.text) {
             (similarity, Signal::EditDistance)
         } else {
+            let chars = entry.chars as usize;
             let longest = chars.max(own_chars);
             let distance = self
                 .pattern
-                .get_or_insert_with(|| EditPattern::new(self.text))
-                .within(other, chars, most_edits(longest, f64::from(threshold)))?;
+                .get_or_insert_with(|| EditPattern::new(self.text.text))
+                .within(other.text, chars, most_edits(longest, f64::from(threshold)))?;
             (1.0 - ratio(distance, longest), Signal::EditDistance)
         };
         (found.0 >= threshold).then_some(found)
@@ -151,11 +162,8 @@ pub struct LexicalIndex {
     rule: Rule,
     /// Indexed records of each partition.
     partition_sizes: HashMap<u64, usize>,
-    /// What a search reads first of each record, by slot.
-    entries: Vec<Entry>,
-    /// Character counts of each record's text, by slot ([`Summary`]); read
-    /// only for the candidates their [`Entry`] does not reject.
-    characters: Vec<[u8; BUCKETS]>,
+    /// What the bounds read of each record's text.
+    outlines: Outlines,
     /// The lists a search reads, built at once by the first one when
     /// `deferred`.
     lists: RwLock<Option<Lists>>,
@@ -185,15 +193,18 @@ const LIST_PARTS: usize = 32;
 
 impl Lists {
     fn add(&mut self, record: &PreparedRecord, (field, rule): (usize, Rule), slot: u32) {
-        let Some((text, trigrams)) = indexed_text(record, field) else {
+        let Some(indexed) = indexed_text(record, field) else {
             return;
         };
         let partition = partition_fingerprint(record);
-        for trigram in trigrams {
-            let list = self.postings.entry((partition, *trigram)).or_default();
-            list.push(slot);
-        }
-        let chars = text.chars().count();
+        indexed.for_each_trigram(|trigram| {
+            let list = self.postings.entry((partition, trigram)).or_default();
+            // Met again in the same text.
+            if list.last() != Some(&slot) {
+                list.push(slot);
+            }
+        });
+        let chars = indexed.text.chars().count();
         if let Ok(length) = u32::try_from(chars)
             && chars <= rule.longest()
         {
@@ -218,14 +229,146 @@ impl Lists {
     }
 }
 
-/// A record, with the entry and character counts to fill from it.
-type Filled<'a> = ((&'a PreparedRecord, &'a mut Entry), &'a mut [u8; BUCKETS]);
+/// The [`Entry`] and character counts of each record's text, once for the
+/// records that share a prepared field.
+#[derive(Debug, Default)]
+struct Outlines {
+    slots: usize,
+    /// Where those of each slot are; empty while each has its own, in order.
+    places: Vec<u32>,
+    /// What a search reads first.
+    entries: Vec<Entry>,
+    /// Character counts ([`Summary`]), read only for the candidates their
+    /// [`Entry`] does not reject.
+    characters: Vec<[u8; BUCKETS]>,
+}
 
-/// The normalized text and trigrams of a field that gives lexical evidence.
-fn indexed_text(record: &PreparedRecord, field: usize) -> Option<(&str, &[u64])> {
-    let prepared = &record.fields()[field];
-    match &prepared.state {
-        FieldState::Text(text) if !text.trim().is_empty() => Some((text, prepared.trigrams()?)),
+impl Outlines {
+    fn place(&self, slot: usize) -> usize {
+        self.places.get(slot).map_or(slot, |&place| place as usize)
+    }
+
+    fn entry(&self, slot: usize) -> &Entry {
+        &self.entries[self.place(slot)]
+    }
+
+    fn characters(&self, slot: usize) -> &[u8; BUCKETS] {
+        &self.characters[self.place(slot)]
+    }
+
+    /// The entry of each slot, in order.
+    fn iter(&self) -> impl Iterator<Item = &Entry> {
+        (0..self.slots).map(|slot| self.entry(slot))
+    }
+
+    /// Adds those of `field` in `records`, the next slots.
+    fn extend(&mut self, records: &[PreparedRecord], (field, rule): (usize, Rule)) {
+        let first = self.entries.len();
+        let mut known: HashMap<_, u32, _> = HashMap::with_hasher(FxBuildHasher);
+        // The first record of each new place.
+        let mut firsts: Vec<u32> = Vec::new();
+        #[allow(clippy::cast_possible_truncation)] // At most one for each slot.
+        let places: Vec<u32> = (0u32..)
+            .zip(records)
+            .map(|(position, record)| {
+                let prepared = &record.fields()[field];
+                let next = (first + firsts.len()) as u32;
+                let place = if Arc::strong_count(prepared) == 1 {
+                    next
+                } else {
+                    *known.entry(Arc::as_ptr(prepared)).or_insert(next)
+                };
+                if place == next {
+                    firsts.push(position);
+                }
+                place
+            })
+            .collect();
+        // Not worth reading a place before each entry for a few of them.
+        let shares = firsts.len() < records.len() / 4 * 3;
+        if shares && self.places.is_empty() {
+            #[allow(clippy::cast_possible_truncation)] // Slots.
+            self.places.extend(0..self.slots as u32);
+        }
+        if shares || !self.places.is_empty() {
+            self.places.extend(places);
+        } else {
+            firsts.clear();
+        }
+        let added = if self.places.is_empty() {
+            records.len()
+        } else {
+            firsts.len()
+        };
+        self.slots += records.len();
+        self.entries.resize(first + added, Entry::default());
+        self.characters.resize(first + added, [0; BUCKETS]);
+        let fill = |(at, (entry, characters)): (usize, (&mut Entry, &mut [u8; BUCKETS]))| {
+            let record = &records[firsts.get(at).map_or(at, |&first| first as usize)];
+            if let Some(indexed) = indexed_text(record, field) {
+                let (summary, trigrams) = Summary::of(indexed, rule.longest());
+                (entry.signature, *characters) = (summary.signature, summary.characters);
+                let chars = indexed.text.chars().count();
+                entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
+                entry.trigrams = u32::try_from(trigrams).unwrap_or(u32::MAX);
+            }
+        };
+        let entries = &mut self.entries[first..];
+        let characters = &mut self.characters[first..];
+        if rayon::current_thread_index().is_some() {
+            use rayon::prelude::*;
+            let filled = entries.par_iter_mut().zip(characters).enumerate();
+            filled.with_min_len(1024).for_each(fill);
+        } else {
+            entries
+                .iter_mut()
+                .zip(characters)
+                .enumerate()
+                .for_each(fill);
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.places.capacity() * size_of::<u32>()
+            + self.entries.capacity() * size_of::<Entry>()
+            + self.characters.capacity() * BUCKETS
+    }
+}
+
+/// A normalized text that gives lexical evidence.
+#[derive(Clone, Copy)]
+struct Indexed<'a> {
+    text: &'a str,
+    field: &'a PreparedField,
+}
+
+impl<'a> Indexed<'a> {
+    /// Its trigrams, computed at each call for a short text.
+    fn trigrams(self) -> Cow<'a, Trigrams> {
+        let trigrams = self.field.trigrams();
+        trigrams.unwrap_or_else(|| Cow::Owned(Trigrams::new(self.text)))
+    }
+
+    /// Calls `visit` with its trigrams in no particular order, some of a short
+    /// text more than once: nothing is computed twice nor kept.
+    fn for_each_trigram(self, visit: impl FnMut(u64)) {
+        match self.field.kept_trigrams() {
+            Some(kept) => kept.iter().for_each(visit),
+            None => trigram_codes(self.text).for_each(visit),
+        }
+    }
+
+    /// What [`lexical_similarity`] compares.
+    fn kept(self) -> (&'a str, Option<&'a Trigrams>) {
+        (self.text, self.field.kept_trigrams())
+    }
+}
+
+/// The normalized text of a field, if it gives lexical evidence.
+fn indexed_text(record: &PreparedRecord, field: usize) -> Option<Indexed<'_>> {
+    let field = &*record.fields()[field];
+    match &field.state {
+        FieldState::Text(text) if !text.trim().is_empty() => Some(Indexed { text, field }),
         _ => None,
     }
 }
@@ -255,8 +398,7 @@ impl LexicalIndex {
             field,
             rule,
             partition_sizes: HashMap::new(),
-            entries: Vec::new(),
-            characters: Vec::new(),
+            outlines: Outlines::default(),
             lists: RwLock::new(None),
             deferred: false,
         };
@@ -321,18 +463,18 @@ impl LexicalIndex {
         // Lengths above those compared by edit distance in every mode.
         let mut long: Vec<u64> = Vec::new();
         if self.rule == Rule::Edit {
-            let chars = self.entries.iter().map(|entry| u64::from(entry.chars));
+            let chars = self.outlines.iter().map(|entry| u64::from(entry.chars));
             long.extend(chars.filter(|&chars| chars > MAX_EDIT_CHARS as u64));
             long.sort_unstable();
             long.dedup();
         }
         for &slot in slots {
-            let Some((_, trigrams)) = indexed_text(&records[slot], self.field) else {
+            let Some(indexed) = indexed_text(&records[slot], self.field) else {
                 continue;
             };
             let partition = partition_fingerprint(&records[slot]);
             let lengths = (1..=MAX_EDIT_CHARS as u64).map(|length| LENGTH_KEY | length);
-            for code in trigrams.iter().copied().chain(lengths) {
+            for code in indexed.trigrams().iter().chain(lengths) {
                 number((partition, code));
             }
             for &length in &long {
@@ -340,12 +482,12 @@ impl LexicalIndex {
             }
         }
         let wanted = |slot: usize, visit: &mut dyn FnMut(usize)| {
-            let Some((_, trigrams)) = indexed_text(&records[slot], self.field) else {
+            let Some(indexed) = indexed_text(&records[slot], self.field) else {
                 return;
             };
             let partition = partition_fingerprint(&records[slot]);
-            let length = LENGTH_KEY | u64::from(self.entries[slot].chars);
-            for &code in trigrams.iter().chain([&length]) {
+            let length = LENGTH_KEY | u64::from(self.outlines.entry(slot).chars);
+            for code in indexed.trigrams().iter().chain([length]) {
                 if let Some(&number) = numbers.get(&(partition, code)) {
                     visit(number as usize);
                 }
@@ -421,7 +563,7 @@ impl LexicalIndex {
     /// Whether a join serves every text of the index.
     pub(crate) fn is_joined(&self) -> bool {
         let joined = |entry: &Entry| entry.trigrams as usize <= join::MAX_TRIGRAMS;
-        self.entries.iter().all(joined)
+        self.outlines.entries.iter().all(joined)
     }
 
     /// The schema field indexed.
@@ -431,11 +573,11 @@ impl LexicalIndex {
 
     /// Number of records, indexed or not.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.outlines.slots
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
     }
 
     /// Estimated heap bytes: posting entries, hash-map entries, the
@@ -457,8 +599,7 @@ impl LexicalIndex {
             .as_ref()
             .map_or(0, |held| lists(&held.postings) + lengths(&held.lengths))
             + self.partition_sizes.capacity() * (size_of::<(u64, usize)>() + 1)
-            + self.entries.capacity() * size_of::<Entry>()
-            + self.characters.capacity() * BUCKETS
+            + self.outlines.heap_bytes()
     }
 
     /// Indexes the records appended to `store` since the last update.
@@ -472,37 +613,17 @@ impl LexicalIndex {
             return Err(Error::index_out_of_sync(self.len(), store.len(), false));
         }
         slot_number(store.len())?;
-        let first = self.entries.len();
+        let first = self.len();
         let records = &store.records()[first..];
         let held = self.lists.get_mut();
         let mut lists = held.unwrap_or_else(PoisonError::into_inner).take();
         if lists.is_none() && !self.deferred {
             lists = Some(Lists::default());
         }
-        self.entries.resize(store.len(), Entry::default());
-        self.characters.resize(store.len(), [0; BUCKETS]);
-        let (field, longest) = (self.field, self.rule.longest());
-        let fill = |((record, entry), characters): Filled<'_>| {
-            if let Some((text, trigrams)) = indexed_text(record, field) {
-                let summary = Summary::new(text, trigrams, longest);
-                (entry.signature, *characters) = (summary.signature, summary.characters);
-                let chars = text.chars().count();
-                entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
-                entry.trigrams = u32::try_from(trigrams.len()).unwrap_or(u32::MAX);
-            }
-        };
-        let entries = &mut self.entries[first..];
-        let characters = &mut self.characters[first..];
-        if rayon::current_thread_index().is_some() {
-            use rayon::prelude::*;
-            let filled = records.par_iter().zip(entries).zip(characters);
-            filled.with_min_len(1024).for_each(fill);
-        } else {
-            records.iter().zip(entries).zip(characters).for_each(fill);
-        }
+        self.outlines.extend(records, (self.field, self.rule));
         if let Some(lists) = &mut lists {
             for (record, slot) in records.iter().zip(first..) {
-                lists.add(record, (field, self.rule), slot_number(slot)?);
+                lists.add(record, (self.field, self.rule), slot_number(slot)?);
             }
         }
         // Neighbours often share a partition: counted by runs.
@@ -585,16 +706,17 @@ impl LexicalIndex {
         }
         let records = store.records();
         let mut result = LexicalSearch::default();
-        let Some((text, trigrams)) = indexed_text(query, self.field) else {
+        let Some(indexed) = indexed_text(query, self.field) else {
             return Ok(result);
         };
+        let (text, trigrams) = (indexed.text, &*indexed.trigrams());
         let partition = partition_fingerprint(query);
         let lists = lists.plan(partition, (text, trigrams, self.rule), threshold);
 
         let chars = text.chars().count();
         let filter = SizeFilter::new(chars, trigrams.len(), threshold, self.rule);
         let summary = Summary::new(text, trigrams, self.rule.longest());
-        let mut compared = Compared::new(self.rule, text, trigrams);
+        let mut compared = Compared::new(self.rule, indexed);
         let sketch = Sketch {
             rule: self.rule,
             chars,
@@ -602,7 +724,7 @@ impl LexicalIndex {
             characters: &summary.characters,
         };
         let mut seen = Seen::new(
-            self.entries.len(),
+            self.len(),
             self.partition_sizes.get(&partition).copied().unwrap_or(0),
         );
         'lists: for slots in lists {
@@ -637,7 +759,7 @@ impl LexicalIndex {
                         rule: self.rule,
                         chars: entry.chars as usize,
                         trigrams: entry.trigrams as usize,
-                        characters: &self.characters[slot],
+                        characters: self.outlines.characters(slot),
                     };
                     // The size filter admits indexed texts only: a rejected
                     // candidate counts as verified, as it would have been.
@@ -653,11 +775,11 @@ impl LexicalIndex {
                     if candidate.partition() != query.partition() {
                         continue;
                     }
-                    let Some((other, other_trigrams)) = indexed_text(candidate, self.field) else {
+                    let Some(other) = indexed_text(candidate, self.field) else {
                         continue;
                     };
                     result.candidates_verified += 1;
-                    let other = (other, other_trigrams, entry.chars as usize);
+                    let other = (other, entry);
                     if let Some((similarity, signal)) = compared.reaching(other, chars, threshold) {
                         result.matches.push(LexicalMatch {
                             slot,
@@ -675,8 +797,8 @@ impl LexicalIndex {
         Ok(result)
     }
 
-    /// [`Self::may_reach`] of the text of `left` with that of each of
-    /// `others`, pushed to `reach`; `None` when one has no text.
+    /// [`Self::reach`] of the text of `left` with that of each of `others`,
+    /// pushed to `reach`.
     pub(crate) fn reach_each(
         &self,
         left: usize,
@@ -684,50 +806,53 @@ impl LexicalIndex {
         threshold: f32,
         reach: &mut Vec<Option<bool>>,
     ) {
-        let texts = |slot: usize| self.entries[slot].trigrams > 0;
-        if !texts(left) {
-            reach.resize(reach.len() + others.len(), None);
-            return;
-        }
-        reach.extend(
-            others
-                .iter()
-                .map(|&other| texts(other).then(|| self.may_reach(left, other, threshold))),
-        );
+        let others = others.iter();
+        reach.extend(others.map(|&other| self.reach(left, other, threshold)));
+    }
+
+    /// [`Self::may_reach`], or `None` when one of the two has no text.
+    pub(crate) fn reach(&self, left: usize, right: usize, threshold: f32) -> Option<bool> {
+        let text = |slot: usize| self.outlines.entry(slot).trigrams > 0;
+        (text(left) && text(right)).then(|| self.may_reach(left, right, threshold))
     }
 
     /// Whether the texts of two indexed records may have a lexical
     /// similarity of at least `threshold`: `false` only when the bounds of
     /// their sizes and summaries prove they do not.
     pub(crate) fn may_reach(&self, left: usize, right: usize, threshold: f32) -> bool {
-        let (a, b) = (&self.entries[left], &self.entries[right]);
+        let (a, b) = (self.outlines.entry(left), self.outlines.entry(right));
         let alone = [a.signature & !b.signature, b.signature & !a.signature].map(count_bits);
         let sketch = |entry: &Entry, slot: usize| Sketch {
             rule: self.rule,
             chars: entry.chars as usize,
             trigrams: entry.trigrams as usize,
-            characters: &self.characters[slot],
+            characters: self.outlines.characters(slot),
         };
         sketch(a, left).may_reach(&sketch(b, right), alone, threshold)
     }
 
     /// The bounds of the texts of `slots`, in that order, with a batch of
     /// nothing after the last.
-    pub(crate) fn block(&self, slots: &[u32]) -> TextBlock {
+    pub(crate) fn fill(&self, texts: &mut TextBlock, slots: &[u32], parallel: bool) {
         use rayon::prelude::*;
         let bounds = |&slot: &u32| {
-            let entry = &self.entries[slot as usize];
+            let entry = self.outlines.entry(slot as usize);
             (entry.signature, entry.sizes())
         };
-        let (mut signatures, mut sizes): (Vec<_>, Vec<_>) =
-            if rayon::current_thread_index().is_some() {
-                slots.par_iter().map(bounds).unzip()
-            } else {
-                slots.iter().map(bounds).unzip()
-            };
+        let TextBlock { signatures, sizes } = texts;
+        if parallel {
+            let slots = slots.par_iter().map(bounds);
+            slots.unzip_into_vecs(signatures, sizes);
+        } else {
+            signatures.clear();
+            sizes.clear();
+            for (signature, size) in slots.iter().map(bounds) {
+                signatures.push(signature);
+                sizes.push(size);
+            }
+        }
         signatures.extend([0; BATCH]);
         sizes.extend([[0.0; 2]; BATCH]);
-        TextBlock { signatures, sizes }
     }
 
     /// The most the text of `left` may be similar to [`BATCH`] texts of
@@ -743,7 +868,7 @@ impl LexicalIndex {
         #[allow(clippy::cast_precision_loss)]
         let longest_edited = self.rule.longest() as f32;
         let trigrams_count = self.rule == Rule::Larger;
-        let entry = &self.entries[left];
+        let entry = self.outlines.entry(left);
         let [chars, trigrams] = entry.sizes();
         let mut signatures = [0; BATCH];
         signatures.copy_from_slice(&block.signatures[first..first + BATCH]);
@@ -782,8 +907,20 @@ impl LexicalIndex {
     /// The entries of at most [`BATCH`] slots.
     fn fetch(&self, slots: &[u32]) -> [Entry; BATCH] {
         let mut entries = [Entry::default(); BATCH];
-        for (entry, &slot) in entries.iter_mut().zip(slots) {
-            *entry = self.entries[slot as usize];
+        let Outlines {
+            places,
+            entries: held,
+            ..
+        } = &self.outlines;
+        // Asked once: this is the most frequent read of a report.
+        if places.is_empty() {
+            for (entry, &slot) in entries.iter_mut().zip(slots) {
+                *entry = held[slot as usize];
+            }
+        } else {
+            for (entry, &slot) in entries.iter_mut().zip(slots) {
+                *entry = held[places[slot as usize] as usize];
+            }
         }
         entries
     }
@@ -795,7 +932,7 @@ impl Lists {
     fn plan(
         &self,
         partition: u64,
-        (text, trigrams, rule): (&str, &[u64], Rule),
+        (text, trigrams, rule): (&str, &Trigrams, Rule),
         threshold: f32,
     ) -> Vec<&[u32]> {
         let frequency = |trigram: u64| (self.frequency(partition, trigram), trigram);
@@ -805,7 +942,7 @@ impl Lists {
         if rule == Rule::Larger {
             let size = trigrams.len();
             let shared = ceil_count(f64::from(threshold) * exact(size) - 1e-4).max(1);
-            let mut rarest = trigrams.to_vec();
+            let mut rarest = trigrams.iter().collect::<Vec<_>>();
             rarest.sort_unstable_by_key(|trigram| frequency(*trigram));
             chosen.extend(&rarest[..(size.saturating_sub(shared) + 1).min(size)]);
         }
@@ -974,6 +1111,7 @@ impl Entry {
 
 /// What the bounds read first of several texts, copied next to each other: a
 /// text compared with all of them then reads memory in order.
+#[derive(Default)]
 pub(crate) struct TextBlock {
     signatures: Vec<u128>,
     sizes: Vec<[f32; 2]>,
@@ -997,10 +1135,34 @@ struct Summary {
 }
 
 impl Summary {
-    fn new(text: &str, trigrams: &[u64], longest: usize) -> Self {
-        let signature = trigrams.iter().fold(0, |bits, &trigram| {
-            bits | 1 << (trigram.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57)
-        });
+    /// The summary of a text, and how many distinct trigrams it has.
+    fn of(indexed: Indexed<'_>, longest: usize) -> (Self, usize) {
+        let text = indexed.text;
+        let mut distinct = [0u64; MAX_EDIT_CHARS + 2];
+        if text.len() + 2 > distinct.len() {
+            let trigrams = indexed.trigrams();
+            return (Self::new(text, &trigrams, longest), trigrams.len());
+        }
+        // Without sorting them: one whose bit is not set yet is new, and few
+        // others are looked for among those before.
+        let (mut signature, mut count) = (0, 0);
+        for trigram in trigram_codes(text) {
+            let bit = signature_bit(trigram);
+            if signature & bit == 0 || !distinct[..count].contains(&trigram) {
+                distinct[count] = trigram;
+                count += 1;
+            }
+            signature |= bit;
+        }
+        (Self::with(signature, text, longest), count)
+    }
+
+    fn new(text: &str, trigrams: &Trigrams, longest: usize) -> Self {
+        let bits = trigrams.iter().map(signature_bit);
+        Self::with(bits.fold(0, |bits, bit| bits | bit), text, longest)
+    }
+
+    fn with(signature: u128, text: &str, longest: usize) -> Self {
         let mut characters = [0u8; BUCKETS];
         if text.chars().nth(longest).is_none() {
             for character in text.chars() {
@@ -1014,6 +1176,11 @@ impl Summary {
             characters,
         }
     }
+}
+
+/// The bit of a trigram in a signature.
+fn signature_bit(trigram: u64) -> u128 {
+    1 << (trigram.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57)
 }
 
 /// The bits set in part of a signature.
@@ -1101,19 +1268,54 @@ fn floor_count(value: f64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use univo_core::{FieldPath, Map, RecordId, Schema, Text, Value, prepare, trigrams};
+    use univo_core::{FieldPath, Map, RecordId, Schema, Text, Value, prepare};
 
-    fn summary(text: &str) -> (Summary, Box<[u64]>) {
-        let grams = trigrams(text);
+    fn summary(text: &str) -> (Summary, Trigrams) {
+        let grams = Trigrams::new(text);
         (Summary::new(text, &grams, MAX_EDIT_CHARS), grams)
     }
 
-    fn sketch<'a>(text: &str, (summary, grams): &'a (Summary, Box<[u64]>)) -> Sketch<'a> {
+    fn sketch<'a>(text: &str, (summary, grams): &'a (Summary, Trigrams)) -> Sketch<'a> {
         Sketch {
             rule: Rule::Larger,
             chars: text.chars().count(),
             trigrams: grams.len(),
             characters: &summary.characters,
+        }
+    }
+
+    #[test]
+    fn trigrams_counted_without_sorting_are_those_of_the_set() {
+        let mut texts: Vec<String> = ["a", "aaaa", "abababab", "\u{6771}\u{4EAC} \u{6771}\u{4EAC}"]
+            .map(str::to_owned)
+            .to_vec();
+        texts.extend((0..200u32).map(|number| {
+            let letters = (0..number % 70).map(|at| {
+                let letter = number.wrapping_mul(at * at + 7) % (2 + number % 25);
+                char::from(b'a' + u8::try_from(letter).unwrap())
+            });
+            format!("x{}", letters.collect::<String>())
+        }));
+        for mode in [TextMode::Lexical, TextMode::Edit] {
+            let kind = Text {
+                mode,
+                ..Text::default()
+            };
+            let path = FieldPath::parse("t").unwrap();
+            let schema = Schema::builder().text(path, kind).build().unwrap();
+            for text in &texts {
+                let value = Value::Map(
+                    univo_core::Map::new(vec![("t".into(), Value::Str(text.clone()))]).unwrap(),
+                );
+                let record = univo_core::prepare(&schema, &value).unwrap();
+                let indexed = indexed_text(&record, 0).unwrap();
+                let set = Trigrams::new(text);
+                let (found, count) = Summary::of(indexed, MAX_EDIT_CHARS);
+                let expected = Summary::new(text, &set, MAX_EDIT_CHARS);
+                assert_eq!(count, set.len(), "{text}");
+                assert_eq!(found.signature, expected.signature, "{text}");
+                assert_eq!(found.characters, expected.characters, "{text}");
+            }
         }
     }
 
@@ -1128,7 +1330,7 @@ mod tests {
                 let b_sketch = sketch(b, b_summary);
                 let (a_bits, b_bits) = (a_summary.0.signature, b_summary.0.signature);
                 let alone = [a_bits & !b_bits, b_bits & !a_bits].map(count_bits);
-                let (score, _) = lexical_similarity(a, &a_summary.1, b, &b_summary.1);
+                let (score, _) = lexical_similarity((a, None), (b, None));
                 for threshold in [
                     0.1,
                     0.5,
@@ -1255,7 +1457,8 @@ mod tests {
         let index = LexicalIndex::new(&store, 0).unwrap();
         // In another order than the slots, and read from every place.
         let slots: Vec<u32> = (0..75).rev().collect();
-        let block = index.block(&slots);
+        let mut block = TextBlock::default();
+        index.fill(&mut block, &slots, false);
         let (mut let_through, mut rejected) = (0, 0);
         for threshold in [0.3, 0.7, 0.88, 1.0] {
             for left in 0..texts.len() {
@@ -1309,6 +1512,74 @@ mod tests {
         // Too late to forget lists already built.
         index.defer_lists();
         assert!(index.held_lists().is_some());
+    }
+
+    #[test]
+    fn records_that_share_a_text_share_its_outline() {
+        let schema = Schema::builder()
+            .text(FieldPath::parse("name").unwrap(), Text::default())
+            .build()
+            .unwrap();
+        let value = |name: &str| {
+            let name = Value::Str(name.into());
+            Value::Map(Map::new(vec![("name".into(), name)]).unwrap())
+        };
+        // The first ones come back later, before others that are new.
+        let names = |distinct: usize| -> Vec<String> {
+            let again = 60 - distinct;
+            let name = |i: usize| match i.checked_sub(again).unwrap_or(i % distinct) {
+                0 => String::new(),
+                number => format!("{} {}", ["acme corp", "acne", "globex"][number % 3], number),
+            };
+            (0..60).map(name).collect()
+        };
+        // Batches of 8 or 44 texts that come back, or of 60 that do not.
+        let batches = [[8, 60, 44], [60, 8, 60], [44, 44, 8], [60, 60, 60]];
+        for (case, distinct) in batches.into_iter().enumerate() {
+            let mut stores = [(); 2].map(|()| RecordStore::new(schema.clone(), usize::MAX));
+            let mut indexes = [0, 1].map(|at| LexicalIndex::new(&stores[at], 0).unwrap());
+            let mut held = 0;
+            for (batch, distinct) in distinct.into_iter().enumerate() {
+                let names = names(distinct);
+                let mut shared: HashMap<&String, PreparedRecord> = HashMap::new();
+                let sharing = names.iter().map(|name| {
+                    let made = shared.entry(name);
+                    made.or_insert_with(|| prepare(&schema, &value(name)).unwrap())
+                        .clone()
+                });
+                let sharing: Vec<_> = sharing.collect();
+                let alone = names.iter().map(|n| prepare(&schema, &value(n)).unwrap());
+                stores[0].append(sharing).unwrap();
+                stores[1].append(alone.collect()).unwrap();
+                drop(shared);
+                for (index, store) in indexes.iter_mut().zip(&stores) {
+                    index.update(store).unwrap();
+                }
+                held += distinct;
+                let [sharing, alone] = &indexes;
+                assert_eq!(sharing.len(), alone.len());
+                for slot in 0..alone.len() {
+                    let of = |index: &LexicalIndex| {
+                        let entry = *index.outlines.entry(slot);
+                        let characters = *index.outlines.characters(slot);
+                        (entry.signature, entry.chars, entry.trigrams, characters)
+                    };
+                    assert_eq!(of(sharing), of(alone), "{case} {batch} {slot}");
+                }
+                for query in &stores[1].records()[..alone.len()] {
+                    let [found, expected] = [0, 1].map(|at| {
+                        let (index, store) = (&indexes[at], &stores[at]);
+                        index.search(store, query, 0.5, usize::MAX).unwrap()
+                    });
+                    assert_eq!(found, expected);
+                }
+            }
+            assert_eq!(indexes[0].outlines.entries.len(), held);
+            assert_eq!(indexes[1].outlines.entries.len(), 180);
+            // No place is read when no text comes back.
+            assert_eq!(indexes[0].outlines.places.is_empty(), case == 3);
+            assert_eq!(indexes[1].outlines.places.len(), 0);
+        }
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use univo_core::{
-    EditPattern, MAX_EDIT_CHARS, edit_similarity, full_edit_similarity, jaccard, trigrams,
+    EditPattern, MAX_EDIT_CHARS, Trigrams, edit_similarity, full_edit_similarity, jaccard,
 };
 
 /// Textbook Levenshtein distance over characters, with a full matrix.
@@ -171,7 +171,7 @@ proptest! {
 
     #[test]
     fn jaccard_of_trigrams_matches_the_reference(a in text(), b in text()) {
-        let actual = f64::from(jaccard(&trigrams(&a), &trigrams(&b)));
+        let actual = f64::from(jaccard(&Trigrams::new(&a), &Trigrams::new(&b)));
         prop_assert!((actual - reference_jaccard(&a, &b)).abs() < 1e-6);
     }
 
@@ -181,10 +181,10 @@ proptest! {
         prop_assert_eq!(edit, edit_similarity(&b, &a).unwrap());
         prop_assert!((0.0..=1.0).contains(&edit));
         prop_assert_eq!(edit_similarity(&a, &a), Some(1.0));
-        let overlap = jaccard(&trigrams(&a), &trigrams(&b));
-        prop_assert_eq!(overlap, jaccard(&trigrams(&b), &trigrams(&a)));
+        let overlap = jaccard(&Trigrams::new(&a), &Trigrams::new(&b));
+        prop_assert_eq!(overlap, jaccard(&Trigrams::new(&b), &Trigrams::new(&a)));
         prop_assert!((0.0..=1.0).contains(&overlap));
-        prop_assert_eq!(jaccard(&trigrams(&a), &trigrams(&a)), 1.0);
+        prop_assert_eq!(jaccard(&Trigrams::new(&a), &Trigrams::new(&a)), 1.0);
     }
 }
 

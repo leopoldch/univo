@@ -8,7 +8,7 @@ use crate::acronym::{ACRONYM_SIMILARITY, acronym_similarity};
 use crate::distinct::{DISTINCT_WORDS_FACTOR, distinct_words};
 use crate::edits::full_edit_similarity;
 use crate::error::{Error, Result};
-use crate::lexical;
+use crate::lexical::{self, Trigrams};
 use crate::normalize::NormalizedValue;
 use crate::prepare::{FieldState, PreparedField, PreparedRecord};
 use crate::schema::{Conflict, ExactNormalizer, Field, FieldKind, Schema, TextMode};
@@ -25,7 +25,7 @@ use crate::semantic::semantic_similarity;
 pub const SCORING_VERSION: u32 = 4;
 
 /// What produced a field's similarity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Signal {
     /// At least one side is absent, null or blank.
@@ -338,12 +338,10 @@ fn compare_text(
             evidence: 1.0,
         };
     }
-    let lexical = match (mode, &left_field.trigrams, &right_field.trigrams) {
-        (TextMode::Lexical | TextMode::Hybrid, Some(a), Some(b)) => {
-            Some(lexical_similarity(left, a, right, b))
-        }
-        _ => None,
-    };
+    let lexical = matches!(mode, TextMode::Lexical | TextMode::Hybrid).then(|| {
+        let kept = [left_field, right_field].map(PreparedField::kept_trigrams);
+        lexical_similarity((left, kept[0]), (right, kept[1]))
+    });
     let semantic = match (mode, vectors) {
         (TextMode::Semantic, Some((a, b))) if a.len() == b.len() => {
             Some((semantic_similarity(a, b), Signal::Semantic))
@@ -380,19 +378,17 @@ fn compare_text(
     }
 }
 
-/// Similarity of two normalized texts compared lexically, with their sorted
-/// trigrams: the larger of the edit similarity, for strings of at most
+/// Similarity of two normalized texts compared lexically, each with the
+/// trigrams its field keeps, if any ([`PreparedField::kept_trigrams`]): the
+/// larger of the edit similarity, for strings of at most
 /// [`lexical::MAX_EDIT_CHARS`] characters, and the trigram Jaccard index.
 pub fn lexical_similarity(
-    left: &str,
-    left_trigrams: &[u64],
-    right: &str,
-    right_trigrams: &[u64],
+    left: (&str, Option<&Trigrams>),
+    right: (&str, Option<&Trigrams>),
 ) -> (f32, Signal) {
-    let trigrams = lexical::jaccard(left_trigrams, right_trigrams);
-    match lexical::edit_similarity(left, right) {
-        Some(edit) if edit >= trigrams => (edit, Signal::EditDistance),
-        _ => (trigrams, Signal::Trigrams),
+    match lexical::similarity(left, right) {
+        (edit, true) => (edit, Signal::EditDistance),
+        (trigrams, false) => (trigrams, Signal::Trigrams),
     }
 }
 

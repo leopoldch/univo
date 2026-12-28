@@ -46,6 +46,7 @@ def main() -> None:
         for query in queries:
             start = time.perf_counter_ns()
             result = finder.search(query, min_score=0.8, limit=10)
+            _ = result.matches  # Made when first read: part of the time.
             samples.append((time.perf_counter_ns() - start) / 1e6)
             assert not result.candidate_truncated
             assert any(match.right_id == query["id"] - args.records for match in result.matches)

@@ -275,6 +275,7 @@ impl SearchIndex {
     /// it if one comes: for an index that reports on its records once.
     #[must_use]
     pub fn for_reports(mut self) -> Self {
+        self.exact.for_reports();
         self.lexical.iter_mut().for_each(LexicalIndex::defer_lists);
         self
     }
@@ -294,6 +295,18 @@ impl SearchIndex {
             Some(second) if slot >= second => slot - second,
             _ => slot,
         }
+    }
+
+    /// Frees every record, once the index has served: it accepts no other.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::new`], none for a schema and a model it accepted.
+    pub fn release(&mut self) -> Result<()> {
+        let records = self.store().len();
+        *self = Self::new(self.schema().clone(), 0, self.embedder.clone())?;
+        release_after(records);
+        Ok(())
     }
 
     /// Builds what [`Self::for_reports`] left out of the indexes `read`
@@ -786,6 +799,17 @@ impl SearchIndex {
         let candidates = self.candidates(query, options, &mut result)?;
         self.score(query, candidates.into_iter(), options, &mut result)?;
         Ok(result)
+    }
+}
+
+/// Records from which the memory freed by a step of a report is worth giving
+/// back to the system: a gigabyte for a million.
+const RELEASED: usize = 1 << 17;
+
+/// Gives the free memory back after a step of a report on `records`.
+pub(crate) fn release_after(records: usize) {
+    if records >= RELEASED {
+        univo_simd::release_free_memory();
     }
 }
 
