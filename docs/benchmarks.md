@@ -4,7 +4,7 @@ Univo against [SemHash](https://github.com/MinishLab/semhash) 0.5.0, the closest
 
 **Machine.** Apple M2 (4 performance and 4 efficiency cores), 16 GiB, macOS 27.0, CPython 3.14.7 for Univo and 3.12.14 for SemHash, release wheels installed outside the source tree. Timings are from the code of Univo 1.0.2, on mains power, with each tool run in alternation (A B B A).
 
-**SemHash 0.6.1.** It is faster than 0.5.0, and nothing on this page has been measured again with it. On a Ryzen 7 5800X3D (16 threads, Linux), it deduplicates the 100,000 names below in 4.0 s, against 6.3 s for the PyPI wheel of Univo 1.0.2.
+**SemHash 0.6.1.** It is faster than 0.5.0, and nothing on this page has been measured again with it. On a Ryzen 7 5800X3D (16 threads, Linux), it deduplicates the 100,000 names below in 4.0 s, against 6.3 s for the PyPI wheel of Univo 1.0.2 and 0.52 s for Univo 1.1.0 ([larger sizes](#larger-sizes-on-linux)).
 
 ## Speed
 
@@ -89,7 +89,7 @@ Raw results: [Univo lexical](../benchmarks/comparison/results/critical-univo-lex
 
 | | Univo | SemHash |
 | --- | --- | --- |
-| Install, macOS arm64 | one 2.0 MiB wheel, 4.0 MiB installed, no Python dependency (Linux x86-64: 2.4 and 5.6 MiB) | 30 packages, 64 MiB installed |
+| Install, macOS arm64 | one 2.4 MiB wheel, 5.1 MiB installed, no Python dependency (Linux x86-64: 2.6 and 6.1 MiB) | 30 packages, 64 MiB installed |
 | Model | 14.6 MiB, pinned revision and checksums, strict offline mode | downloaded at first use; offline needs a local path |
 | Records | typed fields, IDs, partitions, vetoes, missing values | text columns |
 | Index | add, upsert, remove, snapshots, `check_or_add` | built once for a dataset, then queried; no add, update or remove |
@@ -110,9 +110,9 @@ By score gives the pairs of 1.0.2; by probability is `find(min_probability=...)`
 
 - **Clean records.** Every tool finds nearly every pair.
 - **Many noisy records per person.** By score, wrong pairs score high enough to join entities; `group`, which does not chain pairs, reaches 0.713 at 94% precision. By probability, Univo passes Splink on pairs and on entities, in 4.8 s against 16.6 s by score and 3.7 s for Splink, timed once on an Apple M2 with the first version of the weights. At commit 4261527 on a Ryzen 7 5800X3D: 2.7 s against 4.2 s for Splink, medians of three runs on the test half ([results](../benchmarks/records/results-linux-x86_64.json)).
-- **Groups by probability.** `group(min_probability=...)`, new after 1.0.2, groups those persons without closing every pair: entities 0.947, in 0.63 s. GoldenMatch 3.28.0, at its best setting on validation, reaches 0.840 in 5.5 s ([protocol](../benchmarks/records/README.md#results)).
-- **Without any setting.** `suggest_schema` then `group(min_probability=0.9)`, new after 1.0.2, against the two automatic modes of GoldenMatch 3.28.0, each tool given the whole table: 0.911, 0.855 and 0.940 on `chicago`, `restaurants` and `historical_50k`, where the better of its modes reaches 0.875, 0.642 and 0.840 ([every dataset](../benchmarks/records/README.md#results)).
-- **Answers from a person.** With `labels`, new after 1.0.2, against Dedupe 3.0.3 for the same number of answers: ahead on average on Chicago's sites (F1 of the groups after 20: 0.930 against 0.889, medians of 0.933 and 0.911; after 40, the median of Dedupe is ahead by 0.3 points), and behind on restaurants of two guides from 20 answers on (0.848 against 0.916) ([protocol](../benchmarks/records/README.md#answers-from-a-person)).
+- **Groups by probability.** `group(min_probability=...)`, new in 1.1.0, groups those persons without closing every pair: entities 0.947, in 0.63 s. GoldenMatch 3.28.0, at its best setting on validation, reaches 0.840 in 5.5 s ([protocol](../benchmarks/records/README.md#results)).
+- **Without any setting.** `suggest_schema` then `group(min_probability=0.9)`, new in 1.1.0, against the two automatic modes of GoldenMatch 3.28.0, each tool given the whole table: 0.911, 0.855 and 0.940 on `chicago`, `restaurants` and `historical_50k`, where the better of its modes reaches 0.875, 0.642 and 0.840 ([every dataset](../benchmarks/records/README.md#results)).
+- **Answers from a person.** With `labels`, new in 1.1.0, against Dedupe 3.0.3 for the same number of answers: ahead on average on Chicago's sites (F1 of the groups after 20: 0.930 against 0.889, medians of 0.933 and 0.911; after 40, the median of Dedupe is ahead by 0.3 points), and behind on restaurants of two guides from 20 answers on (0.848 against 0.916) ([protocol](../benchmarks/records/README.md#answers-from-a-person)).
 - **Probabilities.** Above 0.9, the probability given is the share of true pairs on that dataset: 0.961 given, 0.960 true.
 - **Easy linking and free text.** A well chosen schema by score still does better on publications, and on product descriptions weights have nothing to weigh.
 
@@ -120,7 +120,7 @@ Method, every number and the limits of the comparison: [benchmarks/records](../b
 
 ## Larger sizes, on Linux
 
-Univo after 1.0.2, with its [edit mode](reference/scoring.md#edit-mode), against the latest version of each tool on 2026-12-27: SemHash 0.6.1, string-grouper 0.8.0, Rensa 0.6.0, RapidFuzz 4.0.1, GoldenMatch 3.28.0 and Splink 5.0.0. Ryzen 7 5800X3D, 8 cores and 16 threads, at most 9 GiB of memory per process. Persons were measured in a second campaign on the same day. One campaign for the rest, all tools alternated on the same data: medians of three runs, of two at 1,000,000 records and for string-grouper at 100,000 news texts, each with what other programs used of the 16 threads before and after it: less than 1.5 in 98% of the runs. The import of each tool is not in the times.
+Univo 1.1.0, with its [edit mode](reference/scoring.md#edit-mode), against the latest version of each tool on 2026-12-27: SemHash 0.6.1, string-grouper 0.8.0, Rensa 0.6.0, RapidFuzz 4.0.1, GoldenMatch 3.28.0 and Splink 5.0.0. Ryzen 7 5800X3D, 8 cores and 16 threads, at most 9 GiB of memory per process. Persons were measured in a second campaign on the same day. One campaign for the rest, all tools alternated on the same data: medians of three runs, of two at 1,000,000 records and for string-grouper at 100,000 news texts, each with what other programs used of the 16 threads before and after it: less than 1.5 in 98% of the runs. The import of each tool is not in the times.
 
 Each tool has the setting with the best F1 on a validation sample of 30,000 places, 100,000 synthetic names or 10,000 news texts, and for GoldenMatch on places a sample of each size, among those tried ([all tools](../benchmarks/comparison/results/large-validation-linux-x86_64.jsonl), [GoldenMatch on names](../benchmarks/comparison/results/large-validation-goldenmatch-linux-x86_64.jsonl)). The validation shares no real text with the test up to 100,000 news texts and 1,000,000 places; the joined news texts of the larger sizes are made of halves of all of them. A second setting is also given where it says something: Univo's default for scores, 0.8, and Rensa with fewer bands, which takes less memory. F1 is on pairs, against the duplicates planted: real data also holds close records of its own, which count as errors for every tool. SemHash and Univo by meaning use the same model.
 

@@ -61,8 +61,8 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 | `limit` | `1000` | Matches returned. `total_matches` counts all of them. |
 | `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. With `min_probability`, any value makes each record search on its own, which is slower, and changes what `candidates` counts. |
 | `exhaustive` | `False` | Compare every pair, without candidate search, within `max_exhaustive_pairs`. The reference for any other mode. |
-| `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. New after 1.0.2. |
-| `labels` | `()` | With `min_probability`: an iterable of `(left_id, right_id, same)`, pairs you know to be one entity (`True`) or not (`False`), which correct the learned weights ([labels](../design/labels.md)). Without `id_field`, IDs are positions, which change with the table. A pair stays decided by the weights, whatever its label. Labels that cannot be used are counted in a warning, and labels that may mislead give one; contradicting ones raise `InvalidParameterError`. New after 1.0.2. |
+| `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. New in 1.1.0. |
+| `labels` | `()` | With `min_probability`: an iterable of `(left_id, right_id, same)`, pairs you know to be one entity (`True`) or not (`False`), which correct the learned weights ([labels](../design/labels.md)). Without `id_field`, IDs are positions, which change with the table. A pair stays decided by the weights, whatever its label. Labels that cannot be used are counted in a warning, and labels that may mislead give one; contradicting ones raise `InvalidParameterError`. New in 1.1.0. |
 
 Raises `InvalidRecordError`, `DuplicateIdError` or `ResourceLimitError` before any result.
 
@@ -83,7 +83,7 @@ finder.link(left, right, *, min_score=0.8, limit=1000, max_entries=None, exhaust
             min_probability=None, labels=()) -> Report
 ```
 
-Every pair of a record of `left` and one of `right` scoring at least `min_score`, best first: the matches between two sources, never those inside one. The Finder's own index is unchanged. New after 1.0.2.
+Every pair of a record of `left` and one of `right` scoring at least `min_score`, best first: the matches between two sources, never those inside one. The Finder's own index is unchanged. New in 1.1.0.
 
 - **IDs.** `left_id` is an ID of `left` and `right_id` one of `right`. The same ID in both names two records, which may match. An ID repeated inside one source raises `DuplicateIdError`. Without `id_field`, each source counts its positions from 0.
 - **Every match.** A record may be in several pairs: keeping the best one is up to your code ([guide](../guide.md#link-two-lists)).
@@ -99,7 +99,7 @@ Every pair of a record of `left` and one of `right` scoring at least `min_score`
 finder.suggest(records, right=None, *, limit=10, labels=()) -> Report
 ```
 
-The pairs whose labels would teach the most, the most useful first: say of each whether it is one entity, add the answers to `labels`, then ask again or call `find`, `link` or `group` with them ([labels](../design/labels.md)). The Finder's own index is unchanged. New after 1.0.2.
+The pairs whose labels would teach the most, the most useful first: say of each whether it is one entity, add the answers to `labels`, then ask again or call `find`, `link` or `group` with them ([labels](../design/labels.md)). The Finder's own index is unchanged. New in 1.1.0.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ Groups of records to review together. A record joins a group only if it reaches 
 | --- | --- | --- |
 | `max_group_size` | `100` | Largest group. |
 | `max_pairs` | `1_000_000` | Qualifying pairs held in memory. Above it: `ResourceLimitError`. |
-| `min_probability` | `None` | Propose [entities](../design/groups.md#entities) instead, by weights learned from the records as in `find`. `min_score` is then not used. New after 1.0.2. |
+| `min_probability` | `None` | Propose [entities](../design/groups.md#entities) instead, by weights learned from the records as in `find`. `min_score` is then not used. New in 1.1.0. |
 
 `records`, `min_score`, `max_entries`, `exhaustive` and `labels` are as in `find`.
 
@@ -133,7 +133,7 @@ finder.merge(records, groups, *, default="most_common", rules=None, newest_by=No
     -> list[MergedRecord]
 ```
 
-Proposes one record for each group, in the order of the groups. Neither the records nor the Finder's index change. New after 1.0.2.
+Proposes one record for each group, in the order of the groups. Neither the records nor the Finder's index change. New in 1.1.0.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -257,7 +257,7 @@ Raises `InvalidSchemaError` when inconsistent. Fields outside the schema are ign
 suggest_schema(records) -> SuggestedSchema
 ```
 
-Propose a [`Schema`](#schema) from what the columns of `records` hold: an iterable of dicts, or a [table](#tables). The records are read once, without a model, and nothing is stored. Records that are plain texts are refused: they need no schema. New after 1.0.2.
+Propose a [`Schema`](#schema) from what the columns of `records` hold: an iterable of dicts, or a [table](#tables). The records are read once, without a model, and nothing is stored. Records that are plain texts are refused: they need no schema. New in 1.1.0.
 
 ### SuggestedSchema
 
@@ -281,7 +281,7 @@ A text field.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `mode` | `"hybrid"` | `"lexical"` compares spelling: edit distance and trigrams. `"semantic"` compares meaning with the model. `"hybrid"` is lexical for now. `"edit"` compares by edit distance alone, whatever the length ([scoring](scoring.md#edit-mode)); new after 1.0.2. |
+| `mode` | `"hybrid"` | `"lexical"` compares spelling: edit distance and trigrams. `"semantic"` compares meaning with the model. `"hybrid"` is lexical for now. `"edit"` compares by edit distance alone, whatever the length ([scoring](scoring.md#edit-mode)); new in 1.1.0. |
 | `weight` | `1.0` | Weight of the field in the score. |
 | `case_fold` | `True` | Ignore case. |
 | `required` | `False` | A record without this field raises `InvalidRecordError`. Otherwise a missing value gives no evidence. |
@@ -320,7 +320,7 @@ A pair of records and why they match.
 | `reasons` | `list[str]` | The signal behind each field's score, such as `"name: trigrams"`. |
 | `conflicts` | `list[str]` | Fields that differ. |
 | `coverage` | `float` | Share of the schema's weight that gave evidence. A low coverage means few fields were compared. |
-| `probability` | `float` or `None` | With `min_probability`: how likely the two records are one entity, by the learned weights. `None` otherwise. New after 1.0.2, like the next two. |
+| `probability` | `float` or `None` | With `min_probability`: how likely the two records are one entity, by the learned weights. `None` otherwise. New in 1.1.0, like the next two. |
 | `weight` | `float` or `None` | With `min_probability`: the evidence in bits, the sum of `field_weights`. Ten more bits make a pair about a thousand times more likely. |
 | `field_weights` | `dict[str, float \| None]` or `None` | With `min_probability`: the bits each field adds, positive for one entity and negative against; `None` when the field gave no evidence. |
 
@@ -340,11 +340,11 @@ What `find`, `link` and `search` return, and `check_or_add` in `decision.report`
 | `candidate_truncated` | `bool` | A work limit was reached: matches may be missing. |
 | `output_truncated` | `bool` | More matches than `limit`. |
 | `warnings` | `tuple[str, ...]` | The above, explained. |
-| `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. New after 1.0.2. |
+| `weights` | `Weights` or `None` | With `min_probability`: what was learned from the records. New in 1.1.0. |
 
 #### A report as a table
 
-A `Report` has an `__arrow_c_stream__` method, so that any library that reads the Arrow C stream takes it as a table, one row per match, without making the `Match` objects: `polars.DataFrame(report)`, `pyarrow.table(report)`, `pandas.DataFrame.from_arrow(report)` from pandas 3, or `from report` in a DuckDB query. New after 1.0.2.
+A `Report` has an `__arrow_c_stream__` method, so that any library that reads the Arrow C stream takes it as a table, one row per match, without making the `Match` objects: `polars.DataFrame(report)`, `pyarrow.table(report)`, `pandas.DataFrame.from_arrow(report)` from pandas 3, or `from report` in a DuckDB query. New in 1.1.0.
 
 | Column | Arrow type |
 | --- | --- |
@@ -364,7 +364,7 @@ A `Report` has an `__arrow_c_stream__` method, so that any library that reads th
 
 ### Weights
 
-What each field's similarity weighs, learned from the records of one report ([learned weights](scoring.md#learned-weights)). New after 1.0.2.
+What each field's similarity weighs, learned from the records of one report ([learned weights](scoring.md#learned-weights)). New in 1.1.0.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
@@ -389,7 +389,7 @@ What `group` returns.
 | --- | --- | --- |
 | `members` | `tuple[RecordId, ...]` | In input order. |
 | `min_score` | `float` | The lowest score among its pairs. |
-| `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. New after 1.0.2. |
+| `probability` | `float` or `None` | With `min_probability`: the mean probability of its pairs, those below the minimum included. New in 1.1.0. |
 
 ### MergedRecord
 
@@ -462,7 +462,7 @@ python -m univo.models download default
 
 ## Version
 
-`univo.__version__` is the installed version, such as `"1.0.2"`.
+`univo.__version__` is the installed version, such as `"1.1.0"`.
 
 ## Stability
 

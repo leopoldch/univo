@@ -45,7 +45,7 @@ Consequences, to know before relying on groups:
 
 ## Entities
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `group(records, min_probability=0.9)` weighs pairs as `find(min_probability=...)` does ([learned weights](../reference/scoring.md#learned-weights)) and proposes entities. Neither rule above suits them:
 
@@ -89,7 +89,7 @@ Groups never merge or change records: they only propose what to review together.
 
 ## Merged records
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `Finder.merge` is a separate, explicit step: it reads the groups you give it and returns new records, with the members that hold each value and the values left out. It writes nothing.
 
