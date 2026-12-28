@@ -122,7 +122,7 @@ Schema(
 # "vip": no value
 ```
 
-What it prints is code: copy it into your program, then edit it. It knows the shape of the values, not their meaning, so add yourself what makes two records different (`Exact(conflict="reject")`) or never comparable (`partition_by`), and `Text(mode="semantic")` where wording varies. Dates are left out: convert them to text first. Then `finder.group(people, min_probability=0.9)` on a real table with several fields, or a `min_score` when a single field is left ([rules, and what they were measured on](design/suggested-schema.md)).
+What it prints is code: copy it into your program, then edit it. It knows the shape of the values, not their meaning, so add yourself what makes two records different (`Exact(conflict="reject")`) or never comparable (`partition_by`), and `Text(mode="semantic")` where wording varies. Dates are left out: convert them to text first. Put emails in one case. Remove codes that number the rows, such as an order number, or an ID that a few records repeat: compared, they say that two copies differ, and a mean score then finds nothing. To change a field in code, start from `suggestion.schema.fields`, a dict. Then `finder.group(people, min_probability=0.9)` on a real table with several fields, or a `min_score` when a single field is left ([rules, and what they were measured on](design/suggested-schema.md)).
 
 ## Copies with typos
 
@@ -149,7 +149,7 @@ print([(match.left_id, match.right_id, round(match.score, 2)) for match in repor
 ```
 
 - **The score** is 1 minus the characters to insert, remove or replace, divided by the length of the longer text. At 0.85, a text of 20 characters may have three edits.
-- **Threshold.** 0.85 gave the best balance on names, places and news texts ([benchmarks](benchmarks.md)). For many long texts, 0.9 is faster: five times at 1,000,000 news texts. Cost also grows with the length of the texts, and below 0.8 quickly: 5,000 texts of 1,000 characters take 0.5 s at 0.85 and 5,000 of 2,000 take 5 s, as do 20,000 news texts at 0.75, against 0.1 s at 0.85 ([measurements](development/performance.md#longer-texts)). For articles, start at 0.9.
+- **Threshold.** 0.85 gave the best balance on names, places and news texts ([benchmarks](benchmarks.md#larger-sizes-on-linux)). For many long texts, 0.9 is faster: five times at 1,000,000 news texts. Cost also grows with the length of the texts, and below 0.8 quickly: 5,000 texts of 1,000 characters take 0.5 s at 0.85 and 5,000 of 2,000 take 5 s, as do 20,000 news texts at 0.75, against 0.1 s at 0.85 ([measurements](development/performance.md#longer-texts)). For articles, start at 0.9.
 - **Other fields.** A pair whose `Exact` field is equal is compared in full, however far apart its texts: put a language or a category in `partition_by` instead.
 - **What it gives up.** Acronyms, words in another order and distinct words mean nothing to it: "Air Max size 42" and "Air Max size 43" are 0.93 alike, where the default gives 0.75. In both modes, one changed digit in a number of five digits or more is a typo: "Invoice 10482" and "Invoice 10483" are 0.92 alike. Compare numbers that identify a record with `Exact(conflict="reject")`.
 
@@ -255,6 +255,7 @@ left {'name': ('Ada Lovelase',), 'city': ('Paris',), 'seen': (2019, 2021)}
 - **Nothing is changed.** Your records stay as they are, and nothing is stored: you write the result where you want.
 - **By default, the most common value** of each field. On a tie between texts, the one closest to all the others, which has the fewest typos. `rules` sets another choice for a field, `default` for all the others ([rules](reference/api.md#merge)).
 - **Each field is chosen alone.** A street of one record can meet the city of another: keep an address in one field, or date both with `"newest"`.
+- **Dates as text** are ordered as text: write them `2024-06-01`, or `"newest"`, `"min"` and `"max"` choose the wrong one.
 - **A table** is given as dicts: `df.to_dicts()` in Polars, `df.to_dict("records")` in pandas.
 
 ## Link two lists
@@ -378,6 +379,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 ## Large datasets
 
 - **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. A search by meaning reads every record of its partition: one million names took minutes in a single partition with 1.0.2, and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
+- **Memory.** After 1.0.2, ten million names in one text field take 4.2 GiB when they are synthetic, and up to 7.9 GiB on real place names, which match more ([measured](development/performance.md#ten-million-names)). Records with several fields take about 1 KB each with `min_probability`, besides the table you give: two million fit in 16 GB, ten million do not.
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
 - **Semantic batches.** `find`, `link` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition, or n × m between two lists. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.

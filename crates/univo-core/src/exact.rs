@@ -6,8 +6,8 @@ use rustc_hash::FxHasher;
 
 use crate::error::{Error, Result};
 use crate::fingerprint::{self, Trace};
-use crate::normalize::{NormalizedValue, Transforms};
-use crate::prepare::{FieldState, PreparedField, PreparedRecord};
+use crate::normalize::Transforms;
+use crate::records::{FieldView, RecordView, StateView, ValueView};
 use crate::schema::{ExactNormalizer, FieldKind, Schema};
 
 /// Evidence that two records are an exact match.
@@ -21,18 +21,19 @@ pub struct ExactMatch {
 
 /// In-memory key of a normalized value: equal values have equal keys, and a
 /// collision is never evidence. Not a persistent format.
-pub fn value_fingerprint(value: &NormalizedValue) -> u64 {
-    fingerprint::normalized(value)
+pub fn value_fingerprint<'a>(value: impl Into<ValueView<'a>>) -> u64 {
+    fingerprint::value_view(value.into())
 }
 
 /// In-memory key of a record's partition values: records of one partition
 /// have equal keys, but a collision is never evidence, so candidates must
-/// still be checked with [`PreparedRecord::partition`] equality. Not a
+/// still be checked with [`RecordView::partition`] equality. Not a
 /// persistent format.
-pub fn partition_fingerprint(record: &PreparedRecord) -> u64 {
+pub fn partition_fingerprint<'a>(record: impl Into<RecordView<'a>>) -> u64 {
+    let partition = record.into().partition();
     let mut hasher = FxHasher::default();
-    hasher.write_usize(record.partition.len());
-    for value in &record.partition {
+    hasher.write_usize(partition.len());
+    for value in partition {
         fingerprint::write_normalized(&mut hasher, value);
     }
     hasher.finish()
@@ -48,28 +49,29 @@ pub fn partition_fingerprint(record: &PreparedRecord) -> u64 {
 /// # Errors
 ///
 /// Returns `state.schema_mismatch` for a record prepared with another schema.
-pub fn exact_fingerprint(schema: &Schema, record: &PreparedRecord) -> Result<u64> {
-    if record.schema != schema.preparation_fingerprint() {
+pub fn exact_fingerprint<'a>(schema: &Schema, record: impl Into<RecordView<'a>>) -> Result<u64> {
+    let record = record.into();
+    if record.schema() != schema.preparation_fingerprint() {
         return Err(Error::schema_mismatch());
     }
     let mut hasher = FxHasher::default();
-    hasher.write_u64(record.schema);
-    hasher.write_usize(record.partition.len());
-    for value in &record.partition {
+    hasher.write_u64(record.schema());
+    hasher.write_usize(record.partition().len());
+    for value in record.partition() {
         fingerprint::write_normalized(&mut hasher, value);
     }
-    hasher.write_usize(record.fields.len());
-    for field in &record.fields {
-        match &field.state {
-            FieldState::Absent => hasher.write_u8(0),
-            FieldState::Null => hasher.write_u8(1),
-            FieldState::Text(text) => {
+    hasher.write_usize(record.width());
+    for field in record.fields() {
+        match field.state {
+            StateView::Absent => hasher.write_u8(0),
+            StateView::Null => hasher.write_u8(1),
+            StateView::Text(text) => {
                 hasher.write_u8(2);
                 fingerprint::write_str(&mut hasher, text);
             }
-            FieldState::Exact(value) => {
+            StateView::Exact(value) => {
                 hasher.write_u8(3);
-                fingerprint::write_normalized(&mut hasher, value);
+                fingerprint::write_view(&mut hasher, value);
             }
         }
     }
@@ -84,15 +86,16 @@ pub fn exact_fingerprint(schema: &Schema, record: &PreparedRecord) -> Result<u64
 ///
 /// Returns `state.schema_mismatch` for a record prepared with another
 /// schema.
-pub fn has_exact_evidence(schema: &Schema, record: &PreparedRecord) -> Result<bool> {
-    if record.schema != schema.preparation_fingerprint() {
+pub fn has_exact_evidence<'a>(schema: &Schema, record: impl Into<RecordView<'a>>) -> Result<bool> {
+    let record = record.into();
+    if record.schema() != schema.preparation_fingerprint() {
         return Err(Error::schema_mismatch());
     }
     Ok(schema
         .fields()
         .iter()
-        .zip(record.fields.iter())
-        .any(|(field, prepared)| is_informative(&field.kind, &prepared.state)))
+        .zip(record.fields())
+        .any(|(field, prepared)| is_informative(&field.kind, prepared.state)))
 }
 
 /// Whether two records are an exact match, as [`exact_match`] decides,
@@ -102,25 +105,26 @@ pub fn has_exact_evidence(schema: &Schema, record: &PreparedRecord) -> Result<bo
 /// # Errors
 ///
 /// As [`exact_match`].
-pub fn is_exact_match(
+pub fn is_exact_match<'a, 'b>(
     schema: &Schema,
-    left: &PreparedRecord,
-    right: &PreparedRecord,
+    left: impl Into<RecordView<'a>>,
+    right: impl Into<RecordView<'b>>,
 ) -> Result<bool> {
+    let (left, right) = (left.into(), right.into());
     let expected = schema.preparation_fingerprint();
-    if left.schema != expected || right.schema != expected {
+    if left.schema() != expected || right.schema() != expected {
         return Err(Error::schema_mismatch());
     }
-    if left.partition != right.partition {
+    if left.partition() != right.partition() {
         return Ok(false);
     }
     let mut informative = false;
-    let pairs = left.fields.iter().zip(right.fields.iter());
+    let pairs = left.fields().zip(right.fields());
     for (field, (a, b)) in schema.fields().iter().zip(pairs) {
         if a.state != b.state {
             return Ok(false);
         }
-        informative |= is_informative(&field.kind, &a.state);
+        informative |= is_informative(&field.kind, a.state);
     }
     Ok(informative)
 }
@@ -136,31 +140,33 @@ pub fn is_exact_match(
 /// Both records must share their partition, every field must be in the same
 /// missing state with equal normalized values, and at least one informative
 /// field must be present: identifiers and partition keys are not evidence.
-pub fn exact_match(
+pub fn exact_match<'a, 'b>(
     schema: &Schema,
-    left: &PreparedRecord,
-    right: &PreparedRecord,
+    left: impl Into<RecordView<'a>>,
+    right: impl Into<RecordView<'b>>,
 ) -> Result<Option<ExactMatch>> {
+    let (left, right) = (left.into(), right.into());
     let expected = schema.preparation_fingerprint();
-    if left.schema != expected || right.schema != expected {
+    if left.schema() != expected || right.schema() != expected {
         return Err(Error::schema_mismatch());
     }
-    if left.partition != right.partition {
+    if left.partition() != right.partition() {
         return Ok(None);
     }
     let mut informative = false;
     let mut normalized_fields = Vec::new();
-    let pairs = left.fields.iter().zip(right.fields.iter());
+    let pairs = left.fields().zip(right.fields());
     for (index, (field, (a, b))) in schema.fields().iter().zip(pairs).enumerate() {
         if a.state != b.state {
             return Ok(None);
         }
-        informative |= is_informative(&field.kind, &a.state);
+        informative |= is_informative(&field.kind, a.state);
         if a.transforms.is_empty() && b.transforms.is_empty() {
             continue;
         }
         let steps = fingerprint::steps(&field.kind);
-        let needed = fingerprint::needed_steps(steps, trace(&field.kind, a), trace(&field.kind, b));
+        let needed =
+            fingerprint::needed_steps(steps, trace(&field.kind, &a), trace(&field.kind, &b));
         if !needed.is_empty() {
             normalized_fields.push((index, needed));
         }
@@ -169,19 +175,17 @@ pub fn exact_match(
 }
 
 /// Fingerprints of every normalization stage of a field.
-fn trace(kind: &FieldKind, field: &PreparedField) -> Trace {
-    let normalized = match &field.state {
-        FieldState::Text(text) => fingerprint::text(text),
-        FieldState::Exact(NormalizedValue::Str(text)) if is_hostname(kind) => {
-            fingerprint::text(text)
-        }
-        FieldState::Exact(value) => fingerprint::normalized(value),
-        FieldState::Absent | FieldState::Null => 0,
+fn trace(kind: &FieldKind, field: &FieldView<'_>) -> Trace {
+    let normalized = match field.state {
+        StateView::Text(text) => fingerprint::text(text),
+        StateView::Exact(ValueView::Str(text)) if is_hostname(kind) => fingerprint::text(text),
+        StateView::Exact(value) => fingerprint::value_view(value),
+        StateView::Absent | StateView::Null => 0,
     };
     Trace::complete(
         fingerprint::steps(kind),
         field.transforms,
-        field.stages,
+        field.stages.copied().unwrap_or_default(),
         normalized,
     )
 }
@@ -190,11 +194,11 @@ fn is_hostname(kind: &FieldKind) -> bool {
     matches!(kind, FieldKind::Exact(exact) if exact.normalizer == ExactNormalizer::Hostname)
 }
 
-fn is_informative(kind: &FieldKind, state: &FieldState) -> bool {
+fn is_informative(kind: &FieldKind, state: StateView<'_>) -> bool {
     match (kind, state) {
-        (_, FieldState::Absent | FieldState::Null) => false,
-        (FieldKind::Text(_), FieldState::Text(text)) => !text.trim().is_empty(),
-        (FieldKind::Exact(exact), FieldState::Exact(NormalizedValue::Str(text))) => {
+        (_, StateView::Absent | StateView::Null) => false,
+        (FieldKind::Text(_), StateView::Text(text)) => !text.trim().is_empty(),
+        (FieldKind::Exact(exact), StateView::Exact(ValueView::Str(text))) => {
             exact.normalizer != ExactNormalizer::Hostname || !text.trim().is_empty()
         }
         _ => true,

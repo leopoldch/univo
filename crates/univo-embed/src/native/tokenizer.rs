@@ -87,10 +87,10 @@ impl Tokenizer {
                 continue;
             }
             let id = words.get(token.content.as_bytes())?;
-            added.push((token.content.into_boxed_str(), id));
+            // At one position, the longest token wins.
+            let at = added.partition_point(|(c, _)| c.len() >= token.content.len());
+            added.insert(at, (token.content.into_boxed_str(), id));
         }
-        // At one position, the longest token wins.
-        added.sort_by_key(|(content, _)| std::cmp::Reverse(content.len()));
         let mut added_starts = [0u64; 4];
         for (content, _) in &added {
             let byte = content.as_bytes()[0];

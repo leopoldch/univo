@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use rustc_hash::FxBuildHasher;
 use univo_core::{
-    ExactMatch, PreparedRecord, RecordId, Result, Schema, exact_fingerprint, exact_match,
-    has_exact_evidence, is_exact_match,
+    ExactMatch, PreparedRecord, RecordId, RecordView, Records, Result, Schema, exact_fingerprint,
+    exact_match, has_exact_evidence, is_exact_match,
 };
 
 use crate::store::{RecordStore, id_text_bytes};
@@ -142,7 +142,7 @@ impl ExactIndex {
         self.store.schema()
     }
 
-    pub fn record(&self, slot: usize) -> Option<&PreparedRecord> {
+    pub fn record(&self, slot: usize) -> Option<RecordView<'_>> {
         self.store.get(slot)
     }
 
@@ -185,6 +185,12 @@ impl ExactIndex {
         Ok(slots)
     }
 
+    pub(crate) fn add_columns(&mut self, records: Records) -> Result<Range<usize>> {
+        let slots = self.store.append_columns(records)?;
+        self.index_slots(slots.clone())?;
+        Ok(slots)
+    }
+
     pub(crate) fn upsert(&mut self, records: Vec<PreparedRecord>) -> Result<Range<usize>> {
         let slots = self.store.upsert(records)?;
         self.index_slots(slots.clone())?;
@@ -208,9 +214,10 @@ impl ExactIndex {
     }
 
     fn repeated(&self) -> Result<Repeated> {
-        let (schema, records) = (self.store.schema(), self.store.records());
+        let schema = self.store.schema();
         let slots = self.store.active_slots();
-        let found = slots.map(|slot| Ok((exact_fingerprint(schema, &records[slot])?, slot)));
+        let found =
+            slots.map(|slot| Ok((exact_fingerprint(schema, self.store.record(slot))?, slot)));
         let mut found: Vec<(u64, usize)> = found.collect::<Result<_>>()?;
         found.sort_unstable();
         let lists = found.chunk_by(|a, b| a.0 == b.0);
@@ -226,7 +233,7 @@ impl ExactIndex {
             return Ok(());
         }
         for slot in slots.clone() {
-            let record = &self.store.records()[slot];
+            let record = self.store.record(slot);
             let fingerprint = exact_fingerprint(self.store.schema(), record)?;
             self.buckets
                 .entry(fingerprint)
@@ -242,14 +249,15 @@ impl ExactIndex {
     ///
     /// # Errors
     /// Rejects a query prepared with an incompatible schema.
-    pub fn matching_slots(&self, query: &PreparedRecord) -> Result<Vec<usize>> {
+    pub fn matching_slots<'q>(&self, query: impl Into<RecordView<'q>>) -> Result<Vec<usize>> {
+        let query = query.into();
         self.equal_slots(query, None)
     }
 
     /// [`Self::matching_slots`], for the stored record at `slot` if any.
     pub(crate) fn equal_slots(
         &self,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         slot: Option<usize>,
     ) -> Result<Vec<usize>> {
         // A query without exact evidence matches nothing: its bucket, which
@@ -278,16 +286,15 @@ impl ExactIndex {
     /// The active records among `slots` that equal `query`.
     fn equal_among(
         &self,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         among: impl Iterator<Item = usize>,
     ) -> Result<Vec<usize>> {
-        let records = self.store.records();
         let mut slots = Vec::new();
         for slot in among {
             if !self.store.is_active(slot) {
                 continue;
             }
-            let record = &records[slot];
+            let record = self.store.record(slot);
             if self.store.same_id(query, record) {
                 continue;
             }
@@ -303,7 +310,12 @@ impl ExactIndex {
     ///
     /// # Errors
     /// Rejects a query prepared with an incompatible schema.
-    pub fn search(&self, query: &PreparedRecord, limit: usize) -> Result<ExactSearch> {
+    pub fn search<'q>(
+        &self,
+        query: impl Into<RecordView<'q>>,
+        limit: usize,
+    ) -> Result<ExactSearch> {
+        let query = query.into();
         let fingerprint = exact_fingerprint(self.store.schema(), query)?;
         match self.buckets.get(&fingerprint) {
             Some(bucket) if bucket.ids.is_empty() => {
@@ -316,7 +328,7 @@ impl ExactIndex {
 
     fn search_slots(
         &self,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         slots: impl Iterator<Item = usize>,
         limit: usize,
     ) -> Result<ExactSearch> {
@@ -326,7 +338,7 @@ impl ExactIndex {
                 continue;
             }
             result.candidates_examined += 1;
-            let record = &self.store.records()[slot];
+            let record = self.store.record(slot);
             if self.store.same_id(query, record) {
                 continue;
             }
@@ -458,7 +470,7 @@ mod tests {
         let mut found = 0;
         for (slot, query) in records.iter().enumerate() {
             let expected = sorted(full.matching_slots(query).unwrap());
-            let stored = light.equal_slots(query, Some(slot)).unwrap();
+            let stored = light.equal_slots(query.into(), Some(slot)).unwrap();
             assert_eq!(stored, expected, "{slot}");
             assert_eq!(light.matching_slots(query).unwrap(), expected, "{slot}");
             found += expected.len();
@@ -487,7 +499,10 @@ mod tests {
         assert_eq!(missing.unwrap(), [RecordId::Int(9)]);
         // Free again, once removed.
         index.add(vec![record(1)]).unwrap();
-        assert_eq!(index.equal_slots(&record(1), Some(2)).unwrap(), [1]);
+        assert_eq!(
+            index.equal_slots((&record(1)).into(), Some(2)).unwrap(),
+            [1]
+        );
         // An ID of the first source says nothing of the second.
         index.begin_second();
         index.add(vec![record(2), record(4)]).unwrap();

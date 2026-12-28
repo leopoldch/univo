@@ -41,12 +41,12 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use univo_core::{
-    EditPattern, Error, FieldKind, FieldState, MAX_EDIT_CHARS, PreparedField, PreparedRecord,
-    Result, ShortText, Signal, TextMode, Trigrams, edit_similarity, lexical_similarity,
-    partition_fingerprint, positional_trigrams, trigram_codes,
+    EditPattern, Error, FieldKind, MAX_EDIT_CHARS, RecordView, Result, ShortText, Signal, TextMode,
+    Trigrams, edit_similarity, lexical_similarity, partition_fingerprint, positional_trigrams,
+    trigram_codes,
 };
 
 use rustc_hash::FxBuildHasher;
@@ -195,7 +195,7 @@ const LIST_PARTS: usize = 32;
 const SHARED_TEXTS: usize = 1024;
 
 impl Lists {
-    fn add(&mut self, record: &PreparedRecord, (field, rule): (usize, Rule), slot: u32) {
+    fn add(&mut self, record: RecordView<'_>, (field, rule): (usize, Rule), slot: u32) {
         let Some(indexed) = indexed_text(record, field) else {
             return;
         };
@@ -246,6 +246,33 @@ struct Outlines {
     characters: Vec<[u8; BUCKETS]>,
 }
 
+/// The place given to each field that records share.
+#[derive(Default)]
+struct Known {
+    /// By number, for records in columns: 0 for none, else one more.
+    numbered: Vec<u32>,
+    /// By address, for the others.
+    others: HashMap<usize, u32, FxBuildHasher>,
+}
+
+impl Known {
+    /// The place of `field`, `next` when it has none yet. `numbers` is above
+    /// every number of a field in columns.
+    fn place(&mut self, field: usize, next: u32, numbers: usize) -> u32 {
+        if field >= numbers {
+            return *self.others.entry(field).or_insert(next);
+        }
+        if self.numbered.is_empty() {
+            self.numbered.resize(numbers, 0);
+        }
+        let place = &mut self.numbered[field];
+        if *place == 0 {
+            *place = next + 1;
+        }
+        *place - 1
+    }
+}
+
 impl Outlines {
     fn place(&self, slot: usize) -> usize {
         self.places.get(slot).map_or(slot, |&place| place as usize)
@@ -279,30 +306,27 @@ impl Outlines {
     }
 
     /// Adds those of `field` in `records`, the next slots.
-    fn extend(&mut self, records: &[PreparedRecord], (field, rule): (usize, Rule)) {
+    fn extend(&mut self, store: &RecordStore, (field, rule): (usize, Rule)) {
+        let start = self.slots;
+        let records = store.len() - start;
         let first = self.entries.len();
-        let mut known: HashMap<_, u32, _> = HashMap::with_hasher(FxBuildHasher);
+        let mut known = Known::default();
         // The first record of each new place.
         let mut firsts: Vec<u32> = Vec::new();
         #[allow(clippy::cast_possible_truncation)] // At most one for each slot.
-        let places: Vec<u32> = (0u32..)
-            .zip(records)
-            .map(|(position, record)| {
-                let prepared = &record.fields()[field];
+        let places: Vec<u32> = (0..records)
+            .map(|position| {
                 let next = (first + firsts.len()) as u32;
-                let place = if Arc::strong_count(prepared) == 1 {
-                    next
-                } else {
-                    *known.entry(Arc::as_ptr(prepared)).or_insert(next)
-                };
+                let shared = store.record(start + position).shared(field);
+                let place = shared.map_or(next, |value| known.place(value, next, store.len() + 2));
                 if place == next {
-                    firsts.push(position);
+                    firsts.push(position as u32);
                 }
                 place
             })
             .collect();
         // Not worth reading a place before each entry for a few of them.
-        let shares = firsts.len() < records.len() / 4 * 3;
+        let shares = firsts.len() < records / 4 * 3;
         if shares && self.places.is_empty() {
             #[allow(clippy::cast_possible_truncation)] // Slots.
             self.places.extend(0..self.slots as u32);
@@ -313,22 +337,23 @@ impl Outlines {
             firsts.clear();
         }
         let added = if self.places.is_empty() {
-            records.len()
+            records
         } else {
             firsts.len()
         };
-        self.slots += records.len();
+        self.slots += records;
         self.entries.resize(first + added, Entry::default());
         self.characters.resize(first + added, [0; BUCKETS]);
         let fill = |(at, (entry, characters)): (usize, (&mut Entry, &mut [u8; BUCKETS]))| {
-            let record = &records[firsts.get(at).map_or(at, |&first| first as usize)];
+            let position = firsts.get(at).map_or(at, |&first| first as usize);
+            let record = store.record(start + position);
             if let Some(indexed) = indexed_text(record, field) {
                 let (summary, trigrams) = Summary::of(indexed, rule.longest());
                 (entry.signature, *characters) = (summary.signature, summary.characters);
                 let chars = indexed.text.chars().count();
                 entry.chars = u32::try_from(chars).unwrap_or(u32::MAX);
                 entry.trigrams = u32::try_from(trigrams).unwrap_or(u32::MAX);
-                let keys = indexed.field.acronym_keys();
+                let keys = record.acronym_keys(field);
                 entry.acronym = keys.acronym != 0;
                 entry.initials = keys.initials != [0; 2];
             }
@@ -359,20 +384,21 @@ impl Outlines {
 #[derive(Clone, Copy)]
 struct Indexed<'a> {
     text: &'a str,
-    field: &'a PreparedField,
+    /// Those its field keeps.
+    trigrams: Option<&'a Trigrams>,
 }
 
 impl<'a> Indexed<'a> {
     /// Its trigrams, computed at each call for a short text.
     fn trigrams(self) -> Cow<'a, Trigrams> {
-        let trigrams = self.field.trigrams();
-        trigrams.unwrap_or_else(|| Cow::Owned(Trigrams::new(self.text)))
+        let kept = self.trigrams.map(Cow::Borrowed);
+        kept.unwrap_or_else(|| Cow::Owned(Trigrams::new(self.text)))
     }
 
     /// Calls `visit` with its trigrams in no particular order, some of a short
     /// text more than once: nothing is computed twice nor kept.
     fn for_each_trigram(self, visit: impl FnMut(u64)) {
-        match self.field.kept_trigrams() {
+        match self.trigrams {
             Some(kept) => kept.iter().for_each(visit),
             None => trigram_codes(self.text).for_each(visit),
         }
@@ -380,17 +406,15 @@ impl<'a> Indexed<'a> {
 
     /// What [`lexical_similarity`] compares.
     fn kept(self) -> (&'a str, Option<&'a Trigrams>) {
-        (self.text, self.field.kept_trigrams())
+        (self.text, self.trigrams)
     }
 }
 
 /// The normalized text of a field, if it gives lexical evidence.
-fn indexed_text(record: &PreparedRecord, field: usize) -> Option<Indexed<'_>> {
-    let field = &*record.fields()[field];
-    match &field.state {
-        FieldState::Text(text) if !text.trim().is_empty() => Some(Indexed { text, field }),
-        _ => None,
-    }
+#[inline]
+fn indexed_text(record: RecordView<'_>, field: usize) -> Option<Indexed<'_>> {
+    let (text, trigrams) = record.text(field)?;
+    (!text.trim().is_empty()).then_some(Indexed { text, trigrams })
 }
 
 fn slot_number(slot: usize) -> Result<u32> {
@@ -452,7 +476,11 @@ impl LexicalIndex {
             let mut held = self.lists.write().unwrap_or_else(PoisonError::into_inner);
             held.get_or_insert_with(|| {
                 let mut lists = Lists::default();
-                for (record, slot) in store.records()[..self.len()].iter().zip(0..) {
+                for slot in 0..self.len() {
+                    let record = store.record(slot);
+                    // Slots are below 2^32, checked by `update`.
+                    #[allow(clippy::cast_possible_truncation)]
+                    let slot = slot as u32;
                     lists.add(record, (self.field, self.rule), slot);
                 }
                 lists
@@ -474,7 +502,6 @@ impl LexicalIndex {
         if self.held_lists().is_some() {
             return None;
         }
-        let records = &store.records()[..self.len()];
         // Every list wanted, numbered.
         let mut numbers: HashMap<(u64, u64), u32, _> = HashMap::with_hasher(FxBuildHasher);
         let mut number = |key| {
@@ -490,10 +517,10 @@ impl LexicalIndex {
             long.dedup();
         }
         for &slot in slots {
-            let Some(indexed) = indexed_text(&records[slot], self.field) else {
+            let Some(indexed) = indexed_text(store.record(slot), self.field) else {
                 continue;
             };
-            let partition = partition_fingerprint(&records[slot]);
+            let partition = partition_fingerprint(store.record(slot));
             let lengths = (1..=MAX_EDIT_CHARS as u64).map(|length| LENGTH_KEY | length);
             for code in indexed.trigrams().iter().chain(lengths) {
                 number((partition, code));
@@ -503,10 +530,10 @@ impl LexicalIndex {
             }
         }
         let read = |slot: usize, visit: &mut dyn FnMut(usize)| {
-            let Some(indexed) = indexed_text(&records[slot], self.field) else {
+            let Some(indexed) = indexed_text(store.record(slot), self.field) else {
                 return;
             };
-            let partition = partition_fingerprint(&records[slot]);
+            let partition = partition_fingerprint(store.record(slot));
             let length = LENGTH_KEY | u64::from(self.outlines.entry(slot).chars);
             for code in indexed.trigrams().iter().chain([length]) {
                 if let Some(&number) = numbers.get(&(partition, code)) {
@@ -525,9 +552,9 @@ impl LexicalIndex {
             let start = if at == 0 { 0 } else { ends[at - 1] };
             numbers[start..ends[at]].iter().copied().for_each(visit);
         };
-        let size = records.len().div_ceil(LIST_PARTS).max(1);
-        let part = |part: usize| part * size..((part + 1) * size).min(records.len());
-        let parts = records.len().div_ceil(size);
+        let size = self.len().div_ceil(LIST_PARTS).max(1);
+        let part = |part: usize| part * size..((part + 1) * size).min(self.len());
+        let parts = self.len().div_ceil(size);
 
         // Counted first: a part then knows what the ones before it list.
         let mut before: Vec<Vec<u32>> = crate::in_parallel(parts, |position| {
@@ -670,22 +697,30 @@ impl LexicalIndex {
         }
         slot_number(store.len())?;
         let first = self.len();
-        let records = &store.records()[first..];
         let held = self.lists.get_mut();
         let mut lists = held.unwrap_or_else(PoisonError::into_inner).take();
         if lists.is_none() && !self.deferred {
             lists = Some(Lists::default());
         }
-        self.outlines.extend(records, (self.field, self.rule));
+        self.outlines.extend(store, (self.field, self.rule));
         if let Some(lists) = &mut lists {
-            for (record, slot) in records.iter().zip(first..) {
-                lists.add(record, (self.field, self.rule), slot_number(slot)?);
+            for slot in first..store.len() {
+                lists.add(
+                    store.record(slot),
+                    (self.field, self.rule),
+                    slot_number(slot)?,
+                );
             }
         }
         // Neighbours often share a partition: counted by runs.
-        for run in records.chunk_by(|a, b| a.partition() == b.partition()) {
-            let partition = partition_fingerprint(&run[0]);
-            *self.partition_sizes.entry(partition).or_default() += run.len();
+        let mut run = first;
+        for slot in first + 1..=store.len() {
+            let same = || store.record(slot).partition() == store.record(run).partition();
+            if slot == store.len() || !same() {
+                let partition = partition_fingerprint(store.record(run));
+                *self.partition_sizes.entry(partition).or_default() += slot - run;
+                run = slot;
+            }
         }
         self.lists = RwLock::new(lists);
         Ok(())
@@ -701,13 +736,14 @@ impl LexicalIndex {
     /// `state.index_out_of_sync` for another store or records appended
     /// since the last update, and `state.schema_mismatch` when `query` was
     /// prepared with another schema.
-    pub fn search(
+    pub fn search<'q>(
         &self,
         store: &RecordStore,
-        query: &PreparedRecord,
+        query: impl Into<RecordView<'q>>,
         threshold: f32,
         max_entries: usize,
     ) -> Result<LexicalSearch> {
+        let query = query.into();
         let mut result = self.search_from(store, query, threshold, max_entries, 0)?;
         result.matches.sort_by(|a, b| {
             b.similarity
@@ -725,7 +761,7 @@ impl LexicalIndex {
     pub(crate) fn search_from(
         &self,
         store: &RecordStore,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         threshold: f32,
         max_entries: usize,
         min_slot: usize,
@@ -742,7 +778,7 @@ impl LexicalIndex {
         &self,
         lists: &Lists,
         store: &RecordStore,
-        query: &PreparedRecord,
+        query: RecordView<'_>,
         threshold: f32,
         max_entries: usize,
         min_slot: usize,
@@ -760,7 +796,6 @@ impl LexicalIndex {
         if !query.is_prepared_with(store.schema()) {
             return Err(Error::schema_mismatch());
         }
-        let records = store.records();
         let mut result = LexicalSearch::default();
         let Some(indexed) = indexed_text(query, self.field) else {
             return Ok(result);
@@ -827,7 +862,7 @@ impl LexicalIndex {
                         result.candidates_verified += 1;
                         continue;
                     }
-                    let candidate = &records[slot];
+                    let candidate = store.record(slot);
                     if candidate.partition() != query.partition() {
                         continue;
                     }
@@ -884,17 +919,16 @@ impl LexicalIndex {
     }
 
     /// The text of `record`, to be compared with others by [`Self::reaches`].
-    pub(crate) fn compared<'a>(&self, record: &'a PreparedRecord) -> Option<Compared<'a>> {
+    pub(crate) fn compared<'a>(&self, record: RecordView<'a>) -> Option<Compared<'a>> {
         indexed_text(record, self.field).map(|text| Compared::new(self.rule, text))
     }
 
     /// Whether the lexical similarity of `text`, that of the record at `left`,
-    /// and the text of `other`, stored at `right`, is at least `threshold`. That
-    /// of their fields is never above it, acronyms aside.
+    /// and the text of `other`, stored at `right`, is at least `threshold`. That of their fields is never above it, acronyms aside.
     pub(crate) fn reaches(
         &self,
         (text, left): (&mut Compared<'_>, usize),
-        (other, right): (&PreparedRecord, usize),
+        (other, right): (RecordView<'_>, usize),
         threshold: f32,
     ) -> bool {
         let chars = self.outlines.entry(left).chars as usize;
@@ -980,25 +1014,21 @@ impl LexicalIndex {
         sizes.extend([[0.0; 2]; BATCH]);
     }
 
-    /// The most the text of `left` may be similar to [`BATCH`] texts of
-    /// `block` from `first`: the bound of [`Self::may_reach`] without the
+    /// The most the text of `left` may be similar to [`BATCH`] texts, given
+    /// their signatures and sizes ([`TextBlock`]): the bound of [`Self::may_reach`] without the
     /// character counts, which only let more pairs through.
     #[allow(clippy::needless_bitwise_bool)] // Without branches, by several at once.
     pub(crate) fn most_similar_block(
         &self,
         left: usize,
-        block: &TextBlock,
-        first: usize,
+        (signatures, sizes): (&[u128; BATCH], &[[f32; 2]; BATCH]),
     ) -> [f32; BATCH] {
         #[allow(clippy::cast_precision_loss)]
         let longest_edited = self.rule.longest() as f32;
         let trigrams_count = self.rule == Rule::Larger;
         let entry = self.outlines.entry(left);
         let [chars, trigrams] = entry.sizes();
-        let mut signatures = [0; BATCH];
-        signatures.copy_from_slice(&block.signatures[first..first + BATCH]);
-        let alone = univo_simd::exclusive_bits(entry.signature, &signatures);
-        let sizes = &block.sizes[first..first + BATCH];
+        let alone = univo_simd::exclusive_bits(entry.signature, signatures);
         let mut most = [0.0; BATCH];
         // The arithmetic of `Sketch::may_reach` on the same whole numbers,
         // as floats and without branches.
@@ -1027,6 +1057,14 @@ impl LexicalIndex {
             *most = f32::max(jaccard, edited);
         }
         most
+    }
+
+    /// Begins to read the entry of `slot`, for [`Self::fetch`].
+    #[inline]
+    fn fetch_ahead(&self, slot: u32) {
+        if self.outlines.places.is_empty() {
+            univo_simd::read_ahead(&self.outlines.entries, slot as usize);
+        }
     }
 
     /// The entries of at most [`BATCH`] slots.
@@ -1060,16 +1098,18 @@ impl Lists {
         (text, trigrams, rule): (&str, &Trigrams, Rule),
         threshold: f32,
     ) -> Vec<&[u32]> {
-        let frequency = |trigram: u64| (self.frequency(partition, trigram), trigram);
-        let mut chosen: Vec<u64> = Vec::new();
+        // Slots are below 2^32, and so is the length of a list.
+        #[allow(clippy::cast_possible_truncation)]
+        let ranked = |trigram: u64| (self.frequency(partition, trigram) as u32, trigram);
+        let mut chosen: Vec<(u32, u64)> = Vec::new();
 
         // Jaccard filter: the rarest trigrams of the query.
         if rule == Rule::Larger {
             let size = trigrams.len();
             let shared = ceil_count(f64::from(threshold) * exact(size) - 1e-4).max(1);
-            let mut rarest = trigrams.iter().collect::<Vec<_>>();
-            rarest.sort_unstable_by_key(|trigram| frequency(*trigram));
-            chosen.extend(&rarest[..(size.saturating_sub(shared) + 1).min(size)]);
+            chosen.extend(trigrams.iter().map(ranked));
+            chosen.sort_unstable();
+            chosen.truncate(size.saturating_sub(shared) + 1);
         }
 
         // Edit filter, for each edit distance the candidate lengths allow.
@@ -1092,21 +1132,18 @@ impl Lists {
                 for segment in 0..segments {
                     let end = start + base + usize::from(segment < longer);
                     // Trigrams starting at `start..=end - 3` lie inside.
-                    let best = positions[start..=end - 3]
-                        .iter()
-                        .copied()
-                        .min_by_key(|trigram| frequency(*trigram));
-                    chosen.extend(best);
+                    let inside = positions[start..=end - 3].iter();
+                    chosen.extend(inside.map(|&trigram| ranked(trigram)).min());
                     start = end;
                 }
             }
         }
 
-        chosen.sort_unstable_by_key(|trigram| frequency(*trigram));
+        chosen.sort_unstable();
         chosen.dedup();
         let mut lists: Vec<&[u32]> = chosen
             .into_iter()
-            .map(|trigram| self.postings(partition, trigram))
+            .map(|(_, trigram)| self.postings(partition, trigram))
             .collect();
         for lengths in scanned {
             lists.extend(lengths.filter_map(|length| {
@@ -1265,6 +1302,19 @@ pub(crate) struct TextBlock {
     sizes: Vec<[f32; 2]>,
 }
 
+impl TextBlock {
+    /// Those at the places `at` gives for each of a batch.
+    #[inline]
+    pub(crate) fn read(&self, at: impl Fn(usize) -> usize) -> ([u128; BATCH], [[f32; 2]; BATCH]) {
+        let (mut signatures, mut sizes) = ([0; BATCH], [[0.0; 2]; BATCH]);
+        for (place, (signature, size)) in signatures.iter_mut().zip(&mut sizes).enumerate() {
+            let at = at(place);
+            (*signature, *size) = (self.signatures[at], self.sizes[at]);
+        }
+        (signatures, sizes)
+    }
+}
+
 /// Entries fetched together by a search.
 pub(crate) const BATCH: usize = SIGNATURES;
 
@@ -1416,6 +1466,7 @@ fn floor_count(value: f64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use univo_core::PreparedRecord;
     use univo_core::{FieldPath, Map, RecordId, Schema, Text, Value, prepare};
 
     fn summary(text: &str) -> (Summary, Trigrams) {
@@ -1456,7 +1507,7 @@ mod tests {
                     univo_core::Map::new(vec![("t".into(), Value::Str(text.clone()))]).unwrap(),
                 );
                 let record = univo_core::prepare(&schema, &value).unwrap();
-                let indexed = indexed_text(&record, 0).unwrap();
+                let indexed = indexed_text((&record).into(), 0).unwrap();
                 let set = Trigrams::new(text);
                 let (found, count) = Summary::of(indexed, MAX_EDIT_CHARS);
                 let expected = Summary::new(text, &set, MAX_EDIT_CHARS);
@@ -1611,7 +1662,8 @@ mod tests {
         for threshold in [0.3, 0.7, 0.88, 1.0] {
             for left in 0..texts.len() {
                 for first in 0..slots.len() {
-                    let most = index.most_similar_block(left, &block, first);
+                    let (signatures, sizes) = block.read(|place| first + place);
+                    let most = index.most_similar_block(left, (&signatures, &sizes));
                     for (&slot, most) in slots[first..].iter().zip(most) {
                         let reach = most >= threshold;
                         let exact = index.may_reach(left, slot as usize, threshold);
@@ -1761,16 +1813,16 @@ mod tests {
         let mut truncations = 0;
         for query in &records[..10] {
             let all = index
-                .search_from(&store, query, 0.5, usize::MAX, 0)
+                .search_from(&store, query.into(), 0.5, usize::MAX, 0)
                 .unwrap();
             for max_entries in 0..=all.entries_read + 1 {
                 let from_zero = index
-                    .search_from(&store, query, 0.5, max_entries, 0)
+                    .search_from(&store, query.into(), 0.5, max_entries, 0)
                     .unwrap();
                 truncations += usize::from(from_zero.truncated);
                 for min_slot in [0, 1, 7, 30, 59, 60] {
                     let from = index
-                        .search_from(&store, query, 0.5, max_entries, min_slot)
+                        .search_from(&store, query.into(), 0.5, max_entries, min_slot)
                         .unwrap();
                     assert_eq!(from.entries_read, from_zero.entries_read);
                     assert_eq!(from.truncated, from_zero.truncated);

@@ -8,7 +8,8 @@ use crate::EmbeddingCache;
 use crate::encoding::encode_texts;
 use crate::quantized::{QueryBound, RowBound, quantize};
 use univo_core::{
-    Error, FieldKind, FieldState, PreparedRecord, Result, Schema, TextMode, semantic_similarity,
+    Error, FieldKind, FieldState, FieldView, PreparedRecord, Result, Schema, TextMode,
+    semantic_similarity,
 };
 use univo_embed::{Embedder, ModelDescriptor};
 
@@ -231,8 +232,8 @@ impl RecordVectors {
                 let Some(slot) = slot else {
                     continue;
                 };
-                if records[position].fields()[index].state
-                    != store.records()[*slot].fields()[index].state
+                if FieldView::from(&*records[position].fields()[index]).state
+                    != store.record(*slot).field(index).state
                 {
                     continue;
                 }

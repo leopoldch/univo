@@ -23,8 +23,8 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use univo_core::{
-    Comparison, Error, FieldKind, PreparedRecord, RecordId, Result, Schema, TextMode,
-    partition_fingerprint,
+    Comparison, Error, FieldKind, FieldView, PreparedRecord, RecordId, RecordView, Records, Result,
+    Schema, TextMode, partition_fingerprint,
 };
 use univo_embed::Embedder;
 
@@ -142,7 +142,7 @@ pub(crate) type LexicalJoins = [Option<LexicalJoin>];
 /// The query, its embeddings and what it must not match: its own slot and
 /// typed ID.
 struct Query<'a> {
-    record: &'a PreparedRecord,
+    record: RecordView<'a>,
     vectors: Vec<Option<&'a [f32]>>,
     slot: Option<usize>,
     min_slot: usize,
@@ -455,8 +455,8 @@ impl SearchIndex {
                     self.cache.as_deref(),
                     |position, field| {
                         old[position].is_none_or(|slot| {
-                            records[position].fields()[field].state
-                                != self.store().records()[slot].fields()[field].state
+                            let given = FieldView::from(&*records[position].fields()[field]);
+                            given.state != self.store().record(slot).field(field).state
                         })
                     },
                 )?;
@@ -502,7 +502,7 @@ impl SearchIndex {
         let slots: Vec<_> = self.store().active_slots().collect();
         let records = slots
             .iter()
-            .map(|&slot| self.store().records()[slot].clone())
+            .map(|&slot| self.store().record(slot).to_record())
             .collect();
         let vectors = self
             .vectors
@@ -563,7 +563,7 @@ impl SearchIndex {
             }
         }
         for slot in slots {
-            let partition = partition_fingerprint(&store.records()[slot]);
+            let partition = partition_fingerprint(store.record(slot));
             self.partitions
                 .entry(partition)
                 .or_default()
@@ -591,6 +591,24 @@ impl SearchIndex {
         // own validation, which changes nothing when it fails.
         let slots = self.exact.add(records)?;
         self.publish_vectors(slots.clone(), batch)?;
+        self.update_lanes(slots.clone())?;
+        Ok(slots)
+    }
+
+    /// [`Self::add`] for records in columns, to an index that only serves
+    /// reports and has no semantic field.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::add`], `parameter.option` for an index that also serves
+    /// searches, and `state.schema_mismatch` for one that stores embeddings.
+    pub fn add_columns(&mut self, records: Records) -> Result<Range<usize>> {
+        if self.vectors.is_some() {
+            return Err(Error::schema_mismatch());
+        }
+        let slots = self.exact.add_columns(records)?;
+        // What preparing the records took and freed.
+        release_after(slots.len());
         self.update_lanes(slots.clone())?;
         Ok(slots)
     }
@@ -634,7 +652,7 @@ impl SearchIndex {
     pub fn search(&self, query: &PreparedRecord, options: SearchOptions) -> Result<SearchResult> {
         let embedded = self.embed_query(query)?;
         let query = Query {
-            record: query,
+            record: query.into(),
             vectors: embedded
                 .as_ref()
                 .map_or_else(Vec::new, |vectors| vectors.record(0)),
@@ -678,7 +696,7 @@ impl SearchIndex {
         }
         let embedded = self.embed_query(query)?;
         let query = Query {
-            record: query,
+            record: query.into(),
             vectors: embedded
                 .as_ref()
                 .map_or_else(Vec::new, |vectors| vectors.record(0)),
@@ -802,7 +820,7 @@ impl SearchIndex {
         Ok(Some(embedded))
     }
 
-    pub(crate) fn partition(&self, record: &PreparedRecord) -> &[u32] {
+    pub(crate) fn partition(&self, record: RecordView<'_>) -> &[u32] {
         self.partitions
             .get(&partition_fingerprint(record))
             .map_or(&[], Vec::as_slice)

@@ -1,0 +1,146 @@
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 5.64, "peak_rss_mib": 1542, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 73.1, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 6.14, "peak_rss_mib": 1551, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 69.1, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 6.15, "peak_rss_mib": 1574, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 69.4, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 5.65, "peak_rss_mib": 1227, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 67.3, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 5.67, "peak_rss_mib": 1212, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 67.2, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"exact": "email", "threshold": ".3"}, "seconds": 6.14, "peak_rss_mib": 1581, "pairs": {"recall": 0.9866, "precision": 0.9962, "f1": 0.9914}, "candidates": 546393012, "import_seconds": 0.01, "cpu": 69.2, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.26, "peak_rss_mib": 1308, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 92.3, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.49, "peak_rss_mib": 1629, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 92.5, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.46, "peak_rss_mib": 1667, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 93.0, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.41, "peak_rss_mib": 1376, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 93.3, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.32, "peak_rss_mib": 1329, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 92.6, "build": "after", "seed": 33, "date": "2026-12-27"}
+{"data": "persons", "tool": "univo", "records": 1000000, "settings": {"threshold": ".99"}, "seconds": 7.52, "peak_rss_mib": 1647, "pairs": {"recall": 0.9721, "precision": 0.9923, "f1": 0.9821}, "candidates": 523904142, "import_seconds": 0.01, "cpu": 92.8, "build": "5c722eb", "seed": 33, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.4, "peak_above_table_mib": 312, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.98, "peak_above_table_mib": 336, "matches": 86019, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.34, "peak_above_table_mib": 311, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.9, "peak_above_table_mib": 336, "matches": 86019, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.33, "peak_above_table_mib": 311, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "5c722eb", "min_score": 0.8, "seconds": 1.89, "peak_above_table_mib": 368, "matches": 86019, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.1, "peak_above_table_mib": 119, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.69, "peak_above_table_mib": 141, "matches": 86019, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.11, "peak_above_table_mib": 119, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.71, "peak_above_table_mib": 155, "matches": 86019, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "edit", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.1, "peak_above_table_mib": 119, "matches": 170210, "date": "2026-12-27"}
+{"data": "synthetic names", "mode": "lexical", "records": 1000000, "build": "after", "min_score": 0.8, "seconds": 1.7, "peak_above_table_mib": 140, "matches": 86019, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "5c722eb", "run": 1, "median_ms": 0.74, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "5c722eb", "run": 1, "median_ms": 0.41, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "5c722eb", "run": 1, "median_ms": 3.74, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "5c722eb", "run": 1, "median_ms": 2.1, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "5c722eb", "run": 1, "median_ms": 16.55, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "5c722eb", "run": 1, "median_ms": 11.66, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "5c722eb", "run": 1, "median_ms": 131.99, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "5c722eb", "run": 1, "median_ms": 97.25, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "5c722eb", "run": 1, "median_ms": 64.81, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "5c722eb", "run": 1, "median_ms": 51.87, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "5c722eb", "run": 1, "median_ms": 41.15, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "5c722eb", "run": 1, "median_ms": 263.45, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "5c722eb", "run": 1, "median_ms": 220.83, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "5c722eb", "run": 1, "median_ms": 240.38, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "5c722eb", "run": 1, "median_ms": 842.89, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "5c722eb", "run": 1, "median_ms": 609.39, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "5c722eb", "run": 1, "median_ms": 745.5, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "5c722eb", "run": 1, "median_ms": 17.8, "date": "2026-12-27"}
+{"data": "search 500", "build": "5c722eb", "run": 1, "median_ms": 12.05, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "5c722eb", "run": 2, "median_ms": 0.73, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "5c722eb", "run": 2, "median_ms": 0.41, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "5c722eb", "run": 2, "median_ms": 3.4, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "5c722eb", "run": 2, "median_ms": 2.06, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "5c722eb", "run": 2, "median_ms": 16.02, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "5c722eb", "run": 2, "median_ms": 11.45, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "5c722eb", "run": 2, "median_ms": 128.27, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "5c722eb", "run": 2, "median_ms": 91.66, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "5c722eb", "run": 2, "median_ms": 60.56, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "5c722eb", "run": 2, "median_ms": 48.52, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "5c722eb", "run": 2, "median_ms": 40.81, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "5c722eb", "run": 2, "median_ms": 262.41, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "5c722eb", "run": 2, "median_ms": 219.55, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "5c722eb", "run": 2, "median_ms": 240.67, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "5c722eb", "run": 2, "median_ms": 833.82, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "5c722eb", "run": 2, "median_ms": 606.94, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "5c722eb", "run": 2, "median_ms": 738.64, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "5c722eb", "run": 2, "median_ms": 17.21, "date": "2026-12-27"}
+{"data": "search 500", "build": "5c722eb", "run": 2, "median_ms": 12.21, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "5c722eb", "run": 3, "median_ms": 0.73, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "5c722eb", "run": 3, "median_ms": 0.41, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "5c722eb", "run": 3, "median_ms": 3.57, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "5c722eb", "run": 3, "median_ms": 2.07, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "5c722eb", "run": 3, "median_ms": 15.73, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "5c722eb", "run": 3, "median_ms": 11.19, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "5c722eb", "run": 3, "median_ms": 126.78, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "5c722eb", "run": 3, "median_ms": 94.21, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "5c722eb", "run": 3, "median_ms": 60.31, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "5c722eb", "run": 3, "median_ms": 48.49, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "5c722eb", "run": 3, "median_ms": 40.98, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "5c722eb", "run": 3, "median_ms": 263.26, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "5c722eb", "run": 3, "median_ms": 218.8, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "5c722eb", "run": 3, "median_ms": 241.4, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "5c722eb", "run": 3, "median_ms": 838.16, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "5c722eb", "run": 3, "median_ms": 610.76, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "5c722eb", "run": 3, "median_ms": 747.74, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "5c722eb", "run": 3, "median_ms": 16.91, "date": "2026-12-27"}
+{"data": "search 500", "build": "5c722eb", "run": 3, "median_ms": 11.94, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "after", "run": 1, "median_ms": 0.73, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "after", "run": 1, "median_ms": 0.41, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "after", "run": 1, "median_ms": 3.45, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "after", "run": 1, "median_ms": 1.88, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "after", "run": 1, "median_ms": 15.25, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "after", "run": 1, "median_ms": 10.83, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "after", "run": 1, "median_ms": 119.64, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "after", "run": 1, "median_ms": 80.74, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "after", "run": 1, "median_ms": 60.33, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "after", "run": 1, "median_ms": 49.12, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "after", "run": 1, "median_ms": 41.42, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "after", "run": 1, "median_ms": 263.71, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "after", "run": 1, "median_ms": 219.1, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "after", "run": 1, "median_ms": 239.67, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "after", "run": 1, "median_ms": 842.09, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "after", "run": 1, "median_ms": 603.94, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "after", "run": 1, "median_ms": 743.91, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "after", "run": 1, "median_ms": 18.12, "date": "2026-12-27"}
+{"data": "search 500", "build": "after", "run": 1, "median_ms": 12.31, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "after", "run": 2, "median_ms": 0.75, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "after", "run": 2, "median_ms": 0.42, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "after", "run": 2, "median_ms": 3.49, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "after", "run": 2, "median_ms": 1.9, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "after", "run": 2, "median_ms": 14.98, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "after", "run": 2, "median_ms": 10.84, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "after", "run": 2, "median_ms": 119.29, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "after", "run": 2, "median_ms": 83.41, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "after", "run": 2, "median_ms": 60.45, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "after", "run": 2, "median_ms": 48.7, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "after", "run": 2, "median_ms": 41.12, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "after", "run": 2, "median_ms": 263.83, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "after", "run": 2, "median_ms": 219.22, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "after", "run": 2, "median_ms": 239.96, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "after", "run": 2, "median_ms": 846.39, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "after", "run": 2, "median_ms": 609.89, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "after", "run": 2, "median_ms": 746.41, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "after", "run": 2, "median_ms": 18.22, "date": "2026-12-27"}
+{"data": "search 500", "build": "after", "run": 2, "median_ms": 12.32, "date": "2026-12-27"}
+{"data": "names lexical 100", "build": "after", "run": 3, "median_ms": 0.73, "date": "2026-12-27"}
+{"data": "names edit 100", "build": "after", "run": 3, "median_ms": 0.41, "date": "2026-12-27"}
+{"data": "names lexical 1000", "build": "after", "run": 3, "median_ms": 3.51, "date": "2026-12-27"}
+{"data": "names edit 1000", "build": "after", "run": 3, "median_ms": 1.86, "date": "2026-12-27"}
+{"data": "names lexical 10000", "build": "after", "run": 3, "median_ms": 14.95, "date": "2026-12-27"}
+{"data": "names edit 10000", "build": "after", "run": 3, "median_ms": 10.71, "date": "2026-12-27"}
+{"data": "names lexical 100000", "build": "after", "run": 3, "median_ms": 119.94, "date": "2026-12-27"}
+{"data": "names edit 100000", "build": "after", "run": 3, "median_ms": 82.76, "date": "2026-12-27"}
+{"data": "persons 1000", "build": "after", "run": 3, "median_ms": 60.64, "date": "2026-12-27"}
+{"data": "persons email exact 1000", "build": "after", "run": 3, "median_ms": 48.77, "date": "2026-12-27"}
+{"data": "persons link 1000", "build": "after", "run": 3, "median_ms": 41.41, "date": "2026-12-27"}
+{"data": "persons 10000", "build": "after", "run": 3, "median_ms": 265.93, "date": "2026-12-27"}
+{"data": "persons email exact 10000", "build": "after", "run": 3, "median_ms": 219.26, "date": "2026-12-27"}
+{"data": "persons link 10000", "build": "after", "run": 3, "median_ms": 239.85, "date": "2026-12-27"}
+{"data": "persons 100000", "build": "after", "run": 3, "median_ms": 842.13, "date": "2026-12-27"}
+{"data": "persons email exact 100000", "build": "after", "run": 3, "median_ms": 602.53, "date": "2026-12-27"}
+{"data": "persons link 100000", "build": "after", "run": 3, "median_ms": 748.2, "date": "2026-12-27"}
+{"data": "add one by one 5000", "build": "after", "run": 3, "median_ms": 18.09, "date": "2026-12-27"}
+{"data": "search 500", "build": "after", "run": 3, "median_ms": 12.21, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "5c722eb", "bytes_per_record_after_add": 764, "bytes_per_record_peak": 1265, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "5c722eb", "bytes_per_record_after_add": 758, "bytes_per_record_peak": 1228, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "5c722eb", "bytes_per_record_after_add": 765, "bytes_per_record_peak": 1303, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "after", "bytes_per_record_after_add": 428, "bytes_per_record_peak": 985, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "after", "bytes_per_record_after_add": 425, "bytes_per_record_peak": 944, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 1000000, "build": "after", "bytes_per_record_after_add": 420, "bytes_per_record_peak": 978, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 2000000, "build": "5c722eb", "bytes_per_record_after_add": 675, "bytes_per_record_peak": 1209, "date": "2026-12-27"}
+{"data": "persons, native report at 0.99", "records": 2000000, "build": "after", "bytes_per_record_after_add": 396, "bytes_per_record_peak": 954, "date": "2026-12-27"}

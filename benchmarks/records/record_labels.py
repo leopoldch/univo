@@ -29,6 +29,7 @@ import sys
 import time
 import warnings
 from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ from record_datasets import HALVES, Record, load
 from record_groups import quality
 
 ANSWERS = (0, 10, 20, 40, 80)
-MINIMUMS = (0.3, 0.5, 0.7, 0.9)
+MINIMUMS = (0.1, 0.2, 0.3, 0.5, 0.7, 0.9)
 # The kind of each column: a text or a value compared by equality.
 COLUMNS = {
     "chicago": {"name": "text", "address": "text", "zip": "exact", "phone": "text"},
@@ -108,6 +109,12 @@ def dedupe(records: list[Record], columns: dict[str, str], seed: int, measure: M
     warnings.simplefilter("ignore", FutureWarning)  # scikit-learn, at each answer
     random.seed(seed)
     numpy.random.seed(seed)
+    # It asks for generators without a seed: each call gets another one, as
+    # without this line, but the same from one run to the next.
+    generator, seeds = numpy.random.default_rng, numpy.random.SeedSequence(seed)
+    numpy.random.default_rng = lambda given=None: generator(
+        seeds.spawn(1)[0] if given is None else given
+    )
     entity = {record["id"]: record["entity"] for record in records}
     data = {
         record["id"]: {
@@ -158,38 +165,40 @@ def dedupe(records: list[Record], columns: dict[str, str], seed: int, measure: M
         measure(answers, groups, seconds)
 
 
+def lines_of(tool: str, dataset: str, cache: Path, half: str, seed: int) -> list[dict[str, Any]]:
+    records = load(dataset, cache).half(half)
+    lines: list[dict[str, Any]] = []
+
+    def measure(
+        answers: int, groups: Mapping[float, Iterable[Iterable[str]]], seconds: float
+    ) -> None:
+        for minimum, found in groups.items():
+            measured = quality(found, records)
+            line = {"half": half, "seed": seed, "answers": answers, "minimum": minimum}
+            rounded = {key: round(value, 4) for key, value in measured.items()}
+            lines.append({**line, "seconds": round(seconds, 2), **rounded})
+
+    run = univo if tool == "univo" else dedupe
+    run(records, COLUMNS[dataset], seed, measure)
+    return lines
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("tool", choices=("univo", "dedupe"))
     parser.add_argument("--dataset", choices=sorted(COLUMNS), required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--seeds", type=int, default=5)
+    parser.add_argument("--seeds", type=int, default=20)
+    parser.add_argument("--jobs", type=int, default=1, help="1 to read the seconds")
     arguments = parser.parse_args()
     dataset = load(arguments.dataset, arguments.cache)
-    columns = COLUMNS[dataset.name]
-    run = univo if arguments.tool == "univo" else dedupe
 
-    lines: list[dict[str, Any]] = []
-    for half in HALVES:
-        records = dataset.half(half)
-        for seed in range(arguments.seeds):
-
-            def measure(
-                answers: int,
-                groups: Mapping[float, Iterable[Iterable[str]]],
-                seconds: float,
-                half: str = half,
-                records: list[Record] = records,
-                seed: int = seed,
-            ) -> None:
-                for minimum, found in groups.items():
-                    measured = quality(found, records)
-                    line = {"half": half, "seed": seed, "answers": answers, "minimum": minimum}
-                    rounded = {key: round(value, 4) for key, value in measured.items()}
-                    lines.append({**line, "seconds": round(seconds, 2), **rounded})
-
-            run(records, columns, seed, measure)
+    tasks = [(half, seed) for half in HALVES for seed in range(arguments.seeds)]
+    given = (arguments.tool, arguments.dataset, arguments.cache)
+    with ProcessPoolExecutor(arguments.jobs, max_tasks_per_child=1) as pool:
+        started = [pool.submit(lines_of, *given, *task) for task in tasks]
+        lines = [line for one in started for line in one.result()]
 
     def of(half: str, answers: int, minimum: float, key: str) -> list[float]:
         return [
@@ -219,6 +228,7 @@ def main() -> None:
                 "minimum": minimum,
                 "runs": len(scores),
                 **test,
+                "f1_median": round(statistics.median(scores), 4),
                 "f1_range": [min(scores), max(scores)],
                 "f1_at_0.5": round(statistics.mean(of("test", answers, 0.5, "f1")), 4),
                 "seconds": statistics.median(of("test", answers, minimum, "seconds")),

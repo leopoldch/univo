@@ -227,8 +227,30 @@ pub fn full_edit_similarity(left: &str, right: &str) -> f32 {
 /// Among the texts with the highest count, the place of the one most similar
 /// to all of them, each as many times as it counts: of several misspellings,
 /// the one with the fewest errors. The first one on a tie.
+///
+/// Every text meets every other: long ones are compared by their beginnings,
+/// 32,768 characters in all, and above 512 texts the first is taken.
 pub fn central(texts: &[(String, u32)]) -> usize {
+    const COMPARED: usize = 1 << 15;
+    const MANY: usize = 512;
     let most = texts.iter().map(|text| text.1).max();
+    if texts.len() > MANY {
+        return texts
+            .iter()
+            .position(|text| Some(text.1) == most)
+            .unwrap_or(0);
+    }
+    let length = COMPARED / texts.len().max(1);
+    let texts: Vec<(&str, u32)> = texts
+        .iter()
+        .map(|(text, count)| {
+            let end = text
+                .char_indices()
+                .nth(length)
+                .map_or(text.len(), |at| at.0);
+            (&text[..end], *count)
+        })
+        .collect();
     let mut best = (0, f64::NEG_INFINITY);
     for (place, (text, count)) in texts.iter().enumerate() {
         if Some(*count) == most {
@@ -303,6 +325,18 @@ mod tests {
         // The count comes first, then weighs on the distances.
         assert_eq!(place(&[("martin", 1), ("smith", 2), ("martyn", 1)]), 1);
         assert_eq!(place(&[("ab", 2), ("zzzz", 2), ("zzzy", 1)]), 1);
+    }
+
+    #[test]
+    fn long_texts_are_compared_by_their_beginnings() {
+        let long = |start: &str| (format!("{start}{}", "é".repeat(200_000)), 1);
+        assert_eq!(
+            central(&[long("mxrtxn"), long("martin"), long("martxn")]),
+            2
+        );
+        let mut many: Vec<_> = (0..600).map(|at| (format!("text {at}"), 1)).collect();
+        many[7].1 = 2;
+        assert_eq!(central(&many), 7);
     }
 
     #[test]

@@ -51,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         max_semantic_comparisons=2**62,
     )
     report = finder.find(records, min_score=0.8, limit=2**32 - 1)
+    _ = report.matches  # Made when first read: part of the time.
     end = time.perf_counter()
     print(
         json.dumps(

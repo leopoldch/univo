@@ -613,6 +613,22 @@ def test_large_batches_are_prepared_the_same_whatever_the_threads() -> None:
         assert report.matches == single.search(query).matches
 
 
+@pytest.mark.parametrize("threads", [1, 4])
+@pytest.mark.parametrize("position", [0, 1, 600, 8191, 8192, 8999])
+def test_a_report_locates_the_first_invalid_record(threads: int, position: int) -> None:
+    schema = Schema(id_field="id", fields={"name": Text()})
+    finder = Finder(schema=schema, threads=threads, offline=True)
+    # Neither the text of a name nor, for the second, a value at all.
+    for invalid in (5, object()):
+        records: list[dict[str, object]] = [{"id": row, "name": f"n{row}"} for row in range(9000)]
+        records[position]["name"] = invalid
+        records[-1]["name"] = invalid
+        for report in (finder.find, finder.group):
+            with pytest.raises(InvalidRecordError) as caught:
+                report(records)
+            assert caught.value.record_index == position
+
+
 def _failing_after(records: list[dict[str, object]]) -> Iterator[dict[str, object]]:
     yield from records
     raise RuntimeError("source")
@@ -743,3 +759,8 @@ def test_a_probability_is_read_like_a_score() -> None:
     for wrong in (True, "0.5", float("nan"), [0.5]):
         with pytest.raises(InvalidParameterError):
             finder.find(rows, min_probability=wrong)  # type: ignore[arg-type]
+
+
+def test_partition_by_is_not_one_text() -> None:
+    with pytest.raises(InvalidParameterError, match="partition_by"):
+        Schema(fields={"name": Text()}, partition_by="zip")

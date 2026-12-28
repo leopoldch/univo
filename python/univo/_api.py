@@ -57,6 +57,9 @@ class Schema:
     def __post_init__(self) -> None:
         from types import MappingProxyType
 
+        # A text would be read as one path for each of its characters.
+        if isinstance(self.partition_by, str) and len(self.partition_by) > 1:
+            raise _univo.invalid_option("partition_by", "a list of paths, not a text")
         fields = dict(self.fields)
         specs: list[_univo.FieldSpec] = []
         for path, options in fields.items():
@@ -156,7 +159,7 @@ def suggest_schema(records: Iterable[object] | _Table) -> SuggestedSchema:
     if not fields:
         raise _univo.invalid_option(
             "records",
-            "records with a column to compare"
+            ("records with a column to compare" if left_out or id_field else "a table with records")
             + "".join(f"; `{path}`: {reason}" for path, reason in list(left_out.items())[:10]),
         )
     return SuggestedSchema(Schema(fields=fields, id_field=id_field), reasons, left_out)

@@ -70,9 +70,9 @@ So pairs reaching the minimum are taken heaviest first, and one joins the groups
 | **Mean of at least 0.2** | 0.943 | 0.931 | 0.905 | 0.970 | 0.988 | 0.994 |
 | Mean of at least 0.5 | 0.894 | 0.891 | 0.872 | 0.978 | 0.989 | 0.992 |
 
-Closing the pairs needs the right minimum, which takes labels to find: at 0.5, one group held 530 records. With the mean, the choice of the minimum matters much less. 0.1 is a little better on the noisy persons, 0.2 on the others.
+These runs were made while designing the rule, and are not published with the benchmarks. Closing the pairs needs the right minimum, which takes labels to find: at 0.5, one group held 530 records. With the mean, the choice of the minimum matters much less. 0.1 is a little better on the noisy persons, 0.2 on the others.
 
-**Measured.** On the test half of `historical_50k`, F1 0.947, against 0.922 for the same pairs closed at their best minimum ([record benchmark](../../benchmarks/records/README.md#results)). On a million synthetic persons, at 0.99, 11.9 s and 1.9 GiB for the whole report, about the time of `find`, and F1 0.988.
+**Measured.** On the test half of `historical_50k`, F1 0.947, against 0.922 for the same pairs closed at their best minimum ([record benchmark](../../benchmarks/records/README.md#results)). On a million synthetic persons, at 0.99, 11.9 s and 1.9 GiB for the whole report, about the time of `find`, and F1 0.988 (two runs, not published).
 
 **Cost.** Two groups are compared pair by pair. What is across two groups refused to each other is kept: when one grows, only its new records are compared, so that each pair of records is read once. This grows with `max_group_size` where many records are ambiguous. Unlike by score, exact duplicates are not one node: each of their pairs counts in `max_pairs`.
 

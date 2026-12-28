@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use univo_core::{PreparedRecord, Result, has_value, partition_fingerprint};
+use univo_core::{RecordView, Result, has_value, partition_fingerprint};
 
 use crate::store::RecordStore;
 
@@ -32,11 +32,11 @@ pub(crate) struct AcronymIndex {
 /// The acronym and initials keys of a record's text, with their role.
 fn keys(
     store: &RecordStore,
-    record: &PreparedRecord,
+    record: RecordView<'_>,
     field: usize,
 ) -> impl Iterator<Item = (Role, u32)> {
-    let prepared = &record.fields()[field];
-    let keys = if has_value(&store.schema().fields()[field], prepared) {
+    let prepared = record.field(field);
+    let keys = if has_value(&store.schema().fields()[field], &prepared) {
         prepared.acronym_keys()
     } else {
         univo_core::AcronymKeys::default()
@@ -57,7 +57,8 @@ impl AcronymIndex {
 
     /// Indexes the records appended to `store` since the last update.
     pub(crate) fn update(&mut self, store: &RecordStore) -> Result<()> {
-        for (slot, record) in store.records().iter().enumerate().skip(self.indexed) {
+        for slot in self.indexed..store.len() {
+            let record = store.record(slot);
             let slot = u32::try_from(slot)
                 .map_err(|_| univo_core::Error::index_capacity(slot + 1, u32::MAX as usize))?;
             let partition = partition_fingerprint(record);
@@ -79,7 +80,7 @@ impl AcronymIndex {
 
     /// The posting lists of the records the query's text is the acronym of,
     /// and of those that are its acronym.
-    pub(crate) fn lists(&self, store: &RecordStore, query: &PreparedRecord) -> Vec<&[u32]> {
+    pub(crate) fn lists(&self, store: &RecordStore, query: RecordView<'_>) -> Vec<&[u32]> {
         let partition = partition_fingerprint(query);
         keys(store, query, self.field)
             .filter_map(|(role, key)| {

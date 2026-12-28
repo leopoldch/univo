@@ -53,3 +53,14 @@ def test_rejects_oversized_wheel(tmp_path: pathlib.Path) -> None:
     wheel = make_wheel(tmp_path, "univo-0.0.0-cp311-abi3-win_amd64.whl", VALID_FILES)
 
     assert any("exceeds" in error for error in check(wheel, max_mib=1e-6, platform_tag=None))
+
+
+def test_rejects_oversized_installation(tmp_path: pathlib.Path) -> None:
+    wheel = tmp_path / "univo-0.0.0-cp311-abi3-win_amd64.whl"
+    with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file in VALID_FILES:
+            archive.writestr(file, bytes(200_000))
+
+    assert check(wheel, max_mib=1.0, platform_tag=None, max_installed_mib=3.0) == []
+    errors = check(wheel, max_mib=1.0, platform_tag=None, max_installed_mib=2.0)
+    assert any("MiB installed exceeds 2.00 MiB" in error for error in errors)

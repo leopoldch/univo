@@ -124,7 +124,7 @@ impl Texts<'_> {
     /// `place`, in order.
     fn substrings(&self, place: usize, length: usize, hashes: &mut Vec<u64>) {
         hashes.clear();
-        let record = &self.store.records()[self.held[place].1 as usize];
+        let record = self.store.record(self.held[place].1 as usize);
         let Some(Indexed { text, .. }) = indexed_text(record, self.index.field) else {
             return;
         };
@@ -248,9 +248,8 @@ impl Texts<'_> {
     /// The pairs of slots within the distance whose longer text is at `from`
     /// or after, each once, found by comparing them all.
     fn longest_pairs(&self, from: usize) -> Vec<(u32, u32)> {
-        let partition = |place: usize| {
-            partition_fingerprint(&self.store.records()[self.held[place].1 as usize])
-        };
+        let partition =
+            |place: usize| partition_fingerprint(self.store.record(self.held[place].1 as usize));
         let texts = if from == self.held.len() {
             0
         } else {
@@ -329,10 +328,9 @@ impl Texts<'_> {
         if met.is_empty() {
             return;
         }
-        let records = self.store.records();
         let text = |place: usize| {
             let (chars, slot) = self.held[place];
-            indexed_text(&records[slot as usize], self.index.field)
+            indexed_text(self.store.record(slot as usize), self.index.field)
                 .map(|found| (found.text, chars as usize, slot))
         };
         let Some((own, _, slot)) = text(place) else {
@@ -462,9 +460,15 @@ impl Choice {
         }
         // More than wanted: the most frequent ones are left out.
         if self.chosen.len() > wanted {
-            let costs = &self.costs;
-            self.chosen.sort_unstable_by_key(|&at| (costs[at], at));
-            self.chosen.truncate(wanted);
+            let costs = self.chosen.iter();
+            let mut costs: Vec<u64> = costs
+                .map(|&at| u64::from(self.costs[at]) << 32 | at as u64)
+                .collect();
+            costs.sort_unstable();
+            self.chosen.clear();
+            let least = costs[..wanted].iter();
+            #[allow(clippy::cast_possible_truncation)] // The low half.
+            self.chosen.extend(least.map(|&cost| cost as u32 as usize));
         }
     }
 

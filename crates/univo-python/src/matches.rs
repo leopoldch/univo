@@ -8,7 +8,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyDict, PyList, PyString, PyTuple};
 use univo_core::{
-    Comparison, Error, ExactMatch, PreparedRecord, RecordId, Signal, Transforms, central,
+    Comparison, Error, ExactMatch, RecordId, RecordView, Signal, Transforms, central,
 };
 use univo_engine::{SearchIndex, WeightedMatch};
 use univo_simd::arrow::{Texts, Values, export};
@@ -33,7 +33,7 @@ pub(crate) enum OutputId {
 }
 
 impl OutputId {
-    pub(crate) fn of(record: &PreparedRecord, slot: usize) -> Self {
+    pub(crate) fn of(record: RecordView<'_>, slot: usize) -> Self {
         record.id().cloned().map_or(Self::Slot(slot), Self::Id)
     }
 
@@ -137,15 +137,15 @@ impl Matches {
     ) -> Self {
         // Without a match, the type of the IDs is that of the records. The
         // last one is of the second source, if there are two.
-        let records = index.store().records();
-        let text = |record: Option<&PreparedRecord>| {
+        let store = index.store();
+        let text = |record: Option<RecordView<'_>>| {
             record.is_some_and(|record| OutputId::of(record, 0).is_text())
         };
         let text_ids = match matches.first() {
             Some(found) => [found.left.is_text(), found.right.is_text()],
             None => [
-                query.map_or_else(|| text(records.first()), OutputId::is_text),
-                text(records.last()),
+                query.map_or_else(|| text(store.get(0)), OutputId::is_text),
+                text(store.get(store.len().wrapping_sub(1))),
             ],
         };
         Self {

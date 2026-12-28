@@ -1,0 +1,376 @@
+[
+  {
+    "tool": "splink",
+    "version": "5.0.0",
+    "dataset": "historical_50k",
+    "records": {
+      "validation": 25700,
+      "test": 24878
+    },
+    "true_pairs": {
+      "validation": 154050,
+      "test": 149911
+    },
+    "f1": {
+      "variant": "example",
+      "validation": {
+        "threshold": -5.6544,
+        "pairs": 106245,
+        "precision": 0.9558285095769212,
+        "recall": 0.659214540733528,
+        "f1": 0.7802839086421176
+      },
+      "test": {
+        "threshold": -5.6544,
+        "pairs": 105491,
+        "precision": 0.935947142410253,
+        "recall": 0.6586174463515019,
+        "f1": 0.7731654411476808
+      },
+      "test_seconds": 4.099957117985468,
+      "test_pairs_written": 121674,
+      "test_recall_of_pairs_written": 0.6662619821093849
+    },
+    "precise": {
+      "variant": "example",
+      "validation": {
+        "threshold": -6.4506,
+        "pairs": 107156,
+        "precision": 0.9502407704654896,
+        "recall": 0.6609802012333658,
+        "f1": 0.7796451842606984
+      },
+      "test": {
+        "threshold": -6.4506,
+        "pairs": 107470,
+        "precision": 0.92205266586024,
+        "recall": 0.6610122005723396,
+        "f1": 0.7700102183144831
+      },
+      "test_seconds": 4.099957117985468,
+      "test_pairs_written": 121674,
+      "test_recall_of_pairs_written": 0.6662619821093849
+    },
+    "entities": {
+      "variant": "example",
+      "validation": {
+        "threshold": 2.387,
+        "pairs": 127619,
+        "precision": 0.9354719908477578,
+        "recall": 0.7749691658552418,
+        "f1": 0.8476900191359362,
+        "largest_group": 38
+      },
+      "test": {
+        "threshold": 2.387,
+        "pairs": 130370,
+        "precision": 0.9028534171972079,
+        "recall": 0.7851658650799475,
+        "f1": 0.8399070932385713,
+        "largest_group": 83
+      },
+      "test_seconds": 4.099957117985468,
+      "test_pairs_written": 121674,
+      "test_recall_of_pairs_written": 0.6662619821093849
+    },
+    "by_variant": {
+      "example": {
+        "test_seconds": 4.099957117985468,
+        "f1": {
+          "validation": {
+            "threshold": -5.6544,
+            "pairs": 106245,
+            "precision": 0.9558285095769212,
+            "recall": 0.659214540733528,
+            "f1": 0.7802839086421176
+          },
+          "test": {
+            "threshold": -5.6544,
+            "pairs": 105491,
+            "precision": 0.935947142410253,
+            "recall": 0.6586174463515019,
+            "f1": 0.7731654411476808
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": -6.4506,
+            "pairs": 107156,
+            "precision": 0.9502407704654896,
+            "recall": 0.6609802012333658,
+            "f1": 0.7796451842606984
+          },
+          "test": {
+            "threshold": -6.4506,
+            "pairs": 107470,
+            "precision": 0.92205266586024,
+            "recall": 0.6610122005723396,
+            "f1": 0.7700102183144831
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 2.387,
+            "pairs": 127619,
+            "precision": 0.9354719908477578,
+            "recall": 0.7749691658552418,
+            "f1": 0.8476900191359362,
+            "largest_group": 38
+          },
+          "test": {
+            "threshold": 2.387,
+            "pairs": 130370,
+            "precision": 0.9028534171972079,
+            "recall": 0.7851658650799475,
+            "f1": 0.8399070932385713,
+            "largest_group": 83
+          }
+        },
+        "test_pairs_written": 121674,
+        "test_recall_of_pairs_written": 0.6662619821093849
+      }
+    }
+  },
+  {
+    "tool": "univo by probability",
+    "version": "1.0.2",
+    "dataset": "historical_50k",
+    "records": {
+      "validation": 25700,
+      "test": 24878
+    },
+    "true_pairs": {
+      "validation": 154050,
+      "test": 149911
+    },
+    "f1": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 8.828733715061787,
+        "pairs": 137667,
+        "precision": 0.9336297006544778,
+        "recall": 0.834339500162285,
+        "f1": 0.8811965020893537
+      },
+      "test": {
+        "threshold": 8.828733715061787,
+        "pairs": 135127,
+        "precision": 0.9255293168648753,
+        "recall": 0.8342549912948349,
+        "f1": 0.8775251019162358
+      },
+      "test_seconds": 4.288727416016627,
+      "test_pairs_written": 154483,
+      "test_recall_of_pairs_written": 0.864279472487009
+    },
+    "precise": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 9.57052104849402,
+        "pairs": 132017,
+        "precision": 0.9500594620389798,
+        "recall": 0.8141772151898734,
+        "f1": 0.8768854848689293
+      },
+      "test": {
+        "threshold": 9.57052104849402,
+        "pairs": 129420,
+        "precision": 0.9437799412764643,
+        "recall": 0.8147767675487456,
+        "f1": 0.87454668475751
+      },
+      "test_seconds": 4.288727416016627,
+      "test_pairs_written": 154483,
+      "test_recall_of_pairs_written": 0.864279472487009
+    },
+    "entities": {
+      "variant": "names, birth, postcode, occupation",
+      "validation": {
+        "threshold": 16.694006445859166,
+        "pairs": 140081,
+        "precision": 0.9669976656363104,
+        "recall": 0.879311911716975,
+        "f1": 0.921072583304718,
+        "largest_group": 38
+      },
+      "test": {
+        "threshold": 16.694006445859166,
+        "pairs": 135003,
+        "precision": 0.9731043013858951,
+        "recall": 0.8763332910860444,
+        "f1": 0.9221870459156096,
+        "largest_group": 39
+      },
+      "test_seconds": 4.288727416016627,
+      "test_pairs_written": 154483,
+      "test_recall_of_pairs_written": 0.864279472487009
+    },
+    "by_variant": {
+      "names, birth, postcode": {
+        "test_seconds": 2.2980931940255687,
+        "f1": {
+          "validation": {
+            "threshold": 8.674456686519813,
+            "pairs": 137350,
+            "precision": 0.923502002184201,
+            "recall": 0.8233885102239532,
+            "f1": 0.870576527110501
+          },
+          "test": {
+            "threshold": 8.674456686519813,
+            "pairs": 133078,
+            "precision": 0.9270953876673831,
+            "recall": 0.8229949770196984,
+            "f1": 0.8719490863602471
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 9.90894923639588,
+            "pairs": 128200,
+            "precision": 0.9500780031201248,
+            "recall": 0.7906523855890945,
+            "f1": 0.863064658990257
+          },
+          "test": {
+            "threshold": 9.90894923639588,
+            "pairs": 123777,
+            "precision": 0.9532465643859521,
+            "recall": 0.7870669930825623,
+            "f1": 0.8622226769167811
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 16.135156530314802,
+            "pairs": 140021,
+            "precision": 0.9536712350290314,
+            "recall": 0.8668224602401817,
+            "f1": 0.9081752365925235,
+            "largest_group": 54
+          },
+          "test": {
+            "threshold": 16.135156530314802,
+            "pairs": 133642,
+            "precision": 0.9665973271875608,
+            "recall": 0.8616979407781951,
+            "f1": 0.9111383057135704,
+            "largest_group": 38
+          }
+        },
+        "test_pairs_written": 152622,
+        "test_recall_of_pairs_written": 0.8500110065305414
+      },
+      "names, birth, postcode, occupation": {
+        "test_seconds": 4.288727416016627,
+        "f1": {
+          "validation": {
+            "threshold": 8.828733715061787,
+            "pairs": 137667,
+            "precision": 0.9336297006544778,
+            "recall": 0.834339500162285,
+            "f1": 0.8811965020893537
+          },
+          "test": {
+            "threshold": 8.828733715061787,
+            "pairs": 135127,
+            "precision": 0.9255293168648753,
+            "recall": 0.8342549912948349,
+            "f1": 0.8775251019162358
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 9.57052104849402,
+            "pairs": 132017,
+            "precision": 0.9500594620389798,
+            "recall": 0.8141772151898734,
+            "f1": 0.8768854848689293
+          },
+          "test": {
+            "threshold": 9.57052104849402,
+            "pairs": 129420,
+            "precision": 0.9437799412764643,
+            "recall": 0.8147767675487456,
+            "f1": 0.87454668475751
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 16.694006445859166,
+            "pairs": 140081,
+            "precision": 0.9669976656363104,
+            "recall": 0.879311911716975,
+            "f1": 0.921072583304718,
+            "largest_group": 38
+          },
+          "test": {
+            "threshold": 16.694006445859166,
+            "pairs": 135003,
+            "precision": 0.9731043013858951,
+            "recall": 0.8763332910860444,
+            "f1": 0.9221870459156096,
+            "largest_group": 39
+          }
+        },
+        "test_pairs_written": 154483,
+        "test_recall_of_pairs_written": 0.864279472487009
+      },
+      "full name, birth, postcode": {
+        "test_seconds": 2.277555180946365,
+        "f1": {
+          "validation": {
+            "threshold": 8.684795913960507,
+            "pairs": 119679,
+            "precision": 0.8938243133716024,
+            "recall": 0.6943979227523531,
+            "f1": 0.7815905512386337
+          },
+          "test": {
+            "threshold": 8.684795913960507,
+            "pairs": 113796,
+            "precision": 0.8997416429399979,
+            "recall": 0.6829852379078253,
+            "f1": 0.7765209114661347
+          }
+        },
+        "precise": {
+          "validation": {
+            "threshold": 10.965988866603427,
+            "pairs": 95986,
+            "precision": 0.9575146375513096,
+            "recall": 0.5966114897760467,
+            "f1": 0.7351581372282392
+          },
+          "test": {
+            "threshold": 10.965988866603427,
+            "pairs": 91128,
+            "precision": 0.9687801773329822,
+            "recall": 0.5889027489643855,
+            "f1": 0.7325204634934596
+          }
+        },
+        "entities": {
+          "validation": {
+            "threshold": 14.886353628800357,
+            "pairs": 128985,
+            "precision": 0.9137031437764082,
+            "recall": 0.7650373255436547,
+            "f1": 0.8327874644478599,
+            "largest_group": 43
+          },
+          "test": {
+            "threshold": 14.886353628800357,
+            "pairs": 122383,
+            "precision": 0.9261498737569761,
+            "recall": 0.756081941952225,
+            "f1": 0.8325192622679898,
+            "largest_group": 50
+          }
+        },
+        "test_pairs_written": 142901,
+        "test_recall_of_pairs_written": 0.73158073790449
+      }
+    }
+  }
+]

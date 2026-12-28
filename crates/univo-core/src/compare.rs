@@ -10,8 +10,8 @@ use crate::edits::{edit_similarity_from, full_edit_similarity};
 use crate::error::{Error, Result};
 use crate::lexical::{self, Trigrams};
 use crate::normalize::NormalizedValue;
-use crate::prepare::{FieldState, PreparedField, PreparedRecord};
-use crate::schema::{Conflict, ExactNormalizer, Field, FieldKind, Schema, TextMode};
+use crate::records::{FieldView, RecordView, StateView, ValueView};
+use crate::schema::{Conflict, Exact, ExactNormalizer, Field, FieldKind, Schema, TextMode};
 use crate::semantic::semantic_similarity;
 use crate::weights::PARTIAL_SIMILARITY;
 
@@ -105,10 +105,10 @@ pub struct Comparison {
 ///
 /// Returns a `state.schema_mismatch` error if either record was prepared
 /// with a schema whose preparation fingerprint differs from `schema`'s.
-pub fn compare(
+pub fn compare<'a, 'b>(
     schema: &Schema,
-    left: &PreparedRecord,
-    right: &PreparedRecord,
+    left: impl Into<RecordView<'a>>,
+    right: impl Into<RecordView<'b>>,
 ) -> Result<Option<Comparison>> {
     compare_with_vectors(schema, left, &[], right, &[])
 }
@@ -122,18 +122,19 @@ pub fn compare(
 /// # Errors
 ///
 /// As [`compare`].
-pub fn compare_with_vectors(
+pub fn compare_with_vectors<'a, 'b>(
     schema: &Schema,
-    left: &PreparedRecord,
+    left: impl Into<RecordView<'a>>,
     left_vectors: &[Option<&[f32]>],
-    right: &PreparedRecord,
+    right: impl Into<RecordView<'b>>,
     right_vectors: &[Option<&[f32]>],
 ) -> Result<Option<Comparison>> {
+    let (left, right) = (left.into(), right.into());
     let expected = schema.preparation_fingerprint();
-    if left.schema != expected || right.schema != expected {
+    if left.schema() != expected || right.schema() != expected {
         return Err(Error::schema_mismatch());
     }
-    if left.partition != right.partition {
+    if left.partition() != right.partition() {
         return Ok(None);
     }
 
@@ -164,18 +165,19 @@ pub struct Score {
 /// # Errors
 ///
 /// As [`compare`].
-pub fn score_with_vectors(
+pub fn score_with_vectors<'a, 'b>(
     schema: &Schema,
-    left: &PreparedRecord,
+    left: impl Into<RecordView<'a>>,
     left_vectors: &[Option<&[f32]>],
-    right: &PreparedRecord,
+    right: impl Into<RecordView<'b>>,
     right_vectors: &[Option<&[f32]>],
 ) -> Result<Option<Score>> {
+    let (left, right) = (left.into(), right.into());
     let expected = schema.preparation_fingerprint();
-    if left.schema != expected || right.schema != expected {
+    if left.schema() != expected || right.schema() != expected {
         return Err(Error::schema_mismatch());
     }
-    if left.partition != right.partition {
+    if left.partition() != right.partition() {
         return Ok(None);
     }
     let fields = field_comparisons(schema, left, left_vectors, right, right_vectors);
@@ -192,16 +194,16 @@ pub fn score_with_vectors(
 /// As [`compare`].
 pub fn similarities_with_vectors<'a>(
     schema: &'a Schema,
-    left: &'a PreparedRecord,
+    left: RecordView<'a>,
     left_vectors: &'a [Option<&[f32]>],
-    right: &'a PreparedRecord,
+    right: RecordView<'a>,
     right_vectors: &'a [Option<&[f32]>],
 ) -> Result<Option<impl Iterator<Item = Option<f32>> + 'a>> {
     let expected = schema.preparation_fingerprint();
-    if left.schema != expected || right.schema != expected {
+    if left.schema() != expected || right.schema() != expected {
         return Err(Error::schema_mismatch());
     }
-    if left.partition != right.partition {
+    if left.partition() != right.partition() {
         return Ok(None);
     }
     Ok(Some(
@@ -214,9 +216,9 @@ pub fn similarities_with_vectors<'a>(
 /// [`compare`] gives as [`FieldComparison::similarity`] for this field alone,
 /// or 0 for texts compared by edit distance below [`PARTIAL_SIMILARITY`],
 /// which all have one level.
-pub fn field_similarity(field: &Field, left: &PreparedField, right: &PreparedField) -> Option<f32> {
-    if let (FieldKind::Text(text), FieldState::Text(a), FieldState::Text(b)) =
-        (&field.kind, &left.state, &right.state)
+pub fn field_similarity(field: &Field, left: &FieldView<'_>, right: &FieldView<'_>) -> Option<f32> {
+    if let (FieldKind::Text(text), StateView::Text(a), StateView::Text(b)) =
+        (&field.kind, left.state, right.state)
         && text.mode == TextMode::Edit
     {
         return (has_value(field, left) && has_value(field, right))
@@ -225,21 +227,38 @@ pub fn field_similarity(field: &Field, left: &PreparedField, right: &PreparedFie
     compare_field(field, left, right, None).similarity
 }
 
+/// [`field_similarity`] of two records at `index`, the place of `field`: a
+/// value compared by equality is read without the rest of its field.
+#[inline]
+pub fn similarity_at(
+    field: &Field,
+    index: usize,
+    left: RecordView<'_>,
+    right: RecordView<'_>,
+) -> Option<f32> {
+    if let FieldKind::Exact(exact) = &field.kind {
+        return compare_values(field, *exact, index, left, right).similarity;
+    }
+    field_similarity(field, &left.field(index), &right.field(index))
+}
+
 fn field_comparisons<'a>(
     schema: &'a Schema,
-    left: &'a PreparedRecord,
+    left: RecordView<'a>,
     left_vectors: &'a [Option<&[f32]>],
-    right: &'a PreparedRecord,
+    right: RecordView<'a>,
     right_vectors: &'a [Option<&[f32]>],
 ) -> impl Iterator<Item = FieldComparison> + 'a {
     schema
         .fields()
         .iter()
-        .zip(left.fields.iter().zip(right.fields.iter()))
         .enumerate()
-        .map(|(index, (field, (a, b)))| {
+        .map(move |(index, field)| {
+            if let FieldKind::Exact(exact) = &field.kind {
+                return compare_values(field, *exact, index, left, right);
+            }
             let vectors = field_vector(left_vectors, index).zip(field_vector(right_vectors, index));
-            compare_field(field, a, b, vectors)
+            compare_field(field, &left.field(index), &right.field(index), vectors)
         })
 }
 
@@ -296,19 +315,19 @@ fn missing(incomplete: bool) -> FieldComparison {
 
 fn compare_field(
     field: &Field,
-    left: &PreparedField,
-    right: &PreparedField,
+    left: &FieldView<'_>,
+    right: &FieldView<'_>,
     vectors: Option<(&[f32], &[f32])>,
 ) -> FieldComparison {
     let (left_present, right_present) = (has_value(field, left), has_value(field, right));
     if !(left_present && right_present) {
         return missing(left_present || right_present);
     }
-    match (&field.kind, &left.state, &right.state) {
-        (FieldKind::Text(text), FieldState::Text(a), FieldState::Text(b)) => {
+    match (&field.kind, left.state, right.state) {
+        (FieldKind::Text(text), StateView::Text(a), StateView::Text(b)) => {
             compare_text(text.mode, a, b, left, right, vectors)
         }
-        (FieldKind::Exact(exact), FieldState::Exact(a), FieldState::Exact(b)) => {
+        (FieldKind::Exact(exact), StateView::Exact(a), StateView::Exact(b)) => {
             compare_exact(exact.conflict, a, b)
         }
         _ => missing(false),
@@ -317,11 +336,16 @@ fn compare_field(
 
 /// Whether a prepared field holds a value that can give evidence: absent,
 /// null and blank values never do.
-pub fn has_value(field: &Field, prepared: &PreparedField) -> bool {
-    match (&field.kind, &prepared.state) {
-        (_, FieldState::Absent | FieldState::Null) => false,
-        (FieldKind::Text(_), FieldState::Text(text)) => !text.trim().is_empty(),
-        (FieldKind::Exact(exact), FieldState::Exact(NormalizedValue::Str(text)))
+pub fn has_value(field: &Field, prepared: &FieldView<'_>) -> bool {
+    is_known(field, prepared.state)
+}
+
+#[inline]
+fn is_known(field: &Field, state: StateView<'_>) -> bool {
+    match (&field.kind, state) {
+        (_, StateView::Absent | StateView::Null) => false,
+        (FieldKind::Text(_), StateView::Text(text)) => !text.trim().is_empty(),
+        (FieldKind::Exact(exact), StateView::Exact(ValueView::Str(text)))
             if exact.normalizer == ExactNormalizer::Hostname =>
         {
             !text.trim().is_empty()
@@ -330,12 +354,49 @@ pub fn has_value(field: &Field, prepared: &PreparedField) -> bool {
     }
 }
 
+/// [`compare_field`] at `index`, for a field compared by equality.
+#[inline]
+fn compare_values(
+    field: &Field,
+    exact: Exact,
+    index: usize,
+    left: RecordView<'_>,
+    right: RecordView<'_>,
+) -> FieldComparison {
+    // A blank hostname is no value.
+    if exact.normalizer == ExactNormalizer::Identity
+        && let Some(same) = left.same_exact_text(right, index)
+    {
+        return equality(exact.conflict, same);
+    }
+    let (left, right) = (left.state(index), right.state(index));
+    let present = [left, right].map(|state| is_known(field, state));
+    match (left, right) {
+        (StateView::Exact(a), StateView::Exact(b)) if present == [true, true] => {
+            compare_exact(exact.conflict, a, b)
+        }
+        _ => missing(present[0] != present[1]),
+    }
+}
+
+#[inline]
+fn equality(conflict: Conflict, same: bool) -> FieldComparison {
+    FieldComparison {
+        similarity: Some(f32::from(u8::from(same))),
+        signal: Signal::Exact,
+        contradiction: !same,
+        veto: !same && conflict == Conflict::Reject,
+        incomplete: false,
+        evidence: 1.0,
+    }
+}
+
 fn compare_text(
     mode: TextMode,
     left: &str,
     right: &str,
-    left_field: &PreparedField,
-    right_field: &PreparedField,
+    left_field: &FieldView<'_>,
+    right_field: &FieldView<'_>,
     vectors: Option<(&[f32], &[f32])>,
 ) -> FieldComparison {
     if mode == TextMode::Edit {
@@ -349,7 +410,7 @@ fn compare_text(
         };
     }
     let lexical = matches!(mode, TextMode::Lexical | TextMode::Hybrid).then(|| {
-        let kept = [left_field, right_field].map(PreparedField::kept_trigrams);
+        let kept = [left_field, right_field].map(FieldView::kept_trigrams);
         lexical_similarity((left, kept[0]), (right, kept[1]))
     });
     let semantic = match (mode, vectors) {
@@ -389,7 +450,7 @@ fn compare_text(
 }
 
 /// Similarity of two normalized texts compared lexically, each with the
-/// trigrams its field keeps, if any ([`PreparedField::kept_trigrams`]): the
+/// trigrams its field keeps, if any ([`FieldView::kept_trigrams`]): the
 /// larger of the edit similarity, for strings of at most
 /// [`lexical::MAX_EDIT_CHARS`] characters, and the trigram Jaccard index.
 pub fn lexical_similarity(
@@ -402,13 +463,9 @@ pub fn lexical_similarity(
     }
 }
 
-fn compare_exact(
-    conflict: Conflict,
-    left: &NormalizedValue,
-    right: &NormalizedValue,
-) -> FieldComparison {
+fn compare_exact(conflict: Conflict, left: ValueView<'_>, right: ValueView<'_>) -> FieldComparison {
     let (similarity, signal, contradiction, incomplete, evidence) = match (left, right) {
-        (NormalizedValue::Map(a), NormalizedValue::Map(b)) => {
+        (ValueView::Other(NormalizedValue::Map(a)), ValueView::Other(NormalizedValue::Map(b))) => {
             let mut keys = KeyComparison::default();
             keys.merge(a, b);
             if keys.shared == 0 && keys.one_sided == 0 && keys.unknown == 0 {
@@ -432,8 +489,7 @@ fn compare_exact(
                 )
             }
         }
-        _ if left == right => (Some(1.0), Signal::Exact, false, false, 1.0),
-        _ => (Some(0.0), Signal::Exact, true, false, 1.0),
+        _ => return equality(conflict, left == right),
     };
     FieldComparison {
         similarity,

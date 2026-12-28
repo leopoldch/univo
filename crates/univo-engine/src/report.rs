@@ -67,7 +67,7 @@ impl SearchIndex {
                                 found.keep(RankedPair {
                                     score,
                                     left,
-                                    right_id: self.store().records()[right].id(),
+                                    right_id: self.store().record(right).id(),
                                     right,
                                 });
                                 Ok(())

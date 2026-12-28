@@ -215,7 +215,7 @@ fn duplicate_ids_reject_whole_batches_even_across_partitions() {
     assert_eq!(error.code(), ErrorCode::DuplicateId);
     assert_eq!(error.record().unwrap().index, 1);
     assert_eq!(index.len(), 1);
-    assert_eq!(index.record(0), Some(&first));
+    assert_eq!(index.record(0).unwrap().to_record(), first);
     assert_eq!(index.add(vec![fresh]).unwrap(), 1..2);
 }
 
@@ -229,7 +229,7 @@ fn capacity_and_schema_failures_leave_index_unchanged() {
     let error = index.add(vec![second]).unwrap_err();
     assert_eq!(error.code(), ErrorCode::IndexCapacity);
     assert_eq!(index.len(), 1);
-    assert_eq!(index.record(0), Some(&first));
+    assert_eq!(index.record(0).unwrap().to_record(), first);
     assert_eq!(index.add(vec![]).unwrap(), 1..1);
     let mut empty = ExactIndex::new(schema, 0);
     assert_eq!(empty.add(vec![]).unwrap(), 0..0);

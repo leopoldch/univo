@@ -11,8 +11,7 @@
 //! its runs of words. The cost follows the words of the field, not its pairs.
 
 use univo_core::{
-    FieldKind, FieldState, PreparedRecord, TextMode, partition_fingerprint, word_runs,
-    word_sequence,
+    FieldKind, RecordView, StateView, TextMode, partition_fingerprint, word_runs, word_sequence,
 };
 
 use crate::SearchIndex;
@@ -87,13 +86,13 @@ impl Filter {
 }
 
 /// The text of `field`, unless its mode compares it another way.
-fn text<'a>(index: &SearchIndex, record: &'a PreparedRecord, field: usize) -> Option<&'a str> {
+fn text<'a>(index: &SearchIndex, record: RecordView<'a>, field: usize) -> Option<&'a str> {
     let lexical = matches!(
         &index.schema().fields()[field].kind,
         FieldKind::Text(text) if matches!(text.mode, TextMode::Lexical | TextMode::Hybrid)
     );
-    match &record.fields()[field].state {
-        FieldState::Text(text) if lexical => Some(text),
+    match record.field(field).state {
+        StateView::Text(text) if lexical => Some(text),
         _ => None,
     }
 }
@@ -107,7 +106,7 @@ fn key(hash: u64, partition: u64) -> u64 {
 }
 
 /// What the partition of `record` adds to its hashes: nothing without any.
-fn partition(record: &PreparedRecord) -> u64 {
+fn partition(record: RecordView<'_>) -> u64 {
     if record.partition().is_empty() {
         return 0;
     }
@@ -120,17 +119,17 @@ impl Contained {
     #[allow(clippy::cast_possible_truncation)] // Slots.
     pub(super) fn all(index: &SearchIndex) -> Vec<Self> {
         let store = index.store();
-        let records = store.records();
         let fields = index.schema().fields().len();
-        let tasks = records.len().div_ceil(TASK);
-        let slots = |task: usize| task * TASK..((task + 1) * TASK).min(records.len());
+        let tasks = store.len().div_ceil(TASK);
+        let slots = |task: usize| task * TASK..((task + 1) * TASK).min(store.len());
         // By record, then by field; 0 for what neither holds nor is held.
         let whole = crate::in_parallel(tasks, |task| {
             let mut part = Vec::with_capacity(TASK * fields);
             for slot in slots(task) {
-                let partition = partition(&records[slot]);
+                let partition = partition(store.record(slot));
                 for field in 0..fields {
-                    let text = text(index, &records[slot], field).filter(|_| store.is_active(slot));
+                    let text =
+                        text(index, store.record(slot), field).filter(|_| store.is_active(slot));
                     let words = text.map(word_sequence);
                     part.push(words.map_or(0, |words| {
                         words.hash.map_or(0, |hash| key(hash, partition))
@@ -150,20 +149,20 @@ impl Contained {
                 let texts = of(field)
                     .map(|hash| hash & !SEVERAL)
                     .filter(|&hash| hash != 0);
-                Filter::new(records.len(), texts)
+                Filter::new(store.len(), texts)
             })
         });
         let runs = crate::in_parallel(tasks, |task| {
             let mut found: Vec<Vec<(u64, u32)>> = vec![Vec::new(); fields];
             for (slot, row) in slots(task).zip(whole[task].chunks_exact(fields)) {
-                let partition = partition(&records[slot]);
+                let partition = partition(store.record(slot));
                 for (field, _) in row
                     .iter()
                     .enumerate()
                     .filter(|(_, hash)| *hash & SEVERAL != 0)
                 {
                     if let (Some(text), Some(known)) =
-                        (text(index, &records[slot], field), &known[field])
+                        (text(index, store.record(slot), field), &known[field])
                     {
                         word_runs(text, |run| {
                             let run = key(run, partition);
@@ -183,7 +182,7 @@ impl Contained {
                 .flat_map(|found| &found[field])
                 .copied()
                 .collect();
-            Self::new(records.len(), of(field).map(|hash| hash & !SEVERAL), long)
+            Self::new(store.len(), of(field).map(|hash| hash & !SEVERAL), long)
         })
     }
 
@@ -249,8 +248,8 @@ impl Contained {
         if !(self.holds(left) && self.holds(right)) {
             return false;
         }
-        let records = index.store().records();
-        let [a, b] = [left, right].map(|slot| text(index, &records[slot], field));
+        let store = index.store();
+        let [a, b] = [left, right].map(|slot| text(index, store.record(slot), field));
         // Of a text too common to be listed, the runs are as common: it holds none
         // that is, and no record of it is marked.
         a.zip(b)
@@ -267,7 +266,7 @@ impl Contained {
         if !self.holds(slot) {
             return Vec::new();
         }
-        let record = &index.store().records()[slot];
+        let record = index.store().record(slot);
         let Some(text) = text(index, record, field) else {
             return Vec::new();
         };

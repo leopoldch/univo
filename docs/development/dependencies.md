@@ -39,6 +39,8 @@ The engine's dense-insertion budget test reuses this `toml` development dependen
 
 The minimum supported Rust version is 1.89: `model2vec-rs` requires 1.88, and the model cache uses the standard library's file locks, stable since 1.89.
 
+`tokenizers`, `model2vec-rs`, `safetensors` and the regular expression crates are compiled for size (`Cargo.toml`, profile `release`): they only run models whose tokenizer Univo does not run itself. On Linux x86-64 the wheel goes from 2,524,133 to 2,359,731 bytes and the installed package from 5.7 to 5.3 MiB. On three such models made from potion-base-8M, encoding 20,000 news texts took 257 ms instead of 315 with a BERT pipeline in a sequence, 307 instead of 249 with a unigram model and 246 instead of 201 with a regular expression split (medians of three runs, Ryzen 7 5800X3D, 8 threads); the vectors give the same pairs, and loading takes the same time. The default model is not concerned.
+
 Python development tools (`maturin`, `pytest`, `ruff`, `mypy`) are pinned in `uv.lock`; the package has no runtime Python dependency.
 
 

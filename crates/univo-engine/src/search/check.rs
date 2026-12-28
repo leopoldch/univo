@@ -126,7 +126,7 @@ impl SearchIndex {
         }
         self.check_encoded(vectors, 1)?;
         let query = Query {
-            record: query,
+            record: query.into(),
             vectors: vectors.map_or_else(Vec::new, |vectors| vectors.record(0)),
             slot: None,
             min_slot: 0,

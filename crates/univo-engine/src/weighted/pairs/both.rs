@@ -19,6 +19,7 @@ use std::sync::OnceLock;
 use univo_core::{Level, PARTIAL_SIMILARITY, Result};
 
 use crate::lexical::join::LexicalJoin;
+use crate::order::sort_few;
 use crate::search::lane_threshold;
 
 use super::{
@@ -35,6 +36,10 @@ const FOUND: f32 = 40.0;
 const SEARCHED: f32 = 500.0;
 /// Share of a list that such a search may read at most.
 const SELECTIVE: f32 = 0.1;
+/// Cost of building such a join, for each record of the lists.
+const BUILT: f32 = 80.0;
+/// Records of the long lists, at most, that tell what each join would spare.
+const ASKED: usize = 512;
 /// Records of a value read one by one, rather than looked up in a list.
 const FEW: usize = 32;
 /// Records of the list for which the levels to read are chosen.
@@ -116,6 +121,8 @@ pub(super) struct Through {
     pub(super) cost: f32,
     /// Share of a list that the search of a join may read at most.
     pub(super) selective: f32,
+    /// What building such a join costs for each record.
+    pub(super) built: f32,
 }
 
 impl Default for Through {
@@ -124,6 +131,7 @@ impl Default for Through {
             least: LONG,
             cost: 1.0,
             selective: SELECTIVE,
+            built: BUILT,
         }
     }
 }
@@ -188,7 +196,8 @@ impl Report<'_> {
     }
 
     /// The joins of [`Long`], from a partial likeness: of the fields where one
-    /// is expected to find few records of a list.
+    /// is expected to find few records of a list, and to spare more than it
+    /// costs to build.
     fn joins_within(&self, lane: usize) -> Vec<Option<LexicalJoin>> {
         let values = &self.values[lane];
         let store = self.index.store();
@@ -196,20 +205,96 @@ impl Report<'_> {
             NONE => false,
             value => values.places(value as usize).len() >= self.through.least,
         };
-        let join = |field: usize| {
-            let position = self.lexical[field].filter(|_| field != lane)?;
+        let selective = |field: usize| {
             let read = self.searches[field][0] / ENTRY_COST;
             let most = self.through.selective * single_count(self.values[field].len());
             let few = read > 0.0 && read <= most;
-            if self.alike[field].complete || !few {
-                return None;
-            }
+            field != lane && self.lexical[field].is_some() && !self.alike[field].complete && few
+        };
+        let selective: Vec<bool> = (0..self.fields).map(selective).collect();
+        let worth = self.worth_joining(lane, &selective);
+        let join = |field: usize| {
+            let position = self.lexical[field].filter(|_| worth[field])?;
             let lexical = &self.index.lexical[position];
-            let groups = (0..store.records().len()).map(|slot| self.value(slot, lane));
+            let groups = (0..store.len()).map(|slot| self.value(slot, lane));
             let threshold = lane_threshold(PARTIAL_SIMILARITY);
             LexicalJoin::within(lexical, store, threshold, &filed, groups.collect())
         };
         (0..self.fields).map(join).collect()
+    }
+
+    /// Which of the joins that `may` be built spare more than they cost, by
+    /// what some records of the long lists of `lane` would read. They leave one
+    /// at a time, the least useful first: one of two that spare the same stays.
+    pub(super) fn worth_joining(&self, lane: usize, may: &[bool]) -> Vec<bool> {
+        let mut worth = may.to_vec();
+        if self.through.built <= 0.0 || !may.contains(&true) {
+            return worth;
+        }
+        let values = &self.values[lane];
+        let long =
+            (0..values.len()).filter(|&value| values.places(value).len() >= self.through.least);
+        let long: Vec<Range<usize>> = long.map(|value| values.places(value)).collect();
+        let records: usize = long.iter().map(ExactSizeIterator::len).sum();
+        let stride = records.div_ceil(ASKED).max(1);
+        // Each record, with the class and the length of a list it reads.
+        let mut sample = Vec::new();
+        let mut next = 0;
+        for places in long {
+            let lists: Vec<_> = self.classes.split(&values.slots, places.clone()).collect();
+            while next < places.len() {
+                let left = values.slots[places.start + next] as usize;
+                next += stride;
+                let read = lists.iter().filter(|(class, list)| {
+                    let reads = self.lanes(left, *class)[lane] & EQUAL != 0;
+                    reads && list.len() >= self.through.least
+                });
+                sample.extend(read.map(|(class, list)| (left, *class, list.len())));
+            }
+            next -= places.len();
+        }
+        let built = self.through.built * single_count(records) / single_count(stride);
+        let none = self.expected((lane, &vec![false; may.len()]), &sample);
+        let mut with = self.expected((lane, &worth), &sample);
+        loop {
+            let mut least = None;
+            for field in (0..self.fields).filter(|&field| may[field]) {
+                if !std::mem::replace(&mut worth[field], false) {
+                    continue;
+                }
+                let without = self.expected((lane, &worth), &sample);
+                worth[field] = true;
+                if least.is_none_or(|(_, least)| without < least) {
+                    least = Some((field, without));
+                }
+            }
+            match least {
+                Some((field, without)) if without - with <= built => {
+                    worth[field] = false;
+                    with = without;
+                }
+                _ => break,
+            }
+        }
+        let joins = worth.iter().filter(|&&worth| worth).count();
+        if with + built * single_count(joins) >= none {
+            worth.fill(false);
+        }
+        worth
+    }
+
+    /// What the records of `sample` are expected to read of the lists of
+    /// `lane` that they come with, given the fields `joined` there.
+    fn expected(&self, (lane, joined): (usize, &[bool]), sample: &[(usize, usize, usize)]) -> f32 {
+        let mut levels = Vec::new();
+        let read = sample.iter().map(|&(left, class, listed)| {
+            let listed = single_count(listed);
+            let second = self.second(left, (lane, Level::Equal, class), joined, &mut levels);
+            second.map_or(listed / 2.0, |Second { cost, .. }| {
+                (listed / 2.0).min((cost.0 + cost.1 * listed) * self.through.cost)
+            })
+        });
+        read.sum()
     }
 
     /// The pairs of the records at the places `lefts` of the lists of `lane`
@@ -230,6 +315,7 @@ impl Report<'_> {
         if runs.iter().all(Option::is_none) {
             return Ok(Vec::new());
         }
+        let joined: Vec<bool> = long.joins.iter().map(Option::is_some).collect();
         let mut done = vec![false; lefts.len() * lists.len()];
         let mut levels = Vec::new();
         for (place, done) in lefts.zip(done.chunks_exact_mut(lists.len())) {
@@ -246,7 +332,7 @@ impl Report<'_> {
                 let known = seconds.iter().position(|&(of, _)| of == key);
                 let known = known.unwrap_or_else(|| {
                     let of = (lane, list.level, list.class);
-                    let second = self.second(left, of, &long.joins, &mut levels);
+                    let second = self.second(left, of, &joined, &mut levels);
                     seconds.push((key, second));
                     seconds.len() - 1
                 });
@@ -335,7 +421,7 @@ impl Report<'_> {
         join: &LexicalJoin,
     ) -> Vec<u32> {
         let store = self.index.store();
-        let query = &store.records()[left];
+        let query = store.record(left);
         let group = self.value(self.values[lane].slots[list.places.start] as usize, lane);
         let mut others = Vec::new();
         if let Some(position) = self.lexical[field] {
@@ -388,7 +474,7 @@ impl Report<'_> {
         &self,
         left: usize,
         (lane, level, class): (usize, Level, usize),
-        joins: &[Option<LexicalJoin>],
+        joined: &[bool],
         levels: &mut Vec<Choice>,
     ) -> Option<Second> {
         let numbers = self.numbers(left);
@@ -426,7 +512,7 @@ impl Report<'_> {
                 });
             }
             if self.lexical[field].is_some() {
-                let joined = joins[field].is_some() && !self.knows(field, value);
+                let joined = joined[field] && !self.knows(field, value);
                 // Either level pays half of what finds both.
                 let search = if joined {
                     let share = self.searches[field][0] / single_count(others.len());
@@ -470,7 +556,7 @@ impl Report<'_> {
             return None;
         }
         let price = |choice: &Choice| choice.cost.0 + choice.cost.1 * TYPICAL;
-        levels.sort_unstable_by(|a, b| price(b).total_cmp(&price(a)));
+        sort_few(levels, |a, b| price(b).total_cmp(&price(a)).is_lt());
         let mut cost = (0.0, 0.0);
         for at in 0..levels.len() {
             let (choice, rest) = levels[at..].split_first_mut()?;

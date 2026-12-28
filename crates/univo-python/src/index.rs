@@ -6,7 +6,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rayon::prelude::*;
-use univo_core::{Comparison, Error, Level, PreparedRecord, Schema, Weights, exact_match};
+use univo_core::{Comparison, Error, Level, RecordView, Schema, Weights, exact_match};
 use univo_engine::{
     Decision, GroupOptions, QueryEncoder, SearchIndex, SearchOptions, WeightedOptions,
     WeightedReport,
@@ -17,7 +17,7 @@ use crate::errors::to_py_err;
 use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed, paths};
 use crate::models::Model;
 use crate::pool::{LazyPool, PARALLEL_MIN_RECORDS, PyWorkerPool, run};
-use crate::schema::{PySchema, batch, external_id, has_semantic, ids, labels, record};
+use crate::schema::{Batch, PySchema, batch, external_id, has_semantic, ids, labels, record};
 
 /// The mutable state of an index: records, lanes and logical generation.
 #[derive(Debug)]
@@ -68,12 +68,12 @@ struct ReportData {
 
 fn match_data(
     index: &SearchIndex,
-    left: &PreparedRecord,
+    left: RecordView<'_>,
     left_slot: usize,
     right_slot: usize,
     comparison: Comparison,
 ) -> univo_core::Result<MatchData> {
-    let right = &index.store().records()[right_slot];
+    let right = index.store().record(right_slot);
     Ok(MatchData {
         left: OutputId::of(left, left_slot),
         right: OutputId::of(right, index.position(right_slot)),
@@ -133,7 +133,7 @@ fn report_dict(py: Python<'_>, report: ReportData) -> PyResult<Bound<'_, PyDict>
 /// The report of a search for `query`, built under the lock.
 fn search_report(
     state: &IndexState,
-    query: &PreparedRecord,
+    query: RecordView<'_>,
     result: univo_engine::SearchResult,
 ) -> univo_core::Result<ReportData> {
     let matches = result
@@ -174,12 +174,12 @@ impl NativeIndex {
                 let result = run(self.report_pool(state.index.len())?.as_deref(), || {
                     report(&state.index)
                 })?;
-                let records = state.index.store().records();
+                let store = state.index.store();
                 let pool = self.report_pool(result.matches.len())?;
                 let mut result = result;
                 let weighed = result.matches.iter_mut().map(Weighed::take).collect();
                 let matches = matches_data(pool.as_deref(), result.matches, |found| {
-                    let left = &records[found.left];
+                    let left = store.record(found.left);
                     let slots = (found.left, found.right);
                     match_data(&state.index, left, slots.0, slots.1, found.comparison)
                 })?;
@@ -324,7 +324,8 @@ impl NativeIndex {
             .map_err(|e| to_py_err(py, &e))
     }
 
-    /// Adds a batch. With `second`, it is the second of two sources to link,
+    /// Adds a batch and returns the IDs of its records, or none for a temporary
+    /// index without semantic fields. With `second`, it is the second of two sources to link,
     /// after which a temporary index accepts no other.
     #[pyo3(signature = (inputs, semantic_budget=None, second=false))]
     fn add(
@@ -334,14 +335,35 @@ impl NativeIndex {
         semantic_budget: Option<usize>,
         second: bool,
     ) -> PyResult<Vec<Py<PyAny>>> {
-        let records = batch(py, &self.schema, inputs, self.max_records, |records| {
-            self.report_pool(records)
-        })?;
+        let kept = Batch::new(&self.schema, self.temporary && !self.encodes);
+        let records = batch(
+            py,
+            &self.schema,
+            inputs,
+            self.max_records,
+            kept,
+            |records| self.report_pool(records),
+        )?;
         let ids = py
             .detach(|| {
                 if second {
                     self.write()?.index.begin_second_source();
                 }
+                let records = match records {
+                    Batch::Rows(records) => records,
+                    // Without embeddings, hence without a semantic budget. The
+                    // IDs of a temporary index are read by nobody.
+                    Batch::Columns(records) => {
+                        let mut state = self.write()?;
+                        let generation = state.next_generation(!records.is_empty())?;
+                        let index = &mut state.index;
+                        run(self.report_pool(records.len())?.as_deref(), || {
+                            index.add_columns(records)
+                        })?;
+                        state.generation = generation;
+                        return Ok(Vec::new());
+                    }
+                };
                 // The budget is checked before any encoding work, then again
                 // under the exclusive lock, in case records arrived between.
                 if let Some(budget) = semantic_budget {
@@ -363,7 +385,7 @@ impl NativeIndex {
                 state.generation = generation;
                 let store = state.index.store();
                 Ok(slots
-                    .map(|slot| OutputId::of(&store.records()[slot], state.index.position(slot)))
+                    .map(|slot| OutputId::of(store.record(slot), state.index.position(slot)))
                     .collect::<Vec<_>>())
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
@@ -371,9 +393,18 @@ impl NativeIndex {
     }
 
     fn upsert(&self, py: Python<'_>, inputs: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAny>>> {
-        let records = batch(py, &self.schema, inputs, self.max_records, |records| {
-            self.report_pool(records)
-        })?;
+        let kept = Batch::new(&self.schema, false);
+        let records = batch(
+            py,
+            &self.schema,
+            inputs,
+            self.max_records,
+            kept,
+            |records| self.report_pool(records),
+        )?;
+        let Batch::Rows(records) = records else {
+            return Ok(Vec::new()); // Never: rows were asked for.
+        };
         let ids = py
             .detach(|| {
                 let mut guard = self.write()?;
@@ -386,7 +417,7 @@ impl NativeIndex {
                 let store = state.index.store();
                 Ok(slots
                     .into_iter()
-                    .map(|slot| OutputId::of(&store.records()[slot], slot))
+                    .map(|slot| OutputId::of(store.record(slot), slot))
                     .collect::<Vec<_>>())
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
@@ -432,7 +463,7 @@ impl NativeIndex {
                     state
                         .index
                         .search_encoded(&query, vectors.as_ref(), options, exhaustive)?;
-                search_report(&state, &query, result)
+                search_report(&state, (&query).into(), result)
             })
             .map_err(|e| to_py_err(py, &e))?;
         report_dict(py, report)
@@ -470,8 +501,8 @@ impl NativeIndex {
                 }
                 let inserted = outcome
                     .slot
-                    .map(|slot| OutputId::of(&state.index.store().records()[slot], slot));
-                let report = search_report(&state, &query, outcome.result)?;
+                    .map(|slot| OutputId::of(state.index.store().record(slot), slot));
+                let report = search_report(&state, (&query).into(), outcome.result)?;
                 Ok((outcome.decision, inserted, report))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
@@ -514,10 +545,10 @@ impl NativeIndex {
                         max_semantic_comparisons,
                     )
                 })?;
-                let records = state.index.store().records();
+                let store = state.index.store();
                 let pool = self.report_pool(result.matches.len())?;
                 let matches = matches_data(pool.as_deref(), result.matches, |found| {
-                    let left = &records[found.left];
+                    let left = store.record(found.left);
                     let slots = (found.left, found.right);
                     match_data(&state.index, left, slots.0, slots.1, found.comparison)
                 })?;
@@ -624,7 +655,7 @@ impl NativeIndex {
                 let ids = |slots: &[usize]| -> Vec<OutputId> {
                     slots
                         .iter()
-                        .map(|&slot| OutputId::of(&store.records()[slot], slot))
+                        .map(|&slot| OutputId::of(store.record(slot), slot))
                         .collect()
                 };
                 let exact: Vec<Vec<OutputId>> =

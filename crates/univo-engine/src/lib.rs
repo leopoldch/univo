@@ -21,6 +21,7 @@ mod encoding;
 pub mod exact;
 pub mod groups;
 pub mod lexical;
+mod order;
 mod quantized;
 pub mod search;
 mod sketch;
@@ -38,7 +39,7 @@ pub use search::{
     CheckOrAdd, Decision, LaneCounts, QueryEncoder, SEARCH_VERSION, SearchIndex, SearchMatch,
     SearchOptions, SearchResult,
 };
-pub use store::RecordStore;
+pub use store::{RecordStore, join_records};
 pub use vectors::{FieldVectors, RecordVectors, embed_records, embed_records_cached, is_embedded};
 pub use weighted::{Label, LabelsUse, Learned, WeightedMatch, WeightedOptions, WeightedReport};
 
@@ -51,11 +52,15 @@ pub(crate) fn in_parallel<T: Send>(
     count: usize,
     make: impl Fn(usize) -> T + Sync + Send,
 ) -> Vec<T> {
-    use rayon::prelude::*;
-    if rayon::current_thread_index().is_none() {
-        return (0..count).map(make).collect();
+    // Compiled once for each type, not for each closure: a wheel is light.
+    fn run<T: Send>(count: usize, make: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
+        use rayon::prelude::*;
+        if rayon::current_thread_index().is_none() {
+            return (0..count).map(make).collect();
+        }
+        (0..count).into_par_iter().map(make).collect()
     }
-    (0..count).into_par_iter().map(make).collect()
+    run(count, &make)
 }
 
 /// Folds the queries of an all-pairs report. From a worker of a Rayon pool

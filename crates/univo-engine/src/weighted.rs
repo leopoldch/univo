@@ -37,8 +37,9 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 use univo_core::{
-    CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, FieldState, Fit, Level,
-    NormalizedValue, PARTIAL_SIMILARITY, Result, Weights, field_similarity, partition_fingerprint,
+    CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, Fit, Level, NormalizedValue,
+    PARTIAL_SIMILARITY, Result, StateView, ValueView, Weights, partition_fingerprint,
+    similarity_at,
 };
 
 mod contained;
@@ -55,6 +56,7 @@ pub use labels::{Label, LabelsUse};
 
 use crate::SearchIndex;
 use crate::lexical::{LexicalIndex, Lists, Reach};
+use crate::order::{sort_by_numbers, sort_few};
 use crate::search::{Candidates, Draws, lane_threshold, one_in};
 
 /// Pairs taken at random to count chance agreement.
@@ -307,7 +309,7 @@ impl Scale {
         let mut whole: Vec<(u32, usize)> = (0..fields)
             .map(|field| (valued[field].map_or(u32::MAX, |(count, _)| count), field))
             .collect();
-        whole.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        sort_few(&mut whole, |a, b| a.0 > b.0);
         for (_, field) in whole {
             // Without a value, the lanes of the field propose nothing.
             let best = valued[field].map_or(0.0, |(_, share)| {
@@ -357,21 +359,23 @@ fn level_alone(
     similarity: f32,
 ) -> Level {
     Level::of(similarity, || {
-        let records = index.store().records();
-        records[left].fields()[field].value_key() == records[right].fields()[field].value_key()
+        let store = index.store();
+        store.record(left).field(field).value_key() == store.record(right).field(field).value_key()
     })
 }
 
 /// Orders fields by a number of bits, then by place.
 fn least_first(fields: &mut [(f64, usize)]) {
-    fields.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    sort_few(fields, |a, b| {
+        a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).is_lt()
+    });
 }
 
 /// Whether the record at `slot` holds an object in `field`.
 fn is_object(index: &SearchIndex, field: usize, slot: usize) -> bool {
     matches!(
-        index.store().records()[slot].fields()[field].state,
-        FieldState::Exact(NormalizedValue::Map(_))
+        index.store().record(slot).field(field).state,
+        StateView::Exact(ValueView::Other(NormalizedValue::Map(_)))
     )
 }
 
@@ -635,14 +639,14 @@ impl SearchIndex {
         )?
         .0;
         // Each sampled record against every other record of its partition.
-        let records = self.store().records();
+        let store = self.store();
         let mut others: HashMap<u64, usize> = HashMap::new();
         let compared: usize = sample
             .iter()
             .map(|&slot| {
-                let partition = partition_fingerprint(&records[slot]);
+                let partition = partition_fingerprint(store.record(slot));
                 *others.entry(partition).or_insert_with(|| {
-                    let slots = self.partition(&records[slot]).iter();
+                    let slots = self.partition(store.record(slot)).iter();
                     let paired = slots.map(|&other| other as usize).filter(|&other| {
                         let store = self.store();
                         other != slot && store.is_active(other) && store.may_pair(slot, other)
@@ -771,8 +775,8 @@ impl SearchIndex {
             }
             return Ok(());
         }
-        let records = self.store().records();
-        let record = &records[left];
+        let store = self.store();
+        let record = store.record(left);
         let threshold = lane_threshold(PARTIAL_SIMILARITY);
         let mut reach = Vec::new();
         #[allow(clippy::cast_possible_truncation)] // Slots.
@@ -782,28 +786,27 @@ impl SearchIndex {
         // The codes of the values met: names and cities come back often.
         let mut known: HashMap<u64, u8, _> = HashMap::with_hasher(FxBuildHasher);
         for (field, described) in self.schema().fields().iter().enumerate() {
-            let value = &record.fields()[field];
+            let own = record.acronym_keys(field);
             let lane = lexical[field].map(|position| &self.lexical[position]);
             let mut compared = lane.and_then(|lane| Some((lane, lane.compared(record)?)));
             let mut told_by = |right: u32, reach: Reach, known: &mut HashMap<u64, u8, _>| {
                 let right = right as usize;
-                let other = || &records[right].fields()[field];
-                let acronym = || value.acronym_keys().may_match(&other().acronym_keys());
+                let other = store.record(right);
+                let acronym = || own.may_match(&other.acronym_keys(field));
                 let alike = match (reach, &mut compared) {
                     (Reach::Missing, _) => return 0,
                     (Reach::Different, _) => false,
                     (Reach::Acronym, _) => acronym(),
                     (Reach::Alike, Some((lane, text))) => {
-                        let other = (&records[right], right);
-                        lane.reaches((text, left), other, threshold) || acronym()
+                        lane.reaches((text, left), (other, right), threshold) || acronym()
                     }
                     (Reach::Alike, None) => true,
                 };
                 if !alike {
                     return code(field, right, Some(0.0));
                 }
-                let compare = || code(field, right, field_similarity(described, value, other()));
-                match other().value_key() {
+                let compare = || code(field, right, similarity_at(described, field, record, other));
+                match other.met_key(field) {
                     Some(key) => *known.entry(key).or_insert_with(compare),
                     None => compare(),
                 }
@@ -845,7 +848,7 @@ impl SearchIndex {
             }
         }
         for (&right, row) in others.iter().zip(rows.chunks_exact_mut(fields)) {
-            if records[right].partition() != record.partition() {
+            if store.record(right).partition() != record.partition() {
                 row.fill(0);
             }
         }
@@ -873,10 +876,11 @@ impl SearchIndex {
         if self.vectors.is_some() {
             return self.similarities(left, right, &mut count);
         }
-        let records = self.store().records();
-        let values = records[left].fields().iter().zip(records[right].fields());
+        let store = self.store();
+        let (a, b) = (store.record(left), store.record(right));
         let threshold = lane_threshold(PARTIAL_SIMILARITY);
-        for (field, (described, (a, b))) in self.schema().fields().iter().zip(values).enumerate() {
+        for (field, described) in self.schema().fields().iter().enumerate() {
+            let acronym = || a.acronym_keys(field).may_match(&b.acronym_keys(field));
             let reach = match lexical[field] {
                 Some(position) => self.lexical[position].reach(left, right, threshold),
                 None => Reach::Alike,
@@ -884,8 +888,8 @@ impl SearchIndex {
             let similarity = match reach {
                 Reach::Missing => None,
                 Reach::Different => Some(0.0),
-                Reach::Acronym if !a.acronym_keys().may_match(&b.acronym_keys()) => Some(0.0),
-                Reach::Acronym | Reach::Alike => field_similarity(described, a, b),
+                Reach::Acronym if !acronym() => Some(0.0),
+                Reach::Acronym | Reach::Alike => similarity_at(described, field, a, b),
             };
             count(field, similarity);
         }
@@ -908,7 +912,7 @@ impl SearchIndex {
             })
             .filter(|slots| self.store().pairs_among(slots) > 0)
             .collect();
-        partitions.sort_unstable_by_key(|slots| slots[0]);
+        sort_by_numbers(&mut partitions, |slots| (u64::from(slots[0]), 0));
         // The records of a partition that are of the first source.
         let second = self.store().second();
         let first = |slots: &[u32]| {
@@ -990,14 +994,14 @@ impl SearchIndex {
 
     fn scale(&self, weights: Weights) -> Scale {
         let fields = self.schema().fields().len();
-        let records = self.store().records();
+        let store = self.store();
         let counted = crate::in_parallel(fields, |field| {
             // The first record of each value, which counts for all.
             let mut firsts: HashMap<u64, u32, _> = HashMap::with_hasher(FxBuildHasher);
-            let mut counts = vec![0u32; records.len()];
-            let (mut first, mut valued) = (vec![u32::MAX; records.len()], 0);
+            let mut counts = vec![0u32; store.len()];
+            let (mut first, mut valued) = (vec![u32::MAX; store.len()], 0);
             for slot in self.store().active_slots() {
-                if let Some(key) = records[slot].fields()[field].value_key() {
+                if let Some(key) = store.record(slot).field(field).value_key() {
                     #[allow(clippy::cast_possible_truncation)] // Slots are below 2^32.
                     let own = *firsts.entry(key).or_insert(slot as u32);
                     first[slot] = own;
@@ -1093,8 +1097,8 @@ mod tests {
                 // The contact is the third field: shared keys that agree
                 // make two different objects close, never equal.
                 let same = is_object(&index, 2, left)
-                    && index.store().records()[left].fields()[2].value_key()
-                        == index.store().records()[right].fields()[2].value_key();
+                    && index.store().record(left).field(2).value_key()
+                        == index.store().record(right).field(2).value_key();
                 let found = level(&index, 2, left, right, 1.0);
                 assert_eq!(found == Level::Equal, same);
                 objects += usize::from(found == Level::Close);
@@ -1490,7 +1494,7 @@ mod tests {
             for lists in [lists(&deferred), pool.install(|| lists(&deferred))] {
                 assert!(lists.iter().all(Option::is_some));
                 for &slot in &sample {
-                    let query = &full.store().records()[slot];
+                    let query = full.store().record(slot);
                     for (position, lists) in lists.iter().enumerate() {
                         let expected = full.lexical[position]
                             .search_from(full.store(), query, 0.7, entries, 0)

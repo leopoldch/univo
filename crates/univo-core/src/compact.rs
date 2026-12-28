@@ -5,7 +5,7 @@
 use crate::compare::has_value;
 use crate::distinct::{DISTINCT_WORDS_FACTOR, MAX_WORDS, content_words, is_description, related};
 use crate::lexical::{AsciiPattern, MAX_EDIT_CHARS, ratio};
-use crate::prepare::{FieldState, PreparedField};
+use crate::records::{FieldView, StateView};
 use crate::schema::{Field, FieldKind, TextMode};
 
 /// Texts of one field compared lexically, by number.
@@ -48,19 +48,50 @@ pub struct CompactQuery<'a> {
 
 impl CompactTexts {
     /// The values of `field`, in order.
-    pub fn new<'a>(field: &Field, values: impl Iterator<Item = &'a PreparedField>) -> Self {
+    pub fn new<'a>(field: &Field, values: impl Iterator<Item = FieldView<'a>>) -> Self {
         let mut held = Self::default();
         for value in values {
-            let place = held.place(field, value).unwrap_or_default();
+            let place = held.place(field, &value).unwrap_or_default();
             held.places.push(place);
+        }
+        held
+    }
+
+    /// The values of `parts`, one after the other.
+    #[must_use]
+    pub fn join(parts: Vec<Self>) -> Self {
+        let mut parts = parts.into_iter();
+        let mut held = parts.next().unwrap_or_default();
+        for part in parts {
+            let starts = (
+                u32::try_from(held.texts.len()),
+                u32::try_from(held.words.len()),
+            );
+            held.places.extend(part.places.into_iter().map(|place| {
+                // A text beyond what the positions count is not plain.
+                let moved = |start: u32, by| start.checked_add(by);
+                let (Ok(texts), Ok(words)) = starts else {
+                    return Place::default();
+                };
+                match (moved(place.start, texts), moved(place.words, words)) {
+                    (Some(start), Some(words)) => Place {
+                        start,
+                        words,
+                        ..place
+                    },
+                    _ => Place::default(),
+                }
+            }));
+            held.texts.push_str(&part.texts);
+            held.words.extend(part.words);
         }
         held
     }
 
     // Lengths are at most MAX_EDIT_CHARS, and trigrams two more.
     #[allow(clippy::cast_possible_truncation)]
-    fn place(&mut self, field: &Field, value: &PreparedField) -> Option<Place> {
-        let (FieldKind::Text(kind), FieldState::Text(text)) = (&field.kind, &value.state) else {
+    fn place(&mut self, field: &Field, value: &FieldView<'_>) -> Option<Place> {
+        let (FieldKind::Text(kind), StateView::Text(text)) = (&field.kind, value.state) else {
             return None;
         };
         let trigrams = value.trigrams()?;
@@ -181,9 +212,14 @@ impl CompactQuery<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FieldPath, Map, Schema, Text, Value, field_similarity, prepare};
+    use crate::{FieldPath, Map, PreparedRecord, Schema, Text, Value, field_similarity, prepare};
+
+    fn view(record: &PreparedRecord) -> FieldView<'_> {
+        FieldView::from(&*record.fields()[0])
+    }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // Its texts.
     fn compact_texts_compare_as_the_records_do() {
         let schema = Schema::builder()
             .text(
@@ -255,14 +291,22 @@ mod tests {
             })
             .collect();
         let field = &schema.fields()[0];
-        let compact = CompactTexts::new(field, records.iter().map(|record| &*record.fields()[0]));
+        let compact = CompactTexts::new(field, records.iter().map(view));
+        let joined = CompactTexts::join(
+            records
+                .chunks(37)
+                .map(|part| CompactTexts::new(field, part.iter().map(view)))
+                .collect(),
+        );
+        assert_eq!(joined.places.len(), records.len());
         let (mut told, mut below) = (0, 0);
         for (a, left) in records.iter().enumerate() {
+            assert_eq!(compact.query(a).is_some(), joined.query(a).is_some());
             let Some(query) = compact.query(a) else {
                 continue;
             };
             for (b, right) in records.iter().enumerate() {
-                let expected = field_similarity(field, &left.fields()[0], &right.fields()[0]);
+                let expected = field_similarity(field, &view(left), &view(right));
                 for least in [0.0, 0.7, 0.88, 1.0] {
                     let mut asked = false;
                     let found = query.similarity(b, least, || {
@@ -271,6 +315,9 @@ mod tests {
                     });
                     let wanted = expected.filter(|&similarity| similarity >= least);
                     assert_eq!(found, wanted, "{:?} {:?} {least}", texts[a], texts[b]);
+                    if let Some(query) = joined.query(a) {
+                        assert_eq!(query.similarity(b, least, || expected), wanted);
+                    }
                     told += usize::from(!asked);
                     below += usize::from(wanted.is_none());
                 }

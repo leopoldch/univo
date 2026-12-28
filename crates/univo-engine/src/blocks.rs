@@ -95,11 +95,11 @@ impl SearchIndex {
     /// `queries`, in increasing slot order, cut into blocks of at most
     /// [`QUERY_BLOCK`] queries of one partition.
     pub(crate) fn query_blocks(&self, queries: &[usize]) -> Vec<Vec<usize>> {
-        let records = self.store().records();
+        let store = self.store();
         let mut partitions: HashMap<u64, Vec<usize>> = HashMap::new();
         for &slot in queries {
             partitions
-                .entry(partition_fingerprint(&records[slot]))
+                .entry(partition_fingerprint(store.record(slot)))
                 .or_default()
                 .push(slot);
         }
@@ -207,7 +207,7 @@ impl SearchIndex {
         let threshold = lane_threshold(min_score);
         let mut held = 0usize;
         let mut found = vec![vec![Vec::new(); self.semantic.len()]; block.len()];
-        let partition = self.partition(&self.store().records()[block[0]]);
+        let partition = self.partition(self.store().record(block[0]));
         for (position, &field) in self.semantic.iter().enumerate() {
             let Some(field_vectors) = vectors.field(field) else {
                 continue;
