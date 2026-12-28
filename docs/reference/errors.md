@@ -119,13 +119,13 @@ code: limit.semantic_comparisons (https://github.com/leopoldch/univo/blob/main/d
 Grouping found more qualifying pairs than allowed.
 
 - Kind: `ResourceLimit` (Python: `univo.ResourceLimitError`)
-- Fix: Raise max_pairs if the memory is available, raise min_score, or partition the records into smaller groups of comparison.
+- Fix: Raise max_pairs if the memory is available, raise min_score or min_probability, or partition the records into smaller groups of comparison.
 
 Example:
 
 ```text
 grouping found at least 1000001 qualifying pairs, above the limit of 1000000
-hint: Raise max_pairs if the memory is available, raise min_score, or partition the records into smaller groups of comparison.
+hint: Raise max_pairs if the memory is available, raise min_score or min_probability, or partition the records into smaller groups of comparison.
 code: limit.group_pairs (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#limitgroup_pairs)
 ```
 
@@ -479,13 +479,13 @@ code: state.schema_mismatch (https://github.com/leopoldch/univo/blob/main/docs/r
 A record identifier is already present.
 
 - Kind: `DuplicateId` (Python: `univo.DuplicateIdError`)
-- Fix: Give each record a distinct identifier; use upsert to replace an existing record.
+- Fix: Give each record a distinct identifier; to replace a record of an index, use upsert.
 
 Example:
 
 ```text
 record 1: the record identifier is already present in the index or batch
-hint: Give each record a distinct identifier; use upsert to replace an existing record.
+hint: Give each record a distinct identifier; to replace a record of an index, use upsert.
 code: record.duplicate_id (https://github.com/leopoldch/univo/blob/main/docs/reference/errors.md#recordduplicate_id)
 ```
 

@@ -40,7 +40,7 @@ pub use search::{
 };
 pub use store::RecordStore;
 pub use vectors::{FieldVectors, RecordVectors, embed_records, embed_records_cached, is_embedded};
-pub use weighted::{WeightedMatch, WeightedOptions, WeightedReport};
+pub use weighted::{Learned, WeightedMatch, WeightedOptions, WeightedReport};
 
 mod report;
 pub use report::{PairMatch, PairReport};

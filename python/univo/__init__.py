@@ -28,6 +28,7 @@ __all__ = [
     "InvalidRecordError",
     "InvalidSchemaError",
     "Match",
+    "MergedRecord",
     "ModelIntegrityError",
     "ModelUnavailableError",
     "Report",
@@ -51,6 +52,7 @@ def __getattr__(name: str) -> object:
         "Text",
         "Exact",
         "Match",
+        "MergedRecord",
         "Report",
         "Weights",
     }:
@@ -70,6 +72,7 @@ if TYPE_CHECKING:
         Group,
         Groups,
         Match,
+        MergedRecord,
         Report,
         Schema,
         Text,

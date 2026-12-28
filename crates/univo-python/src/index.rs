@@ -13,7 +13,7 @@ use univo_engine::{
 
 use crate::cache::PyEmbeddingCache;
 use crate::errors::to_py_err;
-use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed};
+use crate::matches::{MatchData, Matches, NativeMatches, OutputId, Weighed, paths};
 use crate::models::Model;
 use crate::pool::{LazyPool, PARALLEL_MIN_RECORDS, PyWorkerPool, run};
 use crate::schema::{PySchema, batch, external_id, has_semantic, ids, record};
@@ -508,7 +508,7 @@ impl NativeIndex {
             max_entries,
             every_lane: false,
         };
-        let (report, weights, learned_from, unlike_left_out) = py
+        let (report, weights, fit, unlike_left_out) = py
             .detach(|| {
                 let state = self.read()?;
                 let result = run(self.report_pool(state.index.len())?.as_deref(), || {
@@ -534,7 +534,7 @@ impl NativeIndex {
                     processed: state.index.len(),
                     generation: state.generation,
                 };
-                let learned = (result.weights, result.fit.rows, result.unlike_left_out);
+                let learned = (result.weights, result.fit, result.unlike_left_out);
                 drop(state);
                 self.release()?;
                 Ok((report, learned.0, learned.1, learned.2))
@@ -543,12 +543,14 @@ impl NativeIndex {
         let weights = weights_dict(py, report.matches.paths(), &weights)?;
         let out = report_dict(py, report)?;
         out.set_item("weights", weights)?;
-        out.set_item("learned_from", learned_from)?;
+        out.set_item("learned_from", fit.rows)?;
+        out.set_item("one_field", fit.one_field)?;
         out.set_item("unlike_left_out", unlike_left_out)?;
         Ok(out)
     }
 
-    /// Exact and conservative groups of the indexed records.
+    /// Exact and conservative groups of the indexed records, or with
+    /// `min_probability`, groups proposed as entities.
     #[allow(clippy::too_many_arguments)] // PyO3 mirrors the Python options.
     fn groups<'py>(
         &self,
@@ -559,6 +561,7 @@ impl NativeIndex {
         max_group_size: usize,
         max_pairs: usize,
         budgets: (usize, usize),
+        min_probability: Option<f64>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let options = GroupOptions {
             min_score,
@@ -569,12 +572,19 @@ impl NativeIndex {
             max_exhaustive_pairs: budgets.0,
             max_semantic_comparisons: budgets.1,
         };
-        let (report, ids, processed) = py
+        let (report, learned, ids, processed) = py
             .detach(|| {
                 let state = self.read()?;
-                let report = run(self.report_pool(state.index.len())?.as_deref(), || {
-                    state.index.groups(options)
-                })?;
+                let (report, learned) =
+                    run(self.report_pool(state.index.len())?.as_deref(), || {
+                        Ok(match min_probability {
+                            Some(minimum) => {
+                                let (report, learned) = state.index.entities(minimum, options)?;
+                                (report, Some((learned, paths(&state.index))))
+                            }
+                            None => (state.index.groups(options)?, None),
+                        })
+                    })?;
                 let store = state.index.store();
                 let ids = |slots: &[usize]| -> Vec<OutputId> {
                     slots
@@ -584,15 +594,15 @@ impl NativeIndex {
                 };
                 let exact: Vec<Vec<OutputId>> =
                     report.exact.iter().map(|group| ids(group)).collect();
-                let groups: Vec<(Vec<OutputId>, f32)> = report
+                let groups: Vec<(Vec<OutputId>, f32, Option<f64>)> = report
                     .groups
                     .iter()
-                    .map(|group| (ids(&group.members), group.min_score))
+                    .map(|group| (ids(&group.members), group.min_score, group.probability))
                     .collect();
                 let processed = state.index.len();
                 drop(state);
                 self.release()?;
-                Ok((report, (exact, groups), processed))
+                Ok((report, learned, (exact, groups), processed))
             })
             .map_err(|e: Error| to_py_err(py, &e))?;
         let to_list = |members: &[OutputId]| -> PyResult<Vec<Py<PyAny>>> {
@@ -604,8 +614,8 @@ impl NativeIndex {
             .map(|group| to_list(group))
             .collect::<PyResult<Vec<_>>>()?;
         let groups = PyList::empty(py);
-        for (members, min_score) in &ids.1 {
-            groups.append((to_list(members)?, *min_score))?;
+        for (members, min_score, probability) in &ids.1 {
+            groups.append((to_list(members)?, *min_score, *probability))?;
         }
         let out = PyDict::new(py);
         out.set_item("exact", exact)?;
@@ -616,6 +626,12 @@ impl NativeIndex {
         out.set_item("candidates", report.candidates)?;
         out.set_item("candidate_truncated", report.truncated)?;
         out.set_item("approximate", report.approximate)?;
+        if let Some((learned, paths)) = learned {
+            out.set_item("weights", weights_dict(py, &paths, &learned.weights)?)?;
+            out.set_item("learned_from", learned.fit.rows)?;
+            out.set_item("one_field", learned.fit.one_field)?;
+            out.set_item("unlike_left_out", learned.unlike_left_out)?;
+        }
         Ok(out)
     }
 

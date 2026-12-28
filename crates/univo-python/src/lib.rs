@@ -33,6 +33,7 @@ fn extension(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<cache::PyEmbeddingCache>()?;
     module.add_class::<snapshot::PySnapshot>()?;
     module.add_class::<pool::PyWorkerPool>()?;
+    module.add_function(wrap_pyfunction!(matches::central_text, module)?)?;
     module.add_function(wrap_pyfunction!(pool::available_threads, module)?)?;
     module.add_function(wrap_pyfunction!(validation::validate_model, module)?)?;
     module.add_function(wrap_pyfunction!(validation::invalid_option, module)?)?;

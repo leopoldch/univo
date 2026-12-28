@@ -721,3 +721,25 @@ def test_a_minimum_probability_below_that_of_unlike_records_warns() -> None:
     assert warned(1e-12)
     assert not warned(1e-12, exhaustive=True)
     assert not warned(0.9999)
+
+
+def test_a_probability_is_read_like_a_score() -> None:
+    class Number:
+        """A number of another library, as those of NumPy."""
+
+        def __float__(self) -> float:
+            return 0.5
+
+        def __gt__(self, other: float) -> bool:
+            return other < 0.5
+
+        def __le__(self, other: float) -> bool:
+            return other >= 0.5
+
+    rows = [{"name": "Contoso", "city": "Lyon"}, {"name": "Contoso", "city": "Lyon"}]
+    finder = Finder(fields=["name", "city"])
+    wanted = finder.find(rows, min_probability=0.5)
+    assert finder.find(rows, min_probability=Number()) == wanted  # type: ignore[arg-type]
+    for wrong in (True, "0.5", float("nan"), [0.5]):
+        with pytest.raises(InvalidParameterError):
+            finder.find(rows, min_probability=wrong)  # type: ignore[arg-type]

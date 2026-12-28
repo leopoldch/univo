@@ -119,7 +119,7 @@ error_codes! {
         "Raise max_semantic_comparisons to the count the message gives, or partition the records.";
     GroupPairLimit => "limit.group_pairs", ResourceLimit,
         "Grouping found more qualifying pairs than allowed",
-        "Raise max_pairs if the memory is available, raise min_score, or partition the records into smaller groups of comparison.";
+        "Raise max_pairs if the memory is available, raise min_score or min_probability, or partition the records into smaller groups of comparison.";
     PairLimit => "limit.pair_count", ResourceLimit,
         "An exhaustive report exceeds its pair budget",
         "Use candidate search, partition the records, or explicitly raise max_exhaustive_pairs.";
@@ -191,7 +191,7 @@ error_codes! {
         "Prepare both records with the schema used for the comparison.";
     DuplicateId => "record.duplicate_id", DuplicateId,
         "A record identifier is already present",
-        "Give each record a distinct identifier; use upsert to replace an existing record.";
+        "Give each record a distinct identifier; to replace a record of an index, use upsert.";
     IndexCapacity => "limit.index_capacity", ResourceLimit,
         "The index record limit would be exceeded",
         "Raise max_records, up to 2^32 - 1, or use a smaller index.";

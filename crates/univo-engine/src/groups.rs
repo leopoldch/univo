@@ -42,13 +42,16 @@ pub struct GroupOptions {
     pub max_semantic_comparisons: usize,
 }
 
-/// A conservative group: every pair of its members reaches the minimum.
+/// A conservative group: every pair of its members reaches the minimum. Or
+/// one of [`SearchIndex::entities`], by probability.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     /// Slots, in increasing order.
     pub members: Vec<usize>,
     /// The lowest score among its pairs: 1 within exact groups.
     pub min_score: f32,
+    /// The mean probability of its pairs, in [`SearchIndex::entities`] only.
+    pub probability: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -85,8 +88,8 @@ struct Building {
 /// (the first slot of its exact group, `usize::MAX` when inactive), each
 /// representative's group size, and, for exact groups whose members score
 /// at least the minimum together, that score.
-struct Exact {
-    groups: Vec<Vec<usize>>,
+pub(crate) struct Exact {
+    pub(crate) groups: Vec<Vec<usize>>,
     node: Vec<usize>,
     sizes: HashMap<usize, usize>,
     inner: HashMap<usize, f32>,
@@ -136,6 +139,7 @@ impl SearchIndex {
             .map(|(group, members)| Group {
                 members,
                 min_score: group.min_score,
+                probability: None,
             })
             .collect();
         report.groups.sort_unstable_by_key(|group| group.members[0]);
@@ -153,7 +157,7 @@ impl SearchIndex {
 
     /// Fingerprint buckets, split by verified equality with each group's
     /// first record, with the score of their members together.
-    fn exact_groups(&self, min_score: f32) -> Result<Exact> {
+    pub(crate) fn exact_groups(&self, min_score: f32) -> Result<Exact> {
         let schema = self.schema();
         let records = self.store().records();
         let mut buckets: HashMap<u64, Vec<Vec<usize>>> = HashMap::new();

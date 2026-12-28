@@ -74,6 +74,7 @@ class RawWeights(TypedDict):
 class RawReport(TypedDict):
     weights: NotRequired[RawWeights]
     learned_from: NotRequired[int]
+    one_field: NotRequired[bool]
     unlike_left_out: NotRequired[bool]
     matches: Matches
     processed: int
@@ -91,13 +92,17 @@ class RawDecision(TypedDict):
 
 class RawGroups(TypedDict):
     exact: list[list[str | int]]
-    groups: list[tuple[list[str | int], float]]
+    groups: list[tuple[list[str | int], float, float | None]]
     processed: int
     qualifying_pairs: int
     split_pairs: int
     candidates: int
     candidate_truncated: bool
     approximate: bool
+    weights: NotRequired[RawWeights]
+    learned_from: NotRequired[int]
+    one_field: NotRequired[bool]
+    unlike_left_out: NotRequired[bool]
 
 class Index:
     def __init__(
@@ -145,6 +150,7 @@ class Index:
         max_group_size: int,
         max_pairs: int,
         budgets: tuple[int, int],
+        min_probability: float | None,
     ) -> RawGroups: ...
     def save(self, path: str, configuration: str, max_bytes: int) -> None: ...
     def stats(self) -> dict[str, int]: ...
@@ -157,6 +163,7 @@ class WorkerPool:
     def started(self) -> bool: ...
 
 def available_threads() -> int: ...
+def central_text(texts: list[str], counts: list[int]) -> int: ...
 def validate_model(model: str) -> None: ...
 def invalid_option(name: str, expected: str) -> Exception: ...
 def validate_threshold(min_score: float) -> float: ...
