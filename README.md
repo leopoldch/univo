@@ -1,12 +1,22 @@
 # Univo
 
-**Compare anything. Keep every record clean.**
+**Find duplicates in any Python dataset.**
 
-Find duplicates in Python data, from text datasets to structured records. Combine fuzzy matching, local embeddings and field-level rules. Fast, lightweight, no server required.
+Match records by spelling, meaning and structure, from a list of strings to millions of rows.
+Built in Rust. Runs locally. Zero Python dependencies.
 
 [![PyPI](https://img.shields.io/pypi/v/univo)](https://pypi.org/project/univo/)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://github.com/leopoldch/univo/blob/main/pyproject.toml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://pypi.org/project/univo/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/leopoldch/univo/blob/main/LICENSE)
+
+[Documentation](https://leopoldch.github.io/univo/) · [Quickstart](https://leopoldch.github.io/univo/guide/) · [API Reference](https://leopoldch.github.io/univo/reference/api/) · [Benchmarks](https://leopoldch.github.io/univo/benchmarks/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://leopoldch.github.io/univo/assets/decisions-dark.svg">
+  <img alt="Northwnd Traders, with the same city and VAT number as Northwind Traders, is a likely duplicate. A Northwind Traders with another VAT number is ruled out." src="https://leopoldch.github.io/univo/assets/decisions-light.svg" width="720">
+</picture>
+
+## Quickstart
 
 ```bash
 pip install univo
@@ -15,133 +25,102 @@ pip install univo
 ```python
 from univo import Finder
 
-names = ["Northwind Traders", "Contoso", "Northwnd Traders", "NORTHWIND TRADERS", "Fabrikam"]
-for match in Finder().find(names, min_score=0.8).matches:
+names = ["Amazon", "Amiazon", "Google"]
+for match in Finder().find(names).matches:
     print(names[match.left_id], "~", names[match.right_id], round(match.score, 2))
 ```
 
 ```text
-Northwind Traders ~ NORTHWIND TRADERS 1.0
-Northwind Traders ~ Northwnd Traders 0.94
-Northwnd Traders ~ NORTHWIND TRADERS 0.94
+Amazon ~ Amiazon 0.86
 ```
 
-No training and no API key: records never leave your machine.
+From a DataFrame, Univo can propose what to compare and learn how much each column counts:
 
-By default, `find` returns up to 1,000 matches scoring 0.8 or more (`limit`, `min_score`), and text is compared by spelling. `Text(mode="semantic")` compares by meaning, with a local model: the 15 MB multilingual default, or any [Model2Vec](https://github.com/MinishLab/model2vec) model from Hugging Face or a folder. More: [choosing a mode](https://github.com/leopoldch/univo/blob/main/docs/guide.md#describe-your-records), [choosing a model](https://github.com/leopoldch/univo/blob/main/docs/design/models.md#choosing-a-model), [every option](https://github.com/leopoldch/univo/blob/main/docs/reference/api.md).
+```python
+import pandas as pd
+from univo import Finder, suggest_schema
 
-Built for data cleaning, entity resolution, ML dataset deduplication and real-time duplicate checks.
+df = pd.read_csv("customers.csv")
+finder = Finder(schema=suggest_schema(df).schema)
+groups = finder.group(df, min_probability=0.9)
+```
 
-## Records and rules
+pandas, Polars, PyArrow and DuckDB tables are read directly.
 
-A schema says which fields to compare, how, and which differences rule out a match. Nested fields are reached by path.
+## Why Univo
+
+- **Rules come first.** A conflicting VAT number or another tenant rules a match out, whatever the score.
+- **Matches are explained.** Each has a score per field and the reasons behind it.
+- **No labels needed.** Probabilities are learned from your own records.
+- **Search is exact by default.** If a limit cuts a result short, the report says so.
+- **One small wheel.** Under 3 MiB, with no server and no API key.
+
+## Performance
+
+| Records | Compared by | Time |
+| --- | --- | --- |
+| 100,000 names | Meaning | 0.52 s |
+| 1,000,000 names | Edit distance | 1.6 s |
+| 10,000,000 names | Edit distance | 11.7 s |
+
+Synthetic company names, AMD Ryzen 7 5800X3D, 16 threads, Univo 1.1.0. [Method and comparisons](https://leopoldch.github.io/univo/benchmarks/#larger-sizes-on-linux).
+
+## Structured records
 
 ```python
 from univo import Exact, Finder, Schema, Text
 
 schema = Schema(
     id_field="id",
-    fields={"name": Text(), "address.city": Text(), "vat": Exact(conflict="reject")},
+    fields={"company": Text(), "city": Text(), "vat": Exact(conflict="reject")},
 )
+customers = [
+    {"id": 1, "company": "Northwind Traders", "city": "Lyon", "vat": "FR401"},
+    {"id": 2, "company": "Northwnd Traders", "city": "LYON", "vat": "FR401"},
+    {"id": 3, "company": "Northwind Traders", "city": "Lyon", "vat": "FR999"},
+    {"id": 4, "company": "Contoso", "city": "Paris", "vat": "FR872"},
+]
+for match in Finder(schema=schema).find(customers).matches:
+    print(match.left_id, match.right_id, round(match.score, 2), match.reasons)
+```
+
+```text
+1 2 0.98 ['company: edit_distance', 'city: edit_distance', 'vat: exact']
+```
+
+## Semantic matching
+
+```python
+finder = Finder(schema=Schema(fields={"activity": Text(mode="semantic")}))
+shops = ["online clothing store", "shop selling clothes on the internet", "steel factory"]
+for match in finder.find([{"activity": shop} for shop in shops], min_score=0.6).matches:
+    print(shops[match.left_id], "~", shops[match.right_id], round(match.score, 2))
+```
+
+```text
+online clothing store ~ shop selling clothes on the internet 0.79
+```
+
+The multilingual model weighs 15 MB. It is downloaded once, then works offline.
+
+## Real-time detection
+
+```python
 finder = Finder(schema=schema)
-finder.add(
-    [
-        {"id": 1, "name": "Northwind Traders SAS", "address": {"city": "LYON"}, "vat": "FR401"},
-        {"id": 2, "name": "Northwind Traders", "address": {"city": "Lyon"}, "vat": "FR999"},
-    ]
-)
-query = {"id": 3, "name": "Northwind Traders", "address": {"city": "Lyon"}, "vat": "FR401"}
-for match in finder.search(query).matches:
-    print(match.right_id, round(match.score, 2), match.reasons)
+finder.add(customers[:1])
+
+for customer in customers[1:]:
+    print(customer["company"], "->", finder.check_or_add(customer).status)
 ```
 
 ```text
-1 0.94 ['name: trigrams', 'address.city: edit_distance', 'vat: exact']
+Northwnd Traders -> review
+Northwind Traders -> inserted
+Contoso -> inserted
 ```
 
-Record 2 has another VAT number, so it can never match.
+`review` means that a similar record exists: nothing is inserted, and your application decides.
 
-## Meaning, with the model you choose
+## License
 
-```python
-from univo import Finder, Schema, Text
-
-finder = Finder(
-    schema=Schema(fields={"description": Text(mode="semantic")}),
-    model="minishlab/potion-base-8M",  # any Model2Vec model on Hugging Face, or a folder
-)
-texts = ["online clothing store", "shop selling clothes on the internet", "steel factory"]
-report = finder.find([{"description": text} for text in texts], min_score=0.6)
-for match in report.matches:
-    print(texts[match.left_id], "~", texts[match.right_id], round(match.score, 2))
-```
-
-```text
-online clothing store ~ shop selling clothes on the internet 0.74
-```
-
-Without `model`, Univo uses its 15 MB multilingual default. The model downloads once, is verified, then works offline ([models](https://github.com/leopoldch/univo/blob/main/docs/design/models.md)).
-
-## Why Univo
-
-- **Your tables.** pandas, Polars, PyArrow and DuckDB, read directly, with none of them required, and a report is a table for them too: `pl.DataFrame(report)` (new in 1.1.0).
-- **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
-- **Two lists, too.** `link(left, right)` finds the records of one in the other ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#link-two-lists), new in 1.1.0).
-- **Probabilities without labels.** `find(records, min_probability=0.9)` learns from the records what each field is worth, and `group(records, min_probability=0.9)` proposes entities ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#decide-by-probability), new in 1.1.0). A few yes or no answers can correct it: `suggest` picks the questions.
-- **One record for each group.** `merge(records, groups)` proposes it by rules you choose, with the source of each value, and changes nothing ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#one-record-for-each-group), new in 1.1.0).
-- **A schema to start from.** `suggest_schema(table)` reads your columns and prints the schema it proposes, as code to edit ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#start-from-a-suggested-schema), new in 1.1.0).
-- **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
-- **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.
-- **Fast, exact by default, and light.** 100,000 names compared by meaning in 0.52 s on a Ryzen 7 5800X3D. Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.4 to 2.6 MiB, no Python dependency.
-
-## New records as they arrive
-
-Keep an index and check each new record before you store it.
-
-```python
-finder = Finder(
-    schema=Schema(id_field="id", fields={"name": Text(), "vat": Exact(conflict="reject")})
-)
-finder.add([{"id": 1, "name": "Northwind Traders", "vat": "FR401"}])
-
-finder.check_or_add({"id": 2, "name": "Northwnd Traders", "vat": "FR401"}).status  # "review"
-finder.check_or_add({"id": 3, "name": "Contoso", "vat": "FR777"}).status  # "inserted"
-finder.check_or_add({"id": 4, "name": "Northwind Traders", "vat": "FR401"}).status  # "matched"
-```
-
-`review` means a similar record exists and nothing was inserted: your application decides.
-
-Checking one new record against 100,000 synthetic company names, in one partition, at the default threshold of 0.8, with the model already loaded (Apple M2, Univo 1.0.2, [script](https://github.com/leopoldch/univo/blob/main/benchmarks/comparison/check_or_add.py)):
-
-| Name field | Median | p95 |
-| --- | --- | --- |
-| Lexical | 0.16 ms | 0.4 ms |
-| With embeddings | 0.51 ms | 0.56 ms |
-
-Times depend on your data: they grow with the records of a partition and with the number of close candidates. Indexes can be updated, saved and loaded ([mutations](https://github.com/leopoldch/univo/blob/main/docs/design/mutations.md), [snapshots](https://github.com/leopoldch/univo/blob/main/docs/design/snapshots.md)).
-
-## Compared with other tools
-
-| Tool | Built for | Choose Univo when |
-| --- | --- | --- |
-| [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | Fast string similarity, one to one or one to many | you want duplicate records, not string scores |
-| [SemHash](https://github.com/MinishLab/semhash) | Semantic deduplication of text datasets | some fields must agree, such as IDs, tenants or environments |
-| [Dedupe](https://github.com/dedupeio/dedupe) | Matching learned from labelled examples | you want results without labelling or training |
-| [Splink](https://github.com/moj-analytical-services/splink) | Probabilistic record linkage at scale, on SQL engines | you want one small wheel, no blocking rules to write, and an index updated and checked record by record |
-
-Against SemHash, with the same model. Speed is that of Univo 1.1.0 and SemHash 0.6.1 on a Ryzen 7 5800X3D (Linux), each at the threshold that finds the planted duplicates best. The other SemHash figures are those of 0.5.0:
-
-| | Univo | SemHash |
-| --- | --- | --- |
-| Compare 100,000 synthetic names by meaning | **0.52 s**, 184 MiB | 4.0 s, 468 MiB |
-| Organization aliases (ROR), test precision / recall | **62.5% / 32.1%** | 48.0% / 30.1% |
-| Structured records: forbidden matches, of 44 | **0** | 35 |
-| Installed size, macOS arm64 | **5 MiB**, 1 package | 64 MiB, 30 packages |
-
-Univo's search is exact; SemHash's index is approximate. On names alone, neither tool is precise enough to merge automatically, so Univo returns scored candidates, not decisions. `find` and `group` on more than 1,000 records with a semantic field in one partition need a larger `max_semantic_comparisons`, as in the timing above. Method and every result: [benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md).
-
-The default model loads in about 10 ms and adds 20 MiB of memory, a fifth of 1.0.1's 111 MiB.
-
-## Documentation
-
-[Website](https://leopoldch.github.io/univo/) · [Guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md) · [API](https://github.com/leopoldch/univo/blob/main/docs/reference/api.md) · [Benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md) · [Architecture](https://github.com/leopoldch/univo/tree/main/docs/design) · [All docs](https://github.com/leopoldch/univo/tree/main/docs)
+MIT
