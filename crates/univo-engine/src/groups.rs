@@ -101,6 +101,11 @@ struct Conservative {
     group_of: HashMap<usize, usize>,
 }
 
+/// Orders groups by their first member, for both reports: compiled once.
+pub(crate) fn by_first(groups: &mut [Group]) {
+    groups.sort_unstable_by_key(|group| group.members[0]);
+}
+
 impl SearchIndex {
     /// Exact and conservative groups of the active records.
     ///
@@ -142,7 +147,7 @@ impl SearchIndex {
                 probability: None,
             })
             .collect();
-        report.groups.sort_unstable_by_key(|group| group.members[0]);
+        by_first(&mut report.groups);
         report.qualifying_pairs = edges.len();
         report.split_pairs = edges
             .keys()

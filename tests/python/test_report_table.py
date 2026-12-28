@@ -144,6 +144,8 @@ def test_a_report_is_the_object_it_was() -> None:
     assert isinstance(report.matches, tuple)
     assert repr(make()) == repr(report)
     assert repr(report).startswith("Report(matches=(Match(left_id='r0'")
+    assert "matches" in dir(make())
+    assert "_found" not in dir(make())
     assert dataclasses.asdict(make()) == dataclasses.asdict(report)
     assert dataclasses.replace(make(), processed=0).matches == report.matches
     with pytest.raises(dataclasses.FrozenInstanceError):

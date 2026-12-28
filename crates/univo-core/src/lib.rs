@@ -22,6 +22,7 @@ mod semantic;
 pub mod snapshot;
 mod value;
 mod weights;
+mod within;
 
 pub use acronym::{
     ACRONYM_SIMILARITY, AcronymKeys, MAX_ACRONYM_CHARS, MIN_ACRONYM_CHARS, acronym,
@@ -62,6 +63,7 @@ pub use value::{DuplicateKey, Finite, Lookup, Map, Value};
 pub use weights::{
     CLOSE_SIMILARITY, FieldWeights, Fit, LEVELS, Level, PARTIAL_SIMILARITY, Weights,
 };
+pub use within::{WordSequence, held_words, word_runs, word_sequence};
 
 /// Version of the Univo core, shared by every binding.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

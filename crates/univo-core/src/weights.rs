@@ -62,6 +62,15 @@ const AGREED: f64 = 1.25;
 /// Largest change of a parameter at which the rounds stop.
 const CONVERGED: f64 = 1e-6;
 
+/// How far labels are expected to correct the weight of a level, in natural
+/// units: about a bit and a half. Chosen on validation data, as the next one: see
+/// `docs/design/labels.md`.
+const LEVEL_SPREAD: f64 = 1.0;
+/// The same for the prior: about three bits.
+const PRIOR_SPREAD: f64 = 2.0;
+/// Rounds to find the corrections, at most.
+const CORRECTION_ROUNDS: usize = 5_000;
+
 /// How alike the two values of a field are: the same value, or a
 /// similarity of at least [`CLOSE_SIMILARITY`], of at least
 /// [`PARTIAL_SIMILARITY`], or less.
@@ -100,7 +109,8 @@ impl Level {
         level.map_or(0, |level| level as u8 + 1)
     }
 
-    fn from_code(code: u8) -> Option<Self> {
+    /// The level of a code of [`Self::code`].
+    pub fn from_code(code: u8) -> Option<Self> {
         Self::ALL.get(usize::from(code).checked_sub(1)?).copied()
     }
 
@@ -119,6 +129,9 @@ pub struct FieldWeights {
     /// Bits each level adds to a pair, `log2(m / u)` where the level was
     /// observed often enough.
     pub bits: [f64; LEVELS],
+    /// Bits that labels add to an equal value weighed by its frequency, which
+    /// `bits` does not describe; 0 without labels.
+    pub labelled: f64,
 }
 
 impl FieldWeights {
@@ -143,7 +156,7 @@ impl FieldWeights {
         let index = level as usize;
         match (level, frequency) {
             (Level::Equal, Some(frequency)) if self.m[index] > 0.0 => {
-                (self.m[index] / frequency.clamp(1e-9, 1.0)).log2()
+                (self.m[index] / frequency.clamp(1e-9, 1.0)).log2() + self.labelled
             }
             _ => self.bits[index],
         }
@@ -170,6 +183,9 @@ pub struct Fit {
     /// Whether the class that agrees does so on hardly more than one field:
     /// the weights then describe records that share a value, not entities.
     pub one_field: bool,
+    /// Pairs labelled as one entity that these weights, before labels correct
+    /// them, give less than one chance in a thousand.
+    pub unlikely: usize,
 }
 
 impl Weights {
@@ -221,7 +237,12 @@ impl Weights {
                         bits[level + 1]
                     };
                 }
-                FieldWeights { m, u, bits }
+                FieldWeights {
+                    m,
+                    u,
+                    bits,
+                    labelled: 0.0,
+                }
             })
             .collect();
         let matches = classes.share * exact(rows);
@@ -240,14 +261,180 @@ impl Weights {
                 share: classes.share,
                 rounds: classes.rounds,
                 one_field: classes.one_field(),
+                unlikely: 0,
             },
         )
+    }
+
+    /// Corrects the weights by pairs labelled as one entity or not, starting
+    /// from those already learned.
+    ///
+    /// `rows` holds the codes of each pair, one after the other, `bits` what
+    /// it weighs before the prior and `same` its label. Each level of each
+    /// field, and the prior, get a correction: the one that makes the labels
+    /// most likely while staying small, as a logistic regression with a
+    /// normal prior around no correction does. A few labels move the levels
+    /// they show, and a level no label shows keeps its weight. A value that
+    /// differs never becomes evidence for one entity.
+    ///
+    /// The result does not depend on how the pairs were chosen, as long as
+    /// their labels did not choose them.
+    ///
+    /// # Panics
+    ///
+    /// When `rows`, `bits` and `same` do not agree on their sizes.
+    pub fn correct(&mut self, rows: &[u8], bits: &[f64], same: &[bool]) {
+        let fields = self.fields.len();
+        assert!(
+            bits.len() == same.len() && rows.len() == bits.len() * fields,
+            "rows of {fields} codes, one weight and one label each"
+        );
+        // The levels met, each with its place among the corrections; the
+        // prior comes first.
+        let mut places = vec![None; fields * LEVELS];
+        let mut met = vec![usize::MAX];
+        let mut seen: Vec<Vec<usize>> = rows
+            .chunks_exact(fields)
+            .map(|row| {
+                let levels = row.iter().enumerate().filter(|(_, code)| **code > 0);
+                let levels = levels.map(|(field, &code)| {
+                    let level = field * LEVELS + usize::from(code) - 1;
+                    *places[level].get_or_insert_with(|| {
+                        met.push(level);
+                        met.len() - 1
+                    })
+                });
+                std::iter::once(0).chain(levels).collect()
+            })
+            .collect();
+        let mut start: Vec<f64> = bits
+            .iter()
+            .map(|bits| (bits + self.prior) * std::f64::consts::LN_2)
+            .collect();
+        // What a difference may gain at most. One that would gain more is set
+        // there, and the others are sought again with it.
+        let most: Vec<f64> = met
+            .iter()
+            .map(|&level| match self.fields.get(level / LEVELS) {
+                Some(field) if level % LEVELS == Level::Different as usize => {
+                    (-field.bits[Level::Different as usize]).max(0.0) * std::f64::consts::LN_2
+                }
+                _ => f64::INFINITY,
+            })
+            .collect();
+        let mut set = vec![None; met.len()];
+        let corrected = loop {
+            let found = corrections(&seen, &start, same, met.len());
+            let over = |&place: &usize| set[place].is_none() && found[place] > most[place];
+            let over: Vec<usize> = (1..met.len()).filter(over).collect();
+            if over.is_empty() {
+                break found
+                    .into_iter()
+                    .zip(set)
+                    .map(|(found, set)| set.unwrap_or(found));
+            }
+            for place in over {
+                set[place] = Some(most[place]);
+                for (places, start) in seen.iter_mut().zip(&mut start) {
+                    if let Some(at) = places.iter().position(|&held| held == place) {
+                        places.swap_remove(at);
+                        *start += most[place];
+                    }
+                }
+            }
+        };
+        for (&level, correction) in met.iter().zip(corrected) {
+            let correction = correction / std::f64::consts::LN_2;
+            let Some(field) = self.fields.get_mut(level / LEVELS) else {
+                self.prior += correction;
+                continue;
+            };
+            field.bits[level % LEVELS] += correction;
+            if level % LEVELS == Level::Equal as usize {
+                field.labelled += correction;
+            }
+        }
     }
 
     /// The probability that a pair weighing `bits` in all is one entity.
     pub fn probability(&self, bits: f64) -> f64 {
         1.0 / (1.0 + (-(bits + self.prior)).exp2())
     }
+}
+
+/// The corrections of [`Weights::correct`], in natural units: `seen` holds the
+/// places each pair adds up, below `size`, the prior at 0, and `start` what the
+/// pair weighs without them.
+///
+/// Every step goes down a parabola that lies above what is minimised, whose
+/// curvature is at most a quarter of the pairs that share two places: each
+/// one improves it, and no search along a line is needed.
+fn corrections(seen: &[Vec<usize>], start: &[f64], same: &[bool], size: usize) -> Vec<f64> {
+    let held: Vec<f64> = (0..size)
+        .map(|place| {
+            let spread = if place == 0 {
+                PRIOR_SPREAD
+            } else {
+                LEVEL_SPREAD
+            };
+            1.0 / (spread * spread)
+        })
+        .collect();
+    // The lower half of the curvature, then its Cholesky factor in place.
+    let mut factor = vec![0.0f64; size * size];
+    for places in seen {
+        for &a in places {
+            for &b in places {
+                factor[a * size + b] += 0.25;
+            }
+        }
+    }
+    for a in 0..size {
+        factor[a * size + a] += held[a];
+        for b in 0..=a {
+            let known: f64 = (0..b)
+                .map(|c| factor[a * size + c] * factor[b * size + c])
+                .sum();
+            let left = factor[a * size + b] - known;
+            factor[a * size + b] = if a == b {
+                left.sqrt()
+            } else {
+                left / factor[b * size + b]
+            };
+        }
+    }
+    let mut found = vec![0.0f64; size];
+    for _ in 0..CORRECTION_ROUNDS {
+        let mut step: Vec<f64> = found
+            .iter()
+            .zip(&held)
+            .map(|(at, held)| at * held)
+            .collect();
+        for ((places, start), &same) in seen.iter().zip(start).zip(same) {
+            let logit = start + places.iter().map(|&place| found[place]).sum::<f64>();
+            let error = 1.0 / (1.0 + (-logit).exp()) - f64::from(u8::from(same));
+            for &place in places {
+                step[place] += error;
+            }
+        }
+        for a in 0..size {
+            let known: f64 = (0..a).map(|c| factor[a * size + c] * step[c]).sum();
+            step[a] = (step[a] - known) / factor[a * size + a];
+        }
+        for a in (0..size).rev() {
+            let known: f64 = (a + 1..size).map(|c| factor[c * size + a] * step[c]).sum();
+            step[a] = (step[a] - known) / factor[a * size + a];
+        }
+        let mut moved = 0.0f64;
+        for (at, step) in found.iter_mut().zip(&step) {
+            *at -= step;
+            moved = moved.max(step.abs());
+        }
+        if moved < CONVERGED {
+            break;
+        }
+    }
+    found
 }
 
 /// The candidates as two classes, by expectation maximisation.
@@ -748,5 +935,115 @@ mod tests {
                 .flat_map(|field| field.bits)
                 .all(f64::is_finite)
         );
+    }
+
+    /// The probability of the pair of `row`, without frequencies.
+    fn probability_of(weights: &Weights, row: &[u8]) -> f64 {
+        weights.probability(row_bits(weights, row))
+    }
+
+    fn row_bits(weights: &Weights, row: &[u8]) -> f64 {
+        let fields = row.iter().zip(&weights.fields);
+        fields
+            .filter_map(|(&code, field)| Some(field.weight(Level::from_code(code)?, None)))
+            .sum()
+    }
+
+    /// Three fields, the second one saying the same as the first: pairs that
+    /// agree on both weigh too much.
+    fn overconfident() -> Weights {
+        let field = |bits: [f64; LEVELS]| FieldWeights {
+            m: [0.7, 0.1, 0.1, 0.1],
+            u: [0.01, 0.01, 0.01, 0.97],
+            bits,
+            labelled: 0.0,
+        };
+        Weights {
+            fields: vec![
+                field([6.0, 5.0, 3.0, -3.0]),
+                field([6.0, 5.0, 3.0, -3.0]),
+                field([6.0, 5.0, 3.0, -3.0]),
+            ],
+            prior: -7.0,
+        }
+    }
+
+    #[test]
+    fn labels_correct_the_levels_they_show_and_no_other() {
+        let before = overconfident();
+        // Agreeing on the first two fields only is not being one entity.
+        let rows = [[1, 1, 4], [1, 1, 4], [1, 1, 4], [1, 1, 1], [1, 4, 1]];
+        let same = [false, false, false, true, true];
+        let bits: Vec<f64> = rows.iter().map(|row| row_bits(&before, row)).collect();
+        let mut after = before.clone();
+        after.correct(rows.as_flattened(), &bits, &same);
+        for (row, same) in rows.iter().zip(same) {
+            assert_eq!(
+                probability_of(&after, row) >= 0.5,
+                same,
+                "{row:?} {after:?}"
+            );
+        }
+        assert!(probability_of(&before, &[1, 1, 4]) > 0.75);
+        // No label shows a close or partial value.
+        for (new, old) in after.fields.iter().zip(&before.fields) {
+            assert_eq!(new.bits[1..3], old.bits[1..3]);
+            // The same correction whether the frequency is known or not.
+            let shift = new.bits[0] - old.bits[0];
+            assert!((new.labelled - shift).abs() < 1e-12);
+            let known = |field: &FieldWeights| field.weight(Level::Equal, Some(0.01));
+            assert!((known(new) - known(old) - shift).abs() < 1e-9);
+        }
+        let mut unlabelled = before.clone();
+        unlabelled.correct(&[], &[], &[]);
+        assert_eq!(unlabelled, before);
+    }
+
+    #[test]
+    fn corrections_are_where_nothing_improves() {
+        // The gradient of the penalized likelihood is zero, on labels drawn
+        // against what the weights say.
+        let (codes, same) = candidates(300, 5, 0.4, 23);
+        let seen: Vec<Vec<usize>> = codes
+            .as_chunks::<5>()
+            .0
+            .iter()
+            .map(|row| {
+                let levels = row.iter().enumerate().filter(|(_, code)| **code > 0);
+                let places = levels.map(|(field, &code)| field * 4 + usize::from(code));
+                std::iter::once(0).chain(places).collect()
+            })
+            .collect();
+        let start: Vec<f64> = (0u32..300).map(|row| f64::from(row % 7) - 3.0).collect();
+        let found = corrections(&seen, &start, &same, 21);
+        for place in 0..21 {
+            let spread = if place == 0 {
+                PRIOR_SPREAD
+            } else {
+                LEVEL_SPREAD
+            };
+            let mut slope = found[place] / (spread * spread);
+            for ((places, start), &same) in seen.iter().zip(&start).zip(&same) {
+                if places.contains(&place) {
+                    let logit = start + places.iter().map(|&at| found[at]).sum::<f64>();
+                    slope += 1.0 / (1.0 + (-logit).exp()) - f64::from(u8::from(same));
+                }
+            }
+            assert!(slope.abs() < 1e-3, "{place}: {slope}");
+        }
+    }
+
+    #[test]
+    fn a_difference_never_becomes_evidence() {
+        // Every labelled pair is one entity and differs on the last field.
+        let mut weights = overconfident();
+        weights.fields[2].bits[3] = -0.5;
+        let rows = [[1, 4, 4]; 40];
+        let bits: Vec<f64> = rows.iter().map(|row| row_bits(&weights, row)).collect();
+        weights.correct(rows.as_flattened(), &bits, &[true; 40]);
+        assert!(weights.fields[2].bits[3].abs() < 1e-9, "{weights:?}");
+        assert!(weights.fields[1].bits[3] <= 1e-9);
+        // What it could not gain, the others did.
+        assert!(probability_of(&weights, &rows[0]) > 0.8, "{weights:?}");
     }
 }

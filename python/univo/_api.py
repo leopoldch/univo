@@ -12,6 +12,8 @@ from univo import _univo
 from univo.errors import UnivoError
 
 RecordId = str | int
+#: Two records by ID, and whether they are one entity.
+Label = tuple[RecordId, RecordId, bool]
 #: How `Finder.merge` keeps one value of a field, by name or by a function of
 #: the values that are not missing.
 MergeRule = (
@@ -98,6 +100,13 @@ class Schema:
 # Candidate pairs below which learned weights are reported as unreliable.
 _LEARNABLE_PAIRS = 200
 
+# Labels that all say one entity, from which this is reported.
+_ONE_SIDED = 10
+
+# Labels left out, of one entity, and of two.
+_LabelsUse = tuple[int, int, int]
+_NO_LABELS: _LabelsUse = (0, 0, 0)
+
 
 @dataclass(frozen=True)
 class Match:
@@ -157,6 +166,9 @@ class Report:
             # Threads that read it together get the same tuple.
             return self.__dict__.setdefault("matches", found.build(Match))
 
+    def __dir__(self) -> list[str]:
+        return sorted({*super().__dir__(), "matches"} - {"_found"})
+
     def __getstate__(self) -> dict[str, object]:
         state = {**self.__dict__, "matches": self.matches}
         state.pop("_found", None)
@@ -167,7 +179,9 @@ class Report:
         found: _univo.Matches | None = self.__dict__.get("_found")
         if found is None:
             raise _univo.invalid_option(
-                "report", "a report as a Finder returned it, not a copy, to make a table"
+                "report",
+                "a report as a Finder returned it, not a copy, to make a table: filter the "
+                "table instead",
             )
         return found.stream()
 
@@ -451,14 +465,19 @@ class Finder:
         max_entries: int | None = None,
         exhaustive: bool = False,
         min_probability: float | None = None,
+        labels: Iterable[Label] = (),
     ) -> Report:
         """Report unordered pairs from a temporary dataset, without storing it.
 
         With ``min_probability``, pairs are decided by weights learned from
         ``records`` themselves, without labels: each match then has a
-        ``probability``, and ``min_score`` is not used.
+        ``probability``, and ``min_score`` is not used. ``labels``, pairs
+        known to be one entity or not, correct those weights: ``suggest``
+        gives the most useful pairs to label.
         """
-        return self._pairs((records,), min_score, limit, max_entries, exhaustive, min_probability)
+        return self._pairs(
+            (records,), min_score, limit, max_entries, exhaustive, min_probability, labels
+        )
 
     def link(
         self,
@@ -470,6 +489,7 @@ class Finder:
         max_entries: int | None = None,
         exhaustive: bool = False,
         min_probability: float | None = None,
+        labels: Iterable[Label] = (),
     ) -> Report:
         """Report pairs of a record of ``left`` and one of ``right``, storing neither.
 
@@ -478,8 +498,32 @@ class Finder:
         ``right_id`` one of ``right``. Options are those of ``find``.
         """
         return self._pairs(
-            (left, right), min_score, limit, max_entries, exhaustive, min_probability
+            (left, right), min_score, limit, max_entries, exhaustive, min_probability, labels
         )
+
+    def suggest(
+        self,
+        records: Iterable[object] | _Table,
+        right: Iterable[object] | _Table | None = None,
+        *,
+        limit: int = 10,
+        labels: Iterable[Label] = (),
+    ) -> Report:
+        """The pairs of ``records`` whose labels would teach the most.
+
+        Weights are learned from the records and ``labels`` as in ``find``;
+        the pairs they are least certain of come first, without those already
+        labelled. Say whether each is one entity, add the answers to
+        ``labels``, and ask again or call ``find``, ``link`` or ``group``.
+        With ``right``, pairs are those ``link`` would report. Nothing is
+        stored, and a suggested pair is a question, not a match.
+        """
+        self._validate_options(1.0, limit, None)
+        index, stored = self._indexed((records,) if right is None else (records, right), False)
+        used = index.set_labels(self._labels(labels, True))
+        result = index.suggest(limit, self._max_semantic_comparisons)
+        result["generation"] = 0 if stored is None else stored.stats()["generation"]
+        return self._report(result, False, used)
 
     def _pairs(
         self,
@@ -489,8 +533,30 @@ class Finder:
         max_entries: int | None,
         exhaustive: bool,
         min_probability: float | None,
+        labels: Iterable[Label],
     ) -> Report:
         """The report of one source, or of two to link."""
+        min_score = self._validate_options(min_score, limit, max_entries)
+        self._check_probability(min_probability)
+        labels = self._labels(labels, min_probability is not None)
+        index, stored = self._indexed(sources, exhaustive)
+        budgets = (self._max_exhaustive_pairs, self._max_semantic_comparisons)
+        entries = self._entries(max_entries)
+        used = _NO_LABELS
+        if min_probability is None:
+            result = index.find(min_score, limit, entries, exhaustive, budgets)
+        else:
+            used = index.set_labels(labels)
+            result = index.find_weighted(
+                float(min_probability), limit, entries, exhaustive, budgets
+            )
+        result["generation"] = 0 if stored is None else stored.stats()["generation"]
+        return self._report(result, exhaustive, used)
+
+    def _indexed(
+        self, sources: tuple[Iterable[object] | _Table, ...], exhaustive: bool
+    ) -> tuple[_univo.Index, _univo.Index | None]:
+        """A temporary index of one source, or of two to link, and the stored one."""
         for name, records in zip(("left", "right"), sources, strict=False):
             try:
                 _check_records(records)
@@ -498,8 +564,6 @@ class Finder:
                 if len(sources) == 2:
                     error.add_note(f"In the records of {name}.")
                 raise
-        min_score = self._validate_options(min_score, limit, max_entries)
-        self._check_probability(min_probability)
         with self._lock:
             index = self._new_index(exhaustive=exhaustive, temporary=True)
             stored = self._index
@@ -514,16 +578,7 @@ class Finder:
                 except UnivoError as error:
                     error.add_note(f"In the records of {name}.")
                     raise
-        budgets = (self._max_exhaustive_pairs, self._max_semantic_comparisons)
-        entries = self._entries(max_entries)
-        if min_probability is None:
-            result = index.find(min_score, limit, entries, exhaustive, budgets)
-        else:
-            result = index.find_weighted(
-                float(min_probability), limit, entries, exhaustive, budgets
-            )
-        result["generation"] = 0 if stored is None else stored.stats()["generation"]
-        return self._report(result, exhaustive)
+        return index, stored
 
     def group(
         self,
@@ -535,6 +590,7 @@ class Finder:
         max_entries: int | None = None,
         exhaustive: bool = False,
         min_probability: float | None = None,
+        labels: Iterable[Label] = (),
     ) -> Groups:
         """Group a temporary dataset, without storing it.
 
@@ -547,17 +603,16 @@ class Finder:
         learned from ``records`` as in ``find``; ``min_score`` is not used.
         A pair reaching the minimum joins the groups of its records, unless
         the pairs across them are unlikely on average or one is vetoed.
+        ``labels`` correct the weights, as in ``find``.
         """
-        _check_records(records)
         self._check_probability(min_probability)
         min_score = self._validate_options(min_score, 0, max_entries)
         for name, value in (("max_group_size", max_group_size), ("max_pairs", max_pairs)):
             if type(value) is not int or not 0 <= value <= 2**63 - 1:
                 raise _univo.invalid_option(name, "an integer in [0, 2**63 - 1]")
-        with self._lock:
-            index = self._new_index(exhaustive=exhaustive, temporary=True)
-        budget = self._max_semantic_comparisons if self._ann and not exhaustive else None
-        index.add(records, budget)
+        labels = self._labels(labels, min_probability is not None)
+        index, _ = self._indexed((records,), exhaustive)
+        used = index.set_labels(labels) if labels else _NO_LABELS
         raw = index.groups(
             min_score,
             self._entries(max_entries),
@@ -583,7 +638,7 @@ class Finder:
                     "or max_group_size is reached."
                 )
             )
-        warnings += self._learning_warnings(raw)
+        warnings += self._learning_warnings(raw, used)
         weights = raw.get("weights")
         return Groups(
             exact=tuple(tuple(group) for group in raw["exact"]),
@@ -667,18 +722,31 @@ class Finder:
             raise _univo.invalid_option("min_probability", "a number in (0, 1]")
 
     @staticmethod
+    def _labels(labels: Iterable[Label], weighted: bool) -> list[Label]:
+        if isinstance(labels, (str, bytes, Mapping)) or not isinstance(labels, Iterable):
+            raise _univo.invalid_option("labels", "an iterable of (left_id, right_id, same)")
+        labels = list(labels)
+        if labels and not weighted:
+            raise _univo.invalid_option("labels", "used with min_probability")
+        return labels
+
+    @staticmethod
     def _entries(value: int | None) -> int:
         return 2**32 - 1 if value is None else value
 
     @staticmethod
-    def _learning_warnings(result: _univo.RawReport | _univo.RawGroups) -> list[str]:
+    def _learning_warnings(
+        result: _univo.RawReport | _univo.RawGroups, labels: _LabelsUse = _NO_LABELS
+    ) -> list[str]:
         """What to know about a result by learned weights; nothing by score."""
         warnings = []
         if "weights" in result and result.get("learned_from", 0) < _LEARNABLE_PAIRS:
             warnings.append(
                 "Too few candidate pairs to learn weights from; probabilities are unreliable."
             )
-        elif result.get("one_field"):
+        elif result.get("one_field") or (
+            "weights" in result and len(result["weights"]["fields"]) == 1
+        ):
             warnings.append(
                 "The learned weights tell records that share one field, not entities: "
                 "probabilities are unreliable. Add fields, or decide by min_score."
@@ -688,9 +756,29 @@ class Finder:
                 "min_probability is low enough for pairs that agree on no field, which are "
                 "left out: raise it, or use exhaustive=True."
             )
+        left_out, same, different = labels
+        unlikely = result.get("unlikely_labels", 0)
+        if left_out:
+            warnings.append(
+                f"Labels not used: {left_out}. A record is absent (the IDs 1 and '1' are not "
+                "the same), or the two are of different partitions or vetoed."
+            )
+        if unlikely * 2 > same:
+            warnings.append(
+                f"Of {same} pairs labelled as one entity, {unlikely} look like two: check "
+                "that the labels are of these records. Without id_field, IDs are positions, "
+                "which change when a row is added or removed."
+            )
+        elif same >= _ONE_SIDED and not different:
+            warnings.append(
+                f"All {same} labels say one entity, which can push the weights too far: "
+                "label the pairs that suggest returns, with both answers."
+            )
         return warnings
 
-    def _report(self, result: _univo.RawReport, exhaustive: bool) -> Report:
+    def _report(
+        self, result: _univo.RawReport, exhaustive: bool, labels: _LabelsUse = _NO_LABELS
+    ) -> Report:
         warnings = []
         if result["approximate"]:
             warnings.append(
@@ -701,7 +789,7 @@ class Finder:
         if result["output_truncated"]:
             warnings.append("Output limit reached; total_matches includes omitted matches.")
         weights = result.get("weights")
-        warnings += self._learning_warnings(result)
+        warnings += self._learning_warnings(result, labels)
         report = Report(
             weights=None if weights is None else Weights(**weights),
             matches=(),

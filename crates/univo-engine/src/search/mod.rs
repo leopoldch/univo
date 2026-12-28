@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use univo_core::{
     Comparison, Error, FieldKind, PreparedRecord, RecordId, Result, Schema, TextMode,
@@ -115,6 +115,10 @@ pub struct SearchIndex {
     cache: Option<Arc<EmbeddingCache>>,
     /// Slots of each partition, in order.
     pub(crate) partitions: HashMap<u64, Vec<u32>>,
+    /// What reports by learned weights take into account.
+    pub(crate) labels: crate::weighted::Labels,
+    /// The texts that others hold, once a report by learned weights reads them.
+    pub(crate) contained: OnceLock<Vec<crate::weighted::Contained>>,
 }
 
 impl std::fmt::Debug for SearchIndex {
@@ -153,6 +157,9 @@ struct Query<'a> {
     /// candidates, by schema index, when it is not the search's own:
     /// infinite for a field whose lanes propose nothing.
     lanes: Option<&'a [f32]>,
+    /// The texts of each field that others hold, for learned weights: the
+    /// lanes from a partial likeness propose them.
+    contained: &'a [crate::weighted::Contained],
 }
 
 impl Query<'_> {
@@ -239,6 +246,8 @@ impl SearchIndex {
             embedder,
             vectors,
             partitions: HashMap::new(),
+            labels: crate::weighted::Labels::default(),
+            contained: OnceLock::new(),
             cache: None,
         })
     }
@@ -471,6 +480,7 @@ impl SearchIndex {
     /// # Errors
     /// Requires a schema with external IDs.
     pub fn remove(&mut self, ids: &[RecordId]) -> Result<Vec<RecordId>> {
+        self.contained.take();
         self.exact.remove(ids)
     }
 
@@ -525,6 +535,7 @@ impl SearchIndex {
     }
 
     fn update_lanes(&mut self, slots: Range<usize>) -> Result<()> {
+        self.contained.take();
         let store = self.exact.store();
         let added = slots.clone();
         if rayon::current_thread_index().is_some() {
@@ -633,6 +644,7 @@ impl SearchIndex {
             joins: None,
             lists: &[],
             lanes: None,
+            contained: &[],
         };
         self.search_candidates(&query, options)
     }
@@ -676,6 +688,7 @@ impl SearchIndex {
             joins: None,
             lists: &[],
             lanes: None,
+            contained: &[],
         };
         let slots = self
             .partition(query.record)
@@ -764,6 +777,7 @@ impl SearchIndex {
             joins: None,
             lists: &[],
             lanes: None,
+            contained: &[],
         })
     }
 

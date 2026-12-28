@@ -105,7 +105,7 @@ When no field gives evidence the score is absent, never 1. Coverage tells how mu
 
 The score is a mean: every field counts the same whatever its values, and a difference only lowers it a little. With `min_probability`, `find` instead weighs each field's similarity by what it says in these records, as probabilistic record linkage does ([Fellegi and Sunter, 1969](https://doi.org/10.1080/01621459.1969.10501049)). Nothing is labelled: the weights come from the records of the report.
 
-- **Levels.** Two values are `equal` when they are the same value, `close` at a similarity of at least 0.88, `partial` at 0.7 or more, and `different` below. Two objects whose shared keys agree, or two texts a model cannot tell apart, are close, not equal: a pair then weighs the same whichever record comes first. A field without evidence adds nothing, as in the score.
+- **Levels.** Two values are `equal` when they are the same value, `close` at a similarity of at least 0.88, `partial` at 0.7 or more or when one text [holds the words of the other](#held-words), and `different` below. Two objects whose shared keys agree, or two texts a model cannot tell apart, are close, not equal: a pair then weighs the same whichever record comes first. A field without evidence adds nothing, as in the score.
 - **Chance, `u`.** How often a level occurs between two different entities: counted over a million pairs of one partition taken at random, every pair when there are fewer.
 - **Common values.** For equal values, the share of the other records holding that value replaces `u`: sharing a rare surname weighs more than sharing a common one.
 - **Inside an entity, `m`.** How often a level occurs between two records of one entity. The candidates of at most 1,024 records, those a search of each field finds in at most 4,096 entries, are counted by combination of levels, whatever their number, and split in two classes by expectation maximisation: the class that agrees gives `m`. That class starts as one candidate in a thousand, so that a common value, which proposes thousands of unrelated pairs in a large index, is not taken for it. With one field, or one combination of levels, nothing tells two classes apart, and it starts at three in ten. When the class found agrees on hardly more than one field (fewer than 1.25 on average), the two classes tell a common value from the rest, not entities: a table with one of seven cities in each record does that. The classes are then sought again with the other one held at `u`, beside every pair the candidates were drawn from. If that finds no more, the first weights are kept and the report warns. Above 1,024 records those learned from are drawn with a fixed seed, each with the same chance: the same records give the same weights, and the order they are stored in does not choose which pairs are learned from.
@@ -114,11 +114,24 @@ The score is a mean: every field counts the same whatever its values, and a diff
 
 **Two sources.** `link` counts chance over pairs across the sources, learns from the candidates that the records of the smaller source have in the other, and its prior is that of such a pair. How common a value is counts both sources together.
 
+**Labels.** Pairs known to be one entity or not can correct the bits of each level and the prior ([labels](../design/labels.md)). Without labels, nothing is corrected.
+
 **What it assumes.** Fields are taken as independent given that two records are, or are not, one entity. Two fields that always agree together, such as a name and a full name, are counted twice: compare one of them. An email made from the name and compared as text counts it twice too: compare it with `Exact()`. The probability is the model's own, not a guarantee. Against labels on the 50,000 persons of the [record benchmark](../benchmarks.md#record-datasets), pairs given 0.9 to 0.99 are true 96.0 times in 100, and pairs given 0.5 to 0.9, 0.73 on average, are true 79 times in 100.
 
 **Candidates.** A pair is weighed when a field is at least `partial`, or an exact value is equal, whatever its score. Common values and loose likenesses propose most pairs, so each record leaves some out, at the least expected cost ([pairs by value](../design/search.md#pairs-by-value)), as long as everything left out, with what different fields can add, weighs less than a pair needs to reach `min_probability`. A pair that reaches it then agrees on something that is still read: none is lost, which a test checks against reading everything. The exception is a `min_probability` so low that a pair which agrees on nothing reaches it: a few percent usually, one half or more when the fields say little. The report then has a warning, and only `exhaustive=True` returns those pairs.
 
 **Hard rules stay.** Partitions and vetoes apply before any weight: a vetoed pair is never returned.
+
+### Held words
+
+One source writes "3393 Peachtree Rd.", another "3393 Peachtree Rd., Lenox Square Mall"; one "Four Seasons", another "Four Seasons Grill Room". Most of the longer text is missing from the shorter one, so their similarity is low, and the score reads it as it is. Learned weights can do better, because they measure how often this happens between two entities by chance, and between two records of one: such a pair of texts is at least `partial`.
+
+- **The rule.** The words of one text, its runs of letters and digits, follow each other in the same order among those of the other, which has more words. The shorter one has 3 letters or digits at least, and a word other than an article, a preposition or a conjunction. The longer one has at most 16 words.
+- **Where.** Lexical and hybrid texts. The edit mode counts edits and nothing else, and a semantic field has its cosine.
+- **What does not change.** No similarity, score, signal nor `min_score` report: `SCORING_VERSION` stays 4. `field_scores` still shows the low similarity, and `field_weights` the bits of a partial likeness.
+- **Not for common texts.** The words count only when at most 20 records of the partition hold them, as their whole text or in a longer one. One more record can therefore take such a likeness away. Two persons who are both "Mary", one "Mary Barrie", share a common first name and nothing more: such a pair stays `different`. "New York" and "New York City" stay so too, where many records name either.
+- **Only where the other fields confirm it.** "Acme Holdings" may be another company than "Acme", and the text does not tell. The weights are first learned as if such texts were different. The rule stays in a field only if these weights, without that field, give its pairs a probability of 0.1 or more on average, over the records learned from. Company names with nothing but a city never pass; with a phone or a street that copies share, they do, and that field then weighs against a subsidiary. Elsewhere, the report is the one without the rule.
+- **It depends on the other records,** as the weight of an equal value does.
 
 ## Explanations
 
@@ -134,6 +147,8 @@ The comparison lists, for each field in schema order, its similarity, its signal
 - `crates/univo-core/tests/semantic_comparison.rs`: cosine and clamping, no evidence without both embeddings, lexical and hybrid fields unaffected by embeddings.
 - `crates/univo-core/tests/object_comparison.rs`: nested nulls are unknown, nested differences veto, one-sided keys lower the coverage, objects of unknown values give no evidence, empty objects are equal.
 - `crates/univo-core/tests/lexical_properties.rs`: edit similarity and trigram Jaccard against naive reference implementations; for the edit mode, texts of up to 300 characters and up to 90 edits, with every limit around their distance.
+- `crates/univo-core/src/within.rs`: held words, whole words only and in order, and the hashes that find exactly the pairs the text rule accepts.
+- `crates/univo-engine/src/weighted/held.rs`: subsidiaries are not matched with their company, with or without a phone; longer names are, when a phone confirms them; the partitions of a table do not change each other's matches.
 - `crates/univo-core/src/acronym.rs`: acronyms and initials, skipped words, case and accents, the 20-space limit, and prepared hashes that select exactly the pairs the text rule accepts.
 - Release budgets: one million comparisons of standard records in 550 ms (311 ms measured at first, 333 ms with acronym evidence) and of configurations with nested parameters in 250 ms (143 ms, then 158 ms).
 
