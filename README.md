@@ -84,15 +84,15 @@ Without `model`, Univo uses its 15 MB multilingual default. The model downloads 
 
 ## Why Univo
 
-- **Your tables.** pandas, Polars, PyArrow and DuckDB, read directly, with none of them required, and a report is a table for them too: `pl.DataFrame(report)` (new after 1.0.2).
+- **Your tables.** pandas, Polars, PyArrow and DuckDB, read directly, with none of them required, and a report is a table for them too: `pl.DataFrame(report)` (new in 1.1.0).
 - **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
-- **Two lists, too.** `link(left, right)` finds the records of one in the other ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#link-two-lists), new after 1.0.2).
-- **Probabilities without labels.** `find(records, min_probability=0.9)` learns from the records what each field is worth, and `group(records, min_probability=0.9)` proposes entities ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#decide-by-probability), new after 1.0.2). A few yes or no answers can correct it: `suggest` picks the questions.
-- **One record for each group.** `merge(records, groups)` proposes it by rules you choose, with the source of each value, and changes nothing ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#one-record-for-each-group), new after 1.0.2).
-- **A schema to start from.** `suggest_schema(table)` reads your columns and prints the schema it proposes, as code to edit ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#start-from-a-suggested-schema), new after 1.0.2).
+- **Two lists, too.** `link(left, right)` finds the records of one in the other ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#link-two-lists), new in 1.1.0).
+- **Probabilities without labels.** `find(records, min_probability=0.9)` learns from the records what each field is worth, and `group(records, min_probability=0.9)` proposes entities ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#decide-by-probability), new in 1.1.0). A few yes or no answers can correct it: `suggest` picks the questions.
+- **One record for each group.** `merge(records, groups)` proposes it by rules you choose, with the source of each value, and changes nothing ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#one-record-for-each-group), new in 1.1.0).
+- **A schema to start from.** `suggest_schema(table)` reads your columns and prints the schema it proposes, as code to edit ([guide](https://github.com/leopoldch/univo/blob/main/docs/guide.md#start-from-a-suggested-schema), new in 1.1.0).
 - **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
 - **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.
-- **Fast, exact by default, and light.** 100,000 names deduplicated by meaning in 4.5 s on an Apple M2 (1.0.2). Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.0 to 2.3 MiB (1.0.2), no Python dependency.
+- **Fast, exact by default, and light.** 100,000 names compared by meaning in 0.52 s on a Ryzen 7 5800X3D. Search is exact by default, with explicit limits and optional approximate retrieval. One wheel of 2.4 to 2.6 MiB, no Python dependency.
 
 ## New records as they arrive
 
@@ -129,14 +129,14 @@ Times depend on your data: they grow with the records of a partition and with th
 | [Dedupe](https://github.com/dedupeio/dedupe) | Matching learned from labelled examples | you want results without labelling or training |
 | [Splink](https://github.com/moj-analytical-services/splink) | Probabilistic record linkage at scale, on SQL engines | you want one small wheel, no blocking rules to write, and an index updated and checked record by record |
 
-Univo 1.0.2 against SemHash 0.5.0, with the same model, on an Apple M2 on mains power. SemHash 0.6.1 is out and faster: on a Ryzen 7 5800X3D it takes 4.0 s for these names, less than the 6.3 s of Univo 1.0.2. The quality rows have not been measured again:
+Against SemHash, with the same model. Speed is that of Univo 1.1.0 and SemHash 0.6.1 on a Ryzen 7 5800X3D (Linux), each at the threshold that finds the planted duplicates best. The other SemHash figures are those of 0.5.0:
 
 | | Univo | SemHash |
 | --- | --- | --- |
-| Deduplicate 100,000 names, semantic | **4.4–4.6 s**, 197 MiB | 7.8–8.3 s, 489 MiB |
+| Compare 100,000 synthetic names by meaning | **0.52 s**, 184 MiB | 4.0 s, 468 MiB |
 | Organization aliases (ROR), test precision / recall | **62.5% / 32.1%** | 48.0% / 30.1% |
 | Structured records: forbidden matches, of 44 | **0** | 35 |
-| Installed size, macOS arm64 | **4 MiB**, 1 package | 64 MiB, 30 packages |
+| Installed size, macOS arm64 | **5 MiB**, 1 package | 64 MiB, 30 packages |
 
 Univo's search is exact; SemHash's index is approximate. On names alone, neither tool is precise enough to merge automatically, so Univo returns scored candidates, not decisions. `find` and `group` on more than 1,000 records with a semantic field in one partition need a larger `max_semantic_comparisons`, as in the timing above. Method and every result: [benchmarks](https://github.com/leopoldch/univo/blob/main/docs/benchmarks.md).
 

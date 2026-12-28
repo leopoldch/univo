@@ -1,6 +1,6 @@
 # Suggested schema
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `suggest_schema` reads a table once and proposes which columns to compare, and how. It is a starting point to read and edit, never applied by itself: a Finder still takes the schema you give it.
 

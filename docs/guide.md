@@ -92,7 +92,7 @@ Societe Generale
 
 ### Start from a suggested schema
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 With a table you do not know yet, `suggest_schema` reads it and proposes the fields:
 
@@ -126,7 +126,7 @@ What it prints is code: copy it into your program, then edit it. It knows the sh
 
 ## Copies with typos
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 The default comparison is made for names: it lowers the score of two names that each have a word of their own, since they are often two entities, and compares texts of more than 64 characters by their shared trigrams, of which one typo changes three. To find edited copies of a text, compare by edit distance alone:
 
@@ -155,7 +155,7 @@ print([(match.left_id, match.right_id, round(match.score, 2)) for match in repor
 
 ## Give a table
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `find`, `link`, `group`, `add` and `upsert` also take a table: a pandas or Polars DataFrame, a PyArrow table or a DuckDB relation. Each row is a record, and each column a field:
 
@@ -219,7 +219,7 @@ With several fields, `group(records, min_probability=0.9)` proposes [entities](d
 
 ## One record for each group
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `merge` proposes one record for each group, and says where each value comes from. You choose the groups: those of a report, or the ones you kept after review.
 
@@ -260,7 +260,7 @@ left {'name': ('Ada Lovelase',), 'city': ('Paris',), 'seen': (2019, 2021)}
 
 ## Link two lists
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 `link` finds the records of one list in another: a CRM and a billing export, two catalogues, new leads and known customers. It gives only pairs with one record of each, and takes the options of `find`:
 
@@ -379,7 +379,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 ## Large datasets
 
 - **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. A search by meaning reads every record of its partition: one million names took minutes in a single partition with 1.0.2, and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
-- **Memory.** After 1.0.2, ten million names in one text field take 4.2 GiB when they are synthetic, and up to 7.9 GiB on real place names, which match more ([measured](development/performance.md#ten-million-names)). Records with several fields take about 1 KB each with `min_probability`, besides the table you give: two million fit in 16 GB, ten million do not.
+- **Memory.** Ten million names in one text field take 4.2 GiB when they are synthetic, and up to 7.9 GiB on real place names, which match more ([measured](development/performance.md#ten-million-names)). Records with several fields take about 1 KB each with `min_probability`, besides the table you give: two million fit in 16 GB, ten million do not.
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
 - **Semantic batches.** `find`, `link` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition, or n × m between two lists. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.
@@ -387,7 +387,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 
 ## Decide by probability
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 A score is a mean of field similarities: it ranks pairs, but one threshold rarely fits records whose fields are missing or noisy. With several fields and at least a few hundred records, `find` and `link` can instead learn from the records what each field is worth, without labels, and return probabilities.
 
@@ -417,7 +417,7 @@ Three records are far too few to learn from: use this on a real table.
 
 ### Answer a few questions
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 When you can judge some pairs, a few answers correct the weights. `suggest` picks the pairs that teach the most:
 

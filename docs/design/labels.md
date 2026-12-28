@@ -1,6 +1,6 @@
 # Labels
 
-*New after 1.0.2.*
+*New in 1.1.0.*
 
 [Learned weights](../reference/scoring.md#learned-weights) come from the records alone. When someone can say of a few pairs whether they are one entity, `labels` correct those weights, and `suggest` picks the pairs whose answers teach the most. Without labels, nothing changes: weights, pairs and probabilities are the same to the last bit.
 
