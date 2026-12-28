@@ -42,7 +42,7 @@ Before tagging a release, and 1.0 first of all:
 
 1. **Set the version.** Open a PR that changes `Cargo.toml`, then merge it.
    - Set `version` under `[workspace.package]`, for example `0.1.0`, or `0.1.0-rc.1` for a candidate.
-   - Set the same version in the three `univo-*` entries of `[workspace.dependencies]`.
+   - Set the same version in the `univo-*` entries of `[workspace.dependencies]`.
    - Run `cargo update --workspace` so that `Cargo.lock` follows.
    - PyPI spells the version as PEP 440 requires, for example `0.1.0rc1`.
 2. **Create the release.** On GitHub, open *Releases → Draft a new release*. Create the tag `v0.1.0` on `main` and write the notes.
