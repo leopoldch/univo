@@ -171,7 +171,7 @@ pub(crate) fn child_path(path: &FieldPath, key: &str) -> univo_core::Result<Fiel
     )
 }
 
-fn convert(
+pub(crate) fn convert(
     value: &Bound<'_, PyAny>,
     path: &FieldPath,
     depth: usize,

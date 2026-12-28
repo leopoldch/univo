@@ -251,6 +251,26 @@ Which fields to compare and how. Field paths use dots for nested fields: `"addre
 
 Raises `InvalidSchemaError` when inconsistent. Fields outside the schema are ignored, and records are never modified.
 
+## suggest_schema
+
+```python
+suggest_schema(records) -> SuggestedSchema
+```
+
+Propose a [`Schema`](#schema) from what the columns of `records` hold: an iterable of dicts, or a [table](#tables). The records are read once, without a model, and nothing is stored. Records that are plain texts are refused: they need no schema. New after 1.0.2.
+
+### SuggestedSchema
+
+`print` shows it as code to copy and edit, with the reasons as comments ([rules](../design/suggested-schema.md)).
+
+| Attribute | Meaning |
+| --- | --- |
+| `schema` | The `Schema`: `Text` and `Exact` fields with their defaults, and `id_field` when a column named as an identifier has a different value in every record. |
+| `reasons` | For each field, what its column holds. |
+| `left_out` | For each other column, why it is not compared. |
+
+Raises `InvalidParameterError` when no column can be compared.
+
 ## Text
 
 ```python
@@ -469,6 +489,7 @@ Each change is announced in the [release notes](https://github.com/leopoldch/uni
 - **Scores.** Raising `SCORING_VERSION` changes the scores of some pairs, as version 4 did for names with distinct words. Rankings stay explained; thresholds calibrated on an earlier version should be checked again.
 - **Learned weights.** How `min_probability` reads similarities, learns weights and finds candidates: probabilities and matches may change, as scores do.
 - **Merged records.** Which of several equally common texts `merge` keeps.
+- **Suggested schemas.** The rules of `suggest_schema`: write the schema you chose in your program to keep it.
 - **The default model.** It is pinned by revision and checksums. A new default model is a minor release. Existing snapshots keep the model they were built with: `Finder.load` uses the pinned model recorded in the snapshot, not the current default.
 - **Messages, hints and warning texts.**
 
