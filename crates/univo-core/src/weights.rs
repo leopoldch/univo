@@ -39,7 +39,18 @@ const FLOOR: f64 = 1e-4;
 /// Observations below which a level borrows the weight of the next one.
 const SUPPORT: f64 = 5.0;
 /// Rounds of expectation maximisation at most.
-const ROUNDS: usize = 100;
+const ROUNDS: usize = 500;
+/// Share of the candidates in the class that agrees, before the first round.
+///
+/// Among many records, a common value proposes thousands of unrelated pairs
+/// for each pair of one entity. Were the class sought large at first, the
+/// pairs that share a city would fill it, and the rounds would settle on
+/// telling one common value from another. Starting rare, it holds only the
+/// pairs that agree on more, and grows from there when they are many.
+const RARE: f64 = 0.001;
+/// The same when nothing tells two classes apart, with one field or one
+/// combination of levels: the rounds then hardly move from where they start.
+const UNKNOWN: f64 = 0.3;
 /// Largest change of a parameter at which the rounds stop.
 const CONVERGED: f64 = 1e-6;
 
@@ -238,7 +249,8 @@ impl Classes {
         let mut m = vec![[0.6, 0.2, 0.12, 0.08]; fields];
         let mut other = vec![[0.15, 0.05, 0.2, 0.6]; fields];
         let mut observed = vec![[0.0f64; LEVELS]; fields];
-        let (mut share, mut rounds) = (0.3, 0);
+        let apart = fields > 1 && counts.len() > 1;
+        let (mut share, mut rounds) = (if apart { RARE } else { UNKNOWN }, 0);
         while rows > 0 && rounds < ROUNDS {
             rounds += 1;
             let mut agree = vec![[0.0f64; LEVELS]; fields];
@@ -441,6 +453,48 @@ mod tests {
                 // Agreement adds bits, a difference removes some.
                 assert!(field.bits[0] > 5.0 && field.bits[1] > 5.0 && field.bits[2] > 2.0);
                 assert!(field.bits[3] < -3.0, "{:?}", field.bits);
+            }
+        }
+    }
+
+    #[test]
+    fn common_values_do_not_hide_the_pairs_of_one_entity() {
+        // Pairs of one entity among two million that share a city, a first
+        // name or both, and little else, as in a large file of persons.
+        let chance = [
+            [0.01, 0.0001, 0.004, 0.9859],
+            [0.0003, 0.0001, 0.0005, 0.9991],
+            [0.0001, 0.0001, 0.03, 0.9698],
+            [0.004, 0.0001, 0.0007, 0.9952],
+        ];
+        for entities in [500, 5_000, 50_000] {
+            let (codes, _) = candidates(entities, 4, 1.0, 17);
+            let mut combinations = std::collections::BTreeMap::<[u8; 4], u64>::new();
+            for row in codes.as_chunks::<4>().0 {
+                *combinations.entry(*row).or_default() += 1;
+            }
+            for (row, count) in [
+                ([1, 4, 4, 4], 1_000_000),
+                ([4, 4, 4, 1], 900_000),
+                ([4, 4, 3, 4], 90_000),
+                ([1, 4, 3, 4], 30_000),
+                ([4, 4, 3, 1], 12_000),
+                ([1, 4, 4, 1], 4_000),
+                ([1, 1, 4, 4], 300),
+                ([4, 1, 4, 1], 120),
+            ] {
+                *combinations.entry(row).or_default() += count;
+            }
+            let rows: Vec<u8> = combinations.keys().flatten().copied().collect();
+            let counts: Vec<u64> = combinations.values().copied().collect();
+            let (weights, fit) = Weights::fit(&chance, &rows, &counts, 1e9);
+            #[allow(clippy::cast_precision_loss)]
+            let (found, expected) = (fit.share * fit.rows as f64, entities as f64);
+            assert!((found / expected - 1.0).abs() < 0.2, "{entities}: {found}");
+            for field in &weights.fields {
+                for (found, expected) in field.m.iter().zip([0.7, 0.15, 0.1, 0.05]) {
+                    assert!((found - expected).abs() < 0.1, "{entities}: {field:?}");
+                }
             }
         }
     }

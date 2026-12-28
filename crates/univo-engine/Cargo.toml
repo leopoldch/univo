@@ -16,6 +16,7 @@ categories = ["text-processing", "algorithms", "data-structures"]
 [dependencies]
 fast-hnsw = "=1.0.1"
 rayon = "1.12.0"
+rustc-hash = { version = "2.1.3", default-features = false }
 univo-core.workspace = true
 univo-embed.workspace = true
 univo-simd.workspace = true

@@ -4,7 +4,8 @@
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
+use pyo3::types::{PyDict, PyList, PyString};
+use rayon::prelude::*;
 use univo_core::{Comparison, Error, PreparedRecord, RecordId, Schema, exact_match};
 use univo_core::{Level, Weights};
 use univo_engine::{
@@ -136,6 +137,18 @@ fn match_data(
     })
 }
 
+/// `data` of each match, in order, on `pool` if there is one.
+fn matches_data<T: Sync>(
+    pool: Option<&rayon::ThreadPool>,
+    matches: &[T],
+    data: impl Fn(&T) -> univo_core::Result<MatchData> + Sync + Send,
+) -> univo_core::Result<Vec<MatchData>> {
+    match pool {
+        Some(pool) => pool.install(|| matches.par_iter().map(data).collect()),
+        None => matches.iter().map(data).collect(),
+    }
+}
+
 fn match_dict<'py>(py: Python<'py>, found: &MatchData) -> PyResult<Bound<'py, PyDict>> {
     let out = PyDict::new(py);
     out.set_item("left_id", found.left.to_py(py)?)?;
@@ -145,7 +158,8 @@ fn match_dict<'py>(py: Python<'py>, found: &MatchData) -> PyResult<Bound<'py, Py
     out.set_item("kind", if found.exact { "exact" } else { "candidate" })?;
     let fields = PyDict::new(py);
     for (path, similarity) in &found.field_scores {
-        fields.set_item(path, similarity)?;
+        // The same names in every match: one string for all.
+        fields.set_item(PyString::intern(py, path), similarity)?;
     }
     out.set_item("field_scores", fields)?;
     out.set_item("reasons", &found.reasons)?;
@@ -300,7 +314,8 @@ impl NativeIndex {
 #[pymethods]
 impl NativeIndex {
     #[new]
-    #[pyo3(signature = (schema, max_records, model=None, pool=None, cache=None, ann=None))]
+    #[pyo3(signature = (schema, max_records, model=None, pool=None, cache=None, ann=None, temporary=false))]
+    #[allow(clippy::too_many_arguments)] // Named in Python.
     fn new(
         py: Python<'_>,
         schema: &PySchema,
@@ -309,9 +324,17 @@ impl NativeIndex {
         pool: Option<&PyWorkerPool>,
         cache: Option<&PyEmbeddingCache>,
         ann: Option<(usize, usize)>,
+        temporary: bool,
     ) -> PyResult<Self> {
         py.detach(|| Self::build(&schema.schema, max_records, model, pool, cache, ann))
-            .map(|(index, pool)| Self::assemble(index, 0, max_records, pool))
+            .map(|(index, pool)| {
+                let index = if temporary {
+                    index.for_reports()
+                } else {
+                    index
+                };
+                Self::assemble(index, 0, max_records, pool)
+            })
             .map_err(|e| to_py_err(py, &e))
     }
 
@@ -341,7 +364,10 @@ impl NativeIndex {
                     state.index.check_find_batch(&records, budget)?;
                 }
                 let generation = state.next_generation(!records.is_empty())?;
-                let slots = state.index.add_encoded(records, vectors)?;
+                let index = &mut state.index;
+                let slots = run(self.report_pool(records.len())?.as_deref(), || {
+                    index.add_encoded(records, vectors)
+                })?;
                 state.generation = generation;
                 let store = state.index.store();
                 Ok(slots
@@ -497,19 +523,12 @@ impl NativeIndex {
                     )
                 })?;
                 let records = state.index.store().records();
-                let matches = result
-                    .matches
-                    .iter()
-                    .map(|found| {
-                        match_data(
-                            &state.index,
-                            &records[found.left],
-                            found.left,
-                            found.right,
-                            &found.comparison,
-                        )
-                    })
-                    .collect::<univo_core::Result<_>>()?;
+                let pool = self.report_pool(result.matches.len())?;
+                let matches = matches_data(pool.as_deref(), &result.matches, |found| {
+                    let left = &records[found.left];
+                    let slots = (found.left, found.right);
+                    match_data(&state.index, left, slots.0, slots.1, &found.comparison)
+                })?;
                 Ok(ReportData {
                     matches,
                     total: result.total_matches,
@@ -550,19 +569,12 @@ impl NativeIndex {
                         .find_weighted(options, exhaustive, budgets.0, budgets.1)
                 })?;
                 let records = state.index.store().records();
-                let matches = result
-                    .matches
-                    .iter()
-                    .map(|found| {
-                        match_data(
-                            &state.index,
-                            &records[found.left],
-                            found.left,
-                            found.right,
-                            &found.comparison,
-                        )
-                    })
-                    .collect::<univo_core::Result<_>>()?;
+                let pool = self.report_pool(result.matches.len())?;
+                let matches = matches_data(pool.as_deref(), &result.matches, |found| {
+                    let left = &records[found.left];
+                    let slots = (found.left, found.right);
+                    match_data(&state.index, left, slots.0, slots.1, &found.comparison)
+                })?;
                 let weighed: Vec<_> = result
                     .matches
                     .iter()
@@ -597,7 +609,7 @@ impl NativeIndex {
             found.set_item("weight", weight)?;
             let fields = PyDict::new(py);
             for (path, bits) in paths.iter().zip(bits) {
-                fields.set_item(path, bits)?;
+                fields.set_item(PyString::intern(py, path), bits)?;
             }
             found.set_item("field_weights", fields)?;
         }

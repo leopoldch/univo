@@ -9,6 +9,8 @@ use univo_core::{
     has_value, is_exact_match, score_with_vectors, similarities_with_vectors,
 };
 
+use crate::lexical::Lists;
+
 use super::{
     LexicalJoins, Query, SearchIndex, SearchMatch, SearchOptions, SearchResult, check_options,
 };
@@ -23,29 +25,7 @@ pub(crate) struct Candidates {
     pub exhaustive: bool,
     /// Only the records after the query's slot: each pair once.
     pub later: bool,
-    /// Records handed over at most. Above it, one record in so many is
-    /// kept, drawn by [`one_in`] from the slot of the query: the same
-    /// records for the same index, whatever the threads.
-    pub at_most: usize,
 }
-
-impl Candidates {
-    /// One record in how many is handed over, of `proposed`.
-    fn stride(&self, proposed: usize) -> usize {
-        proposed.div_ceil(self.at_most.max(1)).max(1)
-    }
-}
-
-/// How many records the lanes proposed for a query, and how many of them
-/// [`Candidates::at_most`] kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Proposed {
-    pub proposed: usize,
-    pub kept: usize,
-}
-
-/// Seed of the draws that thin the candidates of a query.
-const CANDIDATE_SEED: u64 = 0x5EED_CA9D_1DA7_E5A1;
 
 /// A sequence of numbers that depends only on its seed (`SplitMix64`). Seeds
 /// that differ by one bit give unrelated sequences from the first number.
@@ -163,8 +143,7 @@ impl SearchIndex {
     /// decision the mean of similarities does not make. `lanes` raises the
     /// similarity at which the lanes of each field propose records, to
     /// infinity for none. Counts and flags are returned as by
-    /// [`Self::visit_pairs`], with the records proposed and those
-    /// `wanted.at_most` kept of them.
+    /// [`Self::visit_pairs`].
     pub(crate) fn visit_candidates(
         &self,
         slot: usize,
@@ -172,7 +151,7 @@ impl SearchIndex {
         lanes: Option<&[f32]>,
         dense: Option<&[Vec<u32>]>,
         visit: &mut dyn FnMut(usize, f32) -> Result<()>,
-    ) -> Result<(SearchResult, Proposed)> {
+    ) -> Result<SearchResult> {
         let options = SearchOptions {
             min_score: wanted.lane,
             limit: usize::MAX,
@@ -184,25 +163,46 @@ impl SearchIndex {
         query.dense = dense;
         query.lanes = lanes;
         let mut result = SearchResult::default();
-        let seed = CANDIDATE_SEED ^ slot as u64;
-        let mut kept = 0;
-        let proposed = if wanted.exhaustive {
+        if wanted.exhaustive {
             let partition = self.partition(query.record);
             let from = partition.partition_point(|&slot| (slot as usize) < query.min_slot);
-            let proposed = partition.len() - from;
             let others = partition[from..].iter().map(|&slot| slot as usize);
-            let drawn = one_in(others, wanted.stride(proposed), seed).inspect(|_| kept += 1);
-            self.score_each(&query, drawn, 0.0, &mut result, visit)?;
-            proposed
+            self.score_each(&query, others, 0.0, &mut result, visit)?;
         } else {
             let candidates = self.candidates(&query, options, &mut result)?;
-            let proposed = candidates.len();
-            let drawn = one_in(candidates.into_iter(), wanted.stride(proposed), seed)
-                .inspect(|_| kept += 1);
-            self.score_each(&query, drawn, 0.0, &mut result, visit)?;
-            proposed
+            self.score_each(&query, candidates.into_iter(), 0.0, &mut result, visit)?;
+        }
+        Ok(result)
+    }
+
+    /// The other stored records a lane proposes for the one at `slot` with a
+    /// field similarity of at least `lane`, reading at most `max_entries` of
+    /// each lane, or every record of its partition when `exhaustive`. They
+    /// are not compared: a veto may still forbid the pair. `lists` stand for
+    /// those of the lexical indexes, when made for this record.
+    pub(crate) fn proposed(
+        &self,
+        slot: usize,
+        lane: f32,
+        max_entries: usize,
+        exhaustive: bool,
+        lists: &[Option<Lists>],
+    ) -> Result<Vec<usize>> {
+        let mut query = self.stored_query(slot)?;
+        query.lists = lists;
+        let mut found = if exhaustive {
+            let partition = self.partition(query.record).iter();
+            partition.map(|&slot| slot as usize).collect()
+        } else {
+            let options = SearchOptions {
+                min_score: lane,
+                limit: usize::MAX,
+                max_entries,
+            };
+            self.candidates(&query, options, &mut SearchResult::default())?
         };
-        Ok((result, Proposed { proposed, kept }))
+        found.retain(|&other| other != slot && self.store().is_active(other));
+        Ok(found)
     }
 
     /// Hands `read` the similarity of each field of stored records `left`
@@ -481,7 +481,7 @@ mod tests {
         let mut odd = 0usize;
         let mut neighbour = 0usize;
         for slot in 0..2048usize {
-            let drawn: Vec<usize> = one_in(0..2048, 2, CANDIDATE_SEED ^ slot as u64).collect();
+            let drawn: Vec<usize> = one_in(0..2048, 2, slot as u64).collect();
             assert_eq!(drawn.len(), 1024);
             odd += drawn.iter().filter(|&&item| item % 2 == 1).count();
             neighbour += usize::from(drawn.contains(&(slot ^ 1)));

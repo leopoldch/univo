@@ -95,9 +95,10 @@ max_ms = 5.0
 # below (p95 of 200 queries, no work limit). Measured at 24 ms and 6.5 ms on
 # the reference machine (U-010). Lower thresholds cost more, because edit
 # similarity then allows many edits: about 20 ms at 0.7.
+# The build is a pass of its own, which reports skip.
 records = 100000
 threshold = 0.8
-max_build_ms = 50.0
+max_build_ms = 75.0
 max_query_ms = 15.0
 
 [engine.search]

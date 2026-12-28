@@ -58,7 +58,7 @@ With `min_probability`, pairs are decided by weights learned from `records` them
 | `records` | | An iterable of records: strings, or dicts matching the schema. Or a [table](#tables). |
 | `min_score` | `0.8` | Lowest score returned, in `(0, 1]`. |
 | `limit` | `1000` | Matches returned. `total_matches` counts all of them. |
-| `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. |
+| `max_entries` | `None` | Index entries one candidate lane may read per record. Reaching it sets `candidate_truncated`. `None` is unlimited. With `min_probability`, any value makes each record search on its own, which is slower, and changes what `candidates` counts. |
 | `exhaustive` | `False` | Compare every pair, without candidate search, within `max_exhaustive_pairs`. The reference for any other mode. |
 | `min_probability` | `None` | A number in `(0, 1]`: decide by learned weights. `min_score` is then not used, each match has a `probability`, and the report has the `weights`. It needs records with several fields and enough duplicates to learn from, a few hundred records at least: with fewer than 200 candidate pairs the report warns that probabilities are unreliable. |
 
@@ -249,7 +249,7 @@ What `find`, `search` and `check_or_add` return.
 | `matches` | `tuple[Match, ...]` | Best first, up to `limit`. |
 | `total_matches` | `int` | All matches found, including those beyond `limit`. |
 | `processed` | `int` | Records processed. |
-| `candidates` | `int` | Pairs scored. |
+| `candidates` | `int` | Pairs scored. With `min_probability`, pairs read, most of them rejected without being scored; a pair that several fields propose can count several times. |
 | `generation` | `int` | Index version: it increases with every change. |
 | `config_fingerprint` | `str` | As in `config()`. |
 | `search_profile` | `"exhaustive"`, `"bounded"` or `"approximate"` | How the search ran. |

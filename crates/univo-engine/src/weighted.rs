@@ -9,9 +9,8 @@
 //! 1. **Learn.** Chance agreement is counted over pairs of one partition
 //!    taken at random, every pair when the index has at most a million.
 //!    Agreement inside an entity comes from the candidates of at most
-//!    [`FIT_QUERIES`] records drawn over the index, at most [`FIT_PAIRS`]
-//!    each, with a fixed seed: the order of the records does not choose
-//!    which pairs are learned from.
+//!    [`FIT_QUERIES`] records drawn over the index with a fixed seed: the
+//!    order of the records does not choose which pairs are learned from.
 //! 2. **Decide.** Every candidate gets the bits of its fields, an equal
 //!    value weighing by how common it is among the active records, and a
 //!    probability. The pairs reaching the minimum probability are counted
@@ -26,6 +25,9 @@
 //! reaches the minimum is lost to this
 //! ([`Scale::lanes`]).
 //!
+//! Fields without embeddings nor objects are read by their distinct values
+//! ([`pairs`]), which finds the same pairs; the others search every record.
+//!
 //! Vetoes and partitions apply as in any search: a vetoed pair is not a
 //! candidate.
 
@@ -33,13 +35,17 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
 use rayon::prelude::*;
+use rustc_hash::FxBuildHasher;
 use univo_core::{
-    CLOSE_SIMILARITY, Comparison, Error, FieldKind, FieldState, FieldWeights, Fit, LEVELS, Level,
-    NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
+    AcronymKeys, CLOSE_SIMILARITY, Comparison, Conflict, Error, FieldKind, FieldState,
+    FieldWeights, Fit, LEVELS, Level, NormalizedValue, PARTIAL_SIMILARITY, Result, Weights,
+    field_similarity, partition_fingerprint,
 };
 
+mod pairs;
+
 use crate::SearchIndex;
-use crate::search::{Candidates, Draws, one_in};
+use crate::search::{Candidates, Draws, lane_threshold, one_in};
 
 /// Pairs taken at random to count chance agreement.
 const CHANCE_PAIRS: usize = 1_000_000;
@@ -53,11 +59,6 @@ pub const FIT_QUERIES: usize = 1024;
 
 /// Index entries one lane reads for one of these records.
 const FIT_ENTRIES: usize = 4096;
-
-/// Candidates one of these records gives at most, drawn among all of them.
-/// With [`FIT_QUERIES`] it bounds what is learned from: about a million
-/// pairs, kept as counts of their distinct combinations of levels.
-pub const FIT_PAIRS: usize = 1024;
 
 /// Seed of the draw of the records the weights are learned from.
 const FIT_SEED: u64 = 0xF175_EED0_F7E5_7A11;
@@ -355,22 +356,48 @@ impl SearchIndex {
         }
         self.check_scan(exhaustive, max_exhaustive_pairs, max_semantic_comparisons)?;
         let queries: Vec<usize> = self.store().active_slots().collect();
-        let (weights, fit) = self.fit_weights(&queries, exhaustive)?;
+        // Learned from the lanes in either mode, so that an exhaustive report
+        // decides by the same weights and checks which pairs are read.
+        let (weights, fit) = self.fit_weights(&queries, false)?;
         let scale = self.scale(weights);
         // Bits a pair needs: the odds of the minimum, less the prior.
         let certain = options.min_probability.min(1.0 - f64::EPSILON);
         let needed = (certain / (1.0 - certain)).log2() - scale.weights.prior;
 
+        let by_value = if exhaustive {
+            None
+        } else {
+            self.pairs_by_value(&scale, needed, options)?
+        };
+        let kept = if let Some(kept) = by_value {
+            kept
+        } else {
+            if !exhaustive {
+                self.build_lists(|_| true);
+            }
+            self.pairs_by_search(&scale, needed, options, exhaustive, &queries)?
+        };
+        self.weighted_report(kept, scale, fit)
+    }
+
+    /// The pairs a search from every record finds.
+    fn pairs_by_search(
+        &self,
+        scale: &Scale,
+        needed: f64,
+        options: WeightedOptions,
+        exhaustive: bool,
+        queries: &[usize],
+    ) -> Result<Kept> {
         let sketches = self.dense_sketches(queries.len(), exhaustive);
         let wanted = Candidates {
             lane: PARTIAL_SIMILARITY,
             max_entries: options.max_entries,
             exhaustive,
             later: true,
-            at_most: usize::MAX,
         };
         let kept = crate::fold_queries(
-            self.query_blocks(&queries),
+            self.query_blocks(queries),
             || (Kept::new(options.limit), Vec::new()),
             |(mut kept, mut lanes), block| {
                 self.for_each_in_block(
@@ -401,7 +428,6 @@ impl SearchIndex {
                                 Ok(())
                             },
                         )?;
-                        let (result, _) = result;
                         kept.scored += result.candidates;
                         kept.truncated |= result.truncated;
                         kept.approximate |= result.approximate;
@@ -413,7 +439,11 @@ impl SearchIndex {
             |(kept, lanes), (other, _)| (kept.merge(other), lanes),
         )?
         .0;
+        Ok(kept)
+    }
 
+    /// Explains the pairs kept.
+    fn weighted_report(&self, kept: Kept, scale: Scale, fit: Fit) -> Result<WeightedReport> {
         let explain = |ranked: &Ranked| {
             Ok(WeightedMatch {
                 left: ranked.left,
@@ -453,70 +483,155 @@ impl SearchIndex {
             FIT_SEED,
         )
         .collect();
-        let wanted = Candidates {
-            lane: PARTIAL_SIMILARITY,
-            max_entries: FIT_ENTRIES,
-            exhaustive,
-            later: false,
-            at_most: FIT_PAIRS,
+        let vetoes = self.schema().fields().iter().any(
+            |field| matches!(&field.kind, FieldKind::Exact(exact) if exact.conflict == Conflict::Reject),
+        );
+        let lists: Vec<_> = if exhaustive {
+            Vec::new()
+        } else {
+            crate::in_parallel(self.lexical.len(), |position| {
+                self.lexical[position].lists_for(self.store(), &sample, FIT_ENTRIES)
+            })
         };
-        // The candidates as counts of their combinations of levels, with
-        // how many were proposed and how many of those were kept.
-        let learned = crate::fold_queries(
+        let lexical = self.lexical_positions();
+        // The candidates as counts of their combinations of levels: memory
+        // follows the combinations, not the pairs.
+        let combinations = crate::fold_queries(
             sample.clone(),
-            || (BTreeMap::<Box<[u8]>, u64>::new(), 0usize, 0usize),
-            |(mut combinations, mut proposed, mut kept), left| {
-                let mut row = vec![0u8; fields];
-                let (_, found) =
-                    self.visit_candidates(left, wanted, None, None, &mut |right, _| {
-                        row.fill(0);
-                        self.similarities(left, right, &mut |field, similarity| {
-                            row[field] = Level::code(
-                                similarity
-                                    .map(|similarity| level(self, field, left, right, similarity)),
-                            );
-                        })?;
-                        match combinations.get_mut(row.as_slice()) {
-                            Some(count) => *count += 1,
-                            None => {
-                                combinations.insert(row.clone().into_boxed_slice(), 1);
-                            }
+            || (BTreeMap::<Box<[u8]>, u64>::new(), Vec::new()),
+            |(mut combinations, mut rows), left| {
+                let (lane, entries) = (PARTIAL_SIMILARITY, FIT_ENTRIES);
+                let mut found = self.proposed(left, lane, entries, exhaustive, &lists)?;
+                if vetoes {
+                    let mut allowed = Vec::with_capacity(found.len());
+                    for right in found {
+                        if self.pair_score(left, right)?.is_some() {
+                            allowed.push(right);
                         }
-                        Ok(())
-                    })?;
-                proposed += found.proposed;
-                kept += found.kept;
-                Ok((combinations, proposed, kept))
+                    }
+                    found = allowed;
+                }
+                self.level_codes(left, &found, &lexical, &mut rows)?;
+                for row in rows.chunks_exact(fields) {
+                    match combinations.get_mut(row) {
+                        Some(count) => *count += 1,
+                        None => {
+                            combinations.insert(row.into(), 1);
+                        }
+                    }
+                }
+                Ok((combinations, rows))
             },
-            |(mut combinations, proposed, kept), (others, more, held)| {
+            |(mut combinations, rows), (others, _)| {
                 for (row, count) in others {
                     *combinations.entry(row).or_default() += count;
                 }
-                (combinations, proposed + more, kept + held)
+                (combinations, rows)
             },
-        )?;
-        let (combinations, proposed, kept) = learned;
+        )?
+        .0;
         let rows: Vec<u8> = combinations
             .keys()
             .flat_map(|row| row.iter().copied())
             .collect();
         let counts: Vec<u64> = combinations.values().copied().collect();
-        // Each sampled record against every other record of its partition,
-        // less the share of its candidates that was not kept.
+        // Each sampled record against every other record of its partition.
         let records = self.store().records();
+        let mut others: HashMap<u64, usize> = HashMap::new();
         let compared: usize = sample
             .iter()
             .map(|&slot| {
-                self.partition(&records[slot])
-                    .iter()
-                    .filter(|&&other| self.store().is_active(other as usize))
-                    .count()
-                    .saturating_sub(1)
+                let partition = partition_fingerprint(&records[slot]);
+                *others.entry(partition).or_insert_with(|| {
+                    let slots = self.partition(&records[slot]).iter();
+                    let active = slots.filter(|&&other| self.store().is_active(other as usize));
+                    active.count().saturating_sub(1)
+                })
             })
             .sum();
         #[allow(clippy::cast_precision_loss)]
-        let pairs = compared as f64 * (kept.max(1) as f64 / proposed.max(1) as f64);
+        let pairs = compared as f64;
         Ok(Weights::fit(&chance, &rows, &counts, pairs))
+    }
+
+    /// The lexical index of each field, if it has one, by schema index.
+    fn lexical_positions(&self) -> Vec<Option<usize>> {
+        let position = |field| self.lexical.iter().position(|lane| lane.field() == field);
+        (0..self.schema().fields().len()).map(position).collect()
+    }
+
+    /// The level of each field between the stored record `left` and each of
+    /// `others`, into `rows` as [`Level::code`], one row after the other;
+    /// zeros for different partitions. `lexical` is
+    /// [`Self::lexical_positions`].
+    ///
+    /// Most texts of a candidate differ, and the bounds of the lexical index
+    /// tell most of them without comparing: only a text that may be alike, or
+    /// the acronym of the other, is compared. Fields are read one after the
+    /// other, so that the records of a batch are fetched together.
+    fn level_codes(
+        &self,
+        left: usize,
+        others: &[usize],
+        lexical: &[Option<usize>],
+        rows: &mut Vec<u8>,
+    ) -> Result<()> {
+        let fields = lexical.len();
+        rows.clear();
+        rows.resize(others.len() * fields, 0);
+        let code = |field, right, similarity: Option<f32>| {
+            Level::code(similarity.map(|found| level(self, field, left, right, found)))
+        };
+        if self.vectors.is_some() {
+            for (&right, row) in others.iter().zip(rows.chunks_exact_mut(fields)) {
+                self.similarities(left, right, &mut |field, similarity| {
+                    row[field] = code(field, right, similarity);
+                })?;
+            }
+            return Ok(());
+        }
+        let records = self.store().records();
+        let record = &records[left];
+        let threshold = lane_threshold(PARTIAL_SIMILARITY);
+        let mut reach = Vec::new();
+        // The codes of the values met: names and cities come back often.
+        let mut known: HashMap<u64, u8, _> = HashMap::with_hasher(FxBuildHasher);
+        for (field, described) in self.schema().fields().iter().enumerate() {
+            let value = &record.fields()[field];
+            let keys = value.acronym_keys();
+            let named = keys != AcronymKeys::default();
+            reach.clear();
+            known.clear();
+            match lexical[field] {
+                Some(position) => {
+                    self.lexical[position].reach_each(left, others, threshold, &mut reach);
+                }
+                None => reach.resize(others.len(), Some(true)),
+            }
+            let cells = rows.iter_mut().skip(field).step_by(fields);
+            for ((&right, &reach), cell) in others.iter().zip(&reach).zip(cells) {
+                let Some(reach) = reach else {
+                    continue;
+                };
+                let other = || &records[right].fields()[field];
+                *cell = if reach || (named && keys.may_match(&other().acronym_keys())) {
+                    let compare =
+                        || code(field, right, field_similarity(described, value, other()));
+                    match other().value_key() {
+                        Some(key) => *known.entry(key).or_insert_with(compare),
+                        None => compare(),
+                    }
+                } else {
+                    Level::code(Some(Level::Different))
+                };
+            }
+        }
+        for (&right, row) in others.iter().zip(rows.chunks_exact_mut(fields)) {
+            if records[right].partition() != record.partition() {
+                row.fill(0);
+            }
+        }
+        Ok(())
     }
 
     /// `u` of each field: its levels over pairs of one partition taken at
@@ -608,10 +723,20 @@ impl SearchIndex {
             .iter()
             .map(|field| field.bits[Level::Different as usize].max(0.0))
             .sum();
-        let mut scale = Scale {
+        let records = self.store().records();
+        let counts = crate::in_parallel(fields, |field| {
+            let mut counts: HashMap<u64, u32> = HashMap::new();
+            for slot in self.store().active_slots() {
+                if let Some(key) = records[slot].fields()[field].value_key() {
+                    *counts.entry(key).or_default() += 1;
+                }
+            }
+            counts
+        });
+        Scale {
             weights,
-            counts: vec![HashMap::new(); fields],
-            valued: vec![0; fields],
+            valued: counts.iter().map(|counts| counts.values().sum()).collect(),
+            counts,
             exact: self
                 .schema()
                 .fields()
@@ -619,23 +744,13 @@ impl SearchIndex {
                 .map(|field| matches!(field.kind, FieldKind::Exact(_)))
                 .collect(),
             different,
-        };
-        let records = self.store().records();
-        for slot in self.store().active_slots() {
-            for (field, prepared) in records[slot].fields().iter().enumerate() {
-                if let Some(key) = prepared.value_key() {
-                    *scale.counts[field].entry(key).or_default() += 1;
-                    scale.valued[field] += 1;
-                }
-            }
         }
-        scale
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use univo_core::{Exact, FieldPath, Map, Schema, Text, Value, prepare};
+    use univo_core::{Exact, FieldPath, Map, PreparedRecord, Schema, Text, Value, prepare};
 
     use super::*;
 
@@ -705,6 +820,79 @@ mod tests {
     }
 
     #[test]
+    fn lists_compared_by_blocks_keep_the_pairs_of_acronyms() {
+        // Institutes under their name, then under their acronym in another
+        // town: a pair needs its acronym and its year, which 40 records
+        // share, enough to compare them by blocks.
+        let schema = Schema::builder()
+            .text(path("name"), Text::default())
+            .exact(path("town"), Exact::default())
+            .exact(path("year"), Exact::default())
+            .build()
+            .unwrap();
+        let letter = |at: i64| char::from(b'a' + u8::try_from(at % 26).unwrap());
+        let prepared = (0..400i64)
+            .map(|slot| {
+                let institute = slot / 2;
+                let first = [1, 3, 7, 11, 17].map(|step| letter(institute * step + institute / 26));
+                let name: String = if slot % 2 == 0 {
+                    first.map(|first| format!("{first}olum ")).concat()
+                } else {
+                    first.iter().collect()
+                };
+                let entries = vec![
+                    ("name".to_owned(), Value::Str(name)),
+                    ("town".to_owned(), Value::Int(slot % 7)),
+                    ("year".to_owned(), Value::Int(institute % 10)),
+                ];
+                prepare(&schema, &Value::Map(Map::new(entries).unwrap())).unwrap()
+            })
+            .collect();
+        let mut index = SearchIndex::new(schema, 1_000, None).unwrap();
+        index.add(prepared).unwrap();
+        let field = |bits: [f64; LEVELS]| FieldWeights {
+            m: [0.5; LEVELS],
+            u: [0.1; LEVELS],
+            bits,
+        };
+        let scale = index.scale(Weights {
+            fields: vec![
+                field([9.0, 8.0, 6.0, -1.0]),
+                field([2.0, 2.0, 2.0, -1.0]),
+                field([2.0, 2.0, 2.0, -1.0]),
+            ],
+            prior: -10.0,
+        });
+        let queries: Vec<usize> = index.store().active_slots().collect();
+        let mut acronyms = 0;
+        for needed in [0.5, 1.0, 2.0, 3.0, 5.0, 6.0] {
+            let options = |every_lane| WeightedOptions {
+                min_probability: scale.weights.probability(needed),
+                limit: usize::MAX,
+                max_entries: usize::MAX,
+                every_lane,
+            };
+            let pairs = |kept: Kept| -> Vec<(usize, usize)> {
+                assert_eq!(kept.total, kept.heap.len());
+                let mut pairs: Vec<_> = kept.heap.iter().map(|p| (p.left, p.right)).collect();
+                pairs.sort_unstable();
+                pairs
+            };
+            let found = index
+                .pairs_by_value(&scale, needed, options(false))
+                .unwrap();
+            let found = pairs(found.expect("read by value"));
+            let every = index.pairs_by_search(&scale, needed, options(true), false, &queries);
+            assert_eq!(found, pairs(every.unwrap()), "{needed}");
+            acronyms += found
+                .iter()
+                .filter(|(left, right)| left ^ 1 == *right)
+                .count();
+        }
+        assert!(acronyms > 500, "{acronyms}");
+    }
+
+    #[test]
     fn an_object_field_is_bounded_by_its_partial_levels_too() {
         let index = index(240);
         let field = |bits: [f64; LEVELS]| FieldWeights {
@@ -739,10 +927,10 @@ mod tests {
     }
 
     #[test]
-    fn learning_keeps_counts_and_a_bounded_sample() {
+    fn learning_counts_the_pairs_of_one_combination() {
         // Every record equal to every other: each of the 1,000 sampled
-        // records has 2,000 candidates, itself included, and gives one in
-        // two of them, all of one combination of levels.
+        // records has 1,999 candidates, all of one combination of levels,
+        // counted once.
         let schema = Schema::builder()
             .text(path("a"), Text::default())
             .text(path("b"), Text::default())
@@ -761,12 +949,10 @@ mod tests {
         index.add(prepared).unwrap();
         let queries: Vec<usize> = index.store().active_slots().collect();
         let (weights, fit) = index.fit_weights(&queries, false).unwrap();
-        // One fewer where the record itself was among those kept.
-        assert!((1000 * 999..=1000 * 1000).contains(&fit.rows), "{fit:?}");
-        assert!(fit.rows <= FIT_QUERIES * FIT_PAIRS);
+        assert_eq!(fit.rows, 1000 * 1999, "{fit:?}");
         // One combination cannot be split in two classes, so the share is
-        // whatever the first rounds left. What was not kept still counts in
-        // the prior: most pairs match, and the odds are in favour.
+        // whatever the first rounds left: most pairs match, and the odds are
+        // in favour.
         assert!(weights.prior > 1.0, "{fit:?} {}", weights.prior);
     }
 
@@ -796,16 +982,15 @@ mod tests {
 
     #[test]
     fn duplicates_stored_next_to_each_other_are_learned_from() {
-        // One record in two is a query and gives one in two of its 2,048
-        // candidates. Taken at fixed places, both keep the even slots and
-        // no query ever meets its duplicate, at the next odd slot.
+        // One record in two is a query, whose 2,047 candidates share its
+        // city. Its duplicate is the one that shares anything else.
         let index = neighbours();
         let queries: Vec<usize> = index.store().active_slots().collect();
         let (weights, fit) = index.fit_weights(&queries, false).unwrap();
-        // One query in two keeps its duplicate: about 512 of the rows.
+        // Every query meets its duplicate.
         #[allow(clippy::cast_precision_loss)]
         let agreeing = fit.share * fit.rows as f64;
-        assert!((400.0..=624.0).contains(&agreeing), "{agreeing} {fit:?}");
+        assert!((1000.0..=1024.0).contains(&agreeing), "{agreeing} {fit:?}");
         for codes in &weights.fields[1..] {
             assert!(codes.m[Level::Equal as usize] > 0.99, "{codes:?}");
             assert!(codes.bits[Level::Different as usize] < -5.0, "{codes:?}");
@@ -831,7 +1016,7 @@ mod tests {
                 .iter()
                 .all(|found| found.left % 2 == 0 && found.right == found.left + 1)
         );
-        // The prior counts what was not kept: a pair in about 2,047.
+        // One pair in 2,047.
         assert!(
             (-11.5..=-10.5).contains(&report.weights.prior),
             "{}",
@@ -848,5 +1033,129 @@ mod tests {
         let lanes = index.fit_weights(&queries, false).unwrap();
         let exhaustive = index.fit_weights(&queries, true).unwrap();
         assert_eq!(lanes, exhaustive);
+    }
+
+    /// Names of few words in two countries, some missing, some the acronym of
+    /// others, with a city and a code.
+    fn named_records() -> (Schema, Vec<PreparedRecord>) {
+        let schema = Schema::builder()
+            .partition_by(path("country"))
+            .text(path("name"), Text::default())
+            .text(path("city"), Text::default())
+            .exact(path("code"), Exact::default())
+            .build()
+            .unwrap();
+        let words = [
+            "acme", "acne", "global", "bank", "of", "paris", "united", "nations",
+        ];
+        let mut draws = Draws::new(5);
+        let records: Vec<_> = (0..3_000)
+            .map(|row| {
+                let count = 1 + draws.below(6);
+                let name: Vec<&str> = (0..count).map(|_| words[draws.below(8)]).collect();
+                // Some names are the acronym of others, and some are missing.
+                let name = match draws.below(8) {
+                    0 => Value::Null,
+                    2 => Value::Str("bank acme global paris united".into()),
+                    3 => Value::Str("bagpu".into()),
+                    1 => Value::Str(name.iter().map(|word| &word[..1]).collect()),
+                    _ => Value::Str(name.join(" ")),
+                };
+                let value = Map::new(vec![
+                    ("country".into(), Value::Int(i64::from(row % 7 == 0))),
+                    ("name".into(), name),
+                    (
+                        "city".into(),
+                        Value::Str(words[draws.below(8)].repeat(1 + row % 3)),
+                    ),
+                    (
+                        "code".into(),
+                        Value::Int(i64::try_from(draws.below(9)).unwrap()),
+                    ),
+                ]);
+                prepare(&schema, &Value::Map(value.unwrap())).unwrap()
+            })
+            .collect();
+        (schema, records)
+    }
+
+    /// The lists of the sampled records alone, cut after what a search reads,
+    /// give what every list gives.
+    #[test]
+    fn learning_reads_the_same_from_fewer_lists() {
+        let (schema, records) = named_records();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let mut full = SearchIndex::new(schema.clone(), 3_000, None).unwrap();
+        full.add(records.clone()).unwrap();
+        let mut deferred = SearchIndex::new(schema, 3_000, None).unwrap().for_reports();
+        pool.install(|| deferred.add(records)).unwrap();
+
+        let sample: Vec<usize> = (0..3_000).step_by(37).collect();
+        for entries in [0, 1, 50, 700, usize::MAX] {
+            let lists = |index: &SearchIndex| -> Vec<_> {
+                let lexical = index.lexical.iter();
+                lexical
+                    .map(|lane| lane.lists_for(index.store(), &sample, entries))
+                    .collect()
+            };
+            assert!(lists(&full).iter().all(Option::is_none));
+            for lists in [lists(&deferred), pool.install(|| lists(&deferred))] {
+                assert!(lists.iter().all(Option::is_some));
+                for &slot in &sample {
+                    let query = &full.store().records()[slot];
+                    for (position, lists) in lists.iter().enumerate() {
+                        let expected = full.lexical[position]
+                            .search_from(full.store(), query, 0.7, entries, 0)
+                            .unwrap();
+                        let found = deferred.lexical[position]
+                            .search_lists(
+                                lists.as_ref().unwrap(),
+                                deferred.store(),
+                                query,
+                                0.7,
+                                entries,
+                                0,
+                            )
+                            .unwrap();
+                        assert_eq!(found, expected, "{slot} {entries}");
+                    }
+                    let expected = full.proposed(slot, 0.7, entries, false, &[]).unwrap();
+                    let found = deferred
+                        .proposed(slot, 0.7, entries, false, &lists)
+                        .unwrap();
+                    assert_eq!(found, expected, "{slot} {entries}");
+                }
+            }
+        }
+    }
+
+    /// Levels told by the bounds are those of whole comparisons.
+    #[test]
+    fn levels_are_those_of_the_similarities() {
+        let (schema, records) = named_records();
+        let mut full = SearchIndex::new(schema, 3_000, None).unwrap();
+        full.add(records).unwrap();
+        let lexical = full.lexical_positions();
+        let mut seen = [0usize; 5];
+        for left in (0..3_000).step_by(37) {
+            let others: Vec<usize> = (0..3_000).rev().collect();
+            let mut rows = Vec::new();
+            full.level_codes(left, &others, &lexical, &mut rows)
+                .unwrap();
+            for (&right, row) in others.iter().zip(rows.as_chunks::<3>().0) {
+                let mut expected = [0u8; 3];
+                full.similarities(left, right, &mut |field, similarity| {
+                    let level = similarity.map(|found| level(&full, field, left, right, found));
+                    expected[field] = Level::code(level);
+                })
+                .unwrap();
+                assert_eq!(*row, expected, "{left} {right}");
+                seen[row[0] as usize] += 1;
+            }
+        }
+        assert!(seen.iter().all(|&count| count > 50), "{seen:?}");
     }
 }

@@ -313,7 +313,8 @@ class Finder:
             self._pool = _univo.WorkerPool(self._threads)
         return self._pool
 
-    def _new_index(self, *, exhaustive: bool = False) -> _univo.Index:
+    def _new_index(self, *, exhaustive: bool = False, temporary: bool = False) -> _univo.Index:
+        """An empty index; a ``temporary`` one serves a single report."""
         self._resolve_model()
         return _univo.Index(
             self._native_schema,
@@ -322,6 +323,7 @@ class Finder:
             self._worker_pool(),
             self._embedding_cache,
             None if exhaustive else self._ann,
+            temporary,
         )
 
     def _persistent_index(self) -> _univo.Index:
@@ -404,7 +406,7 @@ class Finder:
         ):
             raise _univo.invalid_option("min_probability", "a number in (0, 1]")
         with self._lock:
-            index = self._new_index(exhaustive=exhaustive)
+            index = self._new_index(exhaustive=exhaustive, temporary=True)
             stored = self._index
         budget = self._max_semantic_comparisons if self._ann and not exhaustive else None
         index.add(records, budget)
@@ -442,7 +444,7 @@ class Finder:
             if type(value) is not int or not 0 <= value <= 2**63 - 1:
                 raise _univo.invalid_option(name, "an integer in [0, 2**63 - 1]")
         with self._lock:
-            index = self._new_index(exhaustive=exhaustive)
+            index = self._new_index(exhaustive=exhaustive, temporary=True)
         budget = self._max_semantic_comparisons if self._ann and not exhaustive else None
         index.add(records, budget)
         raw = index.groups(

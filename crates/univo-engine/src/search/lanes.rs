@@ -49,22 +49,20 @@ impl SearchIndex {
             };
             // The join of a report finds what the index would, and leaves it
             // the queries the work limit may stop.
+            let (store, record) = (self.store(), query.record);
+            let (entries, from) = (options.max_entries, query.min_slot);
             let joined = query
                 .joins
                 .and_then(|joins| joins.get(position)?.as_ref())
                 .and_then(|join| {
-                    let (entries, from) = (options.max_entries, query.min_slot);
-                    join.search_from(index, self.store(), query.record, lane, entries, from)
+                    join.search_from(index, store, (record, query.slot), lane, entries, from)
                 });
-            let found = match joined {
-                Some(found) => found,
-                None => index.search_from(
-                    self.store(),
-                    query.record,
-                    lane,
-                    options.max_entries,
-                    query.min_slot,
-                )?,
+            let found = if let Some(found) = joined {
+                found
+            } else if let Some(Some(lists)) = query.lists.get(position) {
+                index.search_lists(lists, store, record, lane, entries, from)?
+            } else {
+                index.search_from(store, record, lane, entries, from)?
             };
             result.truncated |= found.truncated;
             result.lanes.lexical += found.matches.len();
