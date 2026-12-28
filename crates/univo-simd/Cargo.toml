@@ -1,6 +1,6 @@
 [package]
 name = "univo-simd"
-description = "Vector kernels of Univo that need runtime CPU detection."
+description = "The unsafe code of Univo: vector kernels and the Arrow C stream."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,14 @@ homepage.workspace = true
 authors.workspace = true
 # The implementation of the Python package; not published.
 publish = false
+
+[features]
+# The Arrow stream of a Python object. Only the Python extension enables it:
+# the engine uses the kernels alone.
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = { workspace = true, optional = true }
 
 # The workspace's lints, except that this crate, and only this one, may use
 # unsafe code: each block states the invariant it relies on.

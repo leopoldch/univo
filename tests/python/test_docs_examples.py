@@ -1,7 +1,8 @@
 """The Python examples of the documentation run, and print what the page shows.
 
 A ```python block followed by a ```text block must print exactly that text.
-Blocks that load a semantic model run only when UNIVO_TEST_MODEL_DIR is set.
+Blocks that load a semantic model run only when UNIVO_TEST_MODEL_DIR is set,
+and those that import a table library only where it is installed.
 """
 
 import contextlib
@@ -40,6 +41,8 @@ def test_example(
     semantic = 'mode="semantic"' in code
     if semantic and not os.environ.get("UNIVO_TEST_MODEL_DIR"):
         pytest.skip("needs the default model (UNIVO_TEST_MODEL_DIR)")
+    for library in re.findall(r"^import (polars|pandas|pyarrow|duckdb)\b", code, re.MULTILINE):
+        pytest.importorskip(library)
     monkeypatch.chdir(tmp_path)
     output = io.StringIO()
     with contextlib.redirect_stdout(output):

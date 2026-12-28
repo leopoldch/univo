@@ -84,6 +84,7 @@ Without `model`, Univo uses its 15 MB multilingual default. The model downloads 
 
 ## Why Univo
 
+- **Your tables.** pandas, Polars, PyArrow and DuckDB, read directly, with none of them required.
 - **Records, not just strings.** Dicts, lists and nested fields, compared field by field, with an explanation for every match.
 - **Rules before scores.** Different VAT numbers, tenants or environments rule out a match, however alike the records look.
 - **Spelling, meaning and exact values**, chosen per field, with a 15 MB multilingual model that runs offline, or any Model2Vec model you choose.

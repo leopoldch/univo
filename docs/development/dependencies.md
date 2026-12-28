@@ -23,7 +23,7 @@ Every dependency is recorded here with its purpose, enabled features, license, f
 
 `univo-embed` is linked into the Python extension since U-009: the macOS arm64 wheel grows from 0.15 MiB to 1.43 MiB (extension of 3.2 MB stripped). Downloads use Python's standard library (`urllib`), imported only when a download starts, so the package still has no runtime Python dependency. Its 108 linked packages are listed by `cargo tree -p univo-embed -e normal`; their licenses are permissive (MIT, Apache-2.0, BSD-2-Clause, Unlicense, Zlib, BSL-1.0 and Unicode-3.0 options), and their notices ship with the wheels in U-019. `tokenizers` runs batches on Rayon's global thread pool.
 
-`univo-engine` depends on the local `univo-core`, `univo-embed` and `univo-simd` crates (MIT, no additional features; `univo-simd` depends on nothing); it embeds records through the `Embedder` trait. Its indexes use standard-library collections and the core's fingerprint and dot-product code. Through U-015 it adds no third-party or native dependency beyond `univo-embed`; U-011 links it into the Python wheel. U-016 adds the HNSW dependency described below. Parallel all-pairs reports add `rayon`, already linked through `tokenizers`. The wheel-size effect is recorded in [performance](performance.md).
+`univo-engine` depends on the local `univo-core`, `univo-embed` and `univo-simd` crates (MIT, no additional features; `univo-simd` depends on nothing, unless its feature `python` is enabled); it embeds records through the `Embedder` trait. Its indexes use standard-library collections and the core's fingerprint and dot-product code. Through U-015 it adds no third-party or native dependency beyond `univo-embed`; U-011 links it into the Python wheel. U-016 adds the HNSW dependency described below. Parallel all-pairs reports add `rayon`, already linked through `tokenizers`. The wheel-size effect is recorded in [performance](performance.md).
 
 ## Development only
 
@@ -87,3 +87,9 @@ The default model is data, not a package dependency.
 - **Footprint:** 30 packages, pure Python, in the docs group only. They are never installed with Univo and do not change the wheels.
 - **Pinning:** MkDocs 2.0 drops the theme and plugin system Material relies on. The site stays on 1.x; [Zensical](https://zensical.org), from the Material authors, reads the same `mkdocs.yml` if a move is needed.
 - **Charts:** `docs/assets/charts.js` draws them in plain JavaScript, with no external script.
+
+## Tables
+
+Tables are read through the Arrow C stream interface, three C structures described in `crates/univo-simd/src/arrow.rs`, rather than with the `arrow` crates: no package is added. `univo-python` enables the feature `python` of `univo-simd`, which adds `pyo3` (already linked) to take the stream out of its capsule; `univo-engine` does not enable it. The structures are in that crate because no other may use unsafe code. The Linux x86-64 wheel grows by 24 KiB, from 2,485,876 to 2,510,290 bytes.
+
+pandas, Polars, PyArrow and DuckDB are used by the tests when they are installed; they are not development dependencies.

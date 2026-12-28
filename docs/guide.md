@@ -71,6 +71,36 @@ Record 3 has another VAT number, and record 4 belongs to another tenant: neither
 
 Values can be strings, integers, floats, booleans, `None`, lists and dicts. Fields outside the schema are ignored and records are never modified. Text is compared in Unicode NFC and case folded, but whitespace is compared as it is. Five-letter acronyms and longer, such as "NIOSH", match their full names.
 
+## Give a table
+
+`find`, `group`, `add` and `upsert` also take a table: a pandas or Polars DataFrame, a PyArrow table or a DuckDB relation. Each row is a record, and each column a field:
+
+```python
+import polars as pl
+
+from univo import Finder
+
+customers = pl.DataFrame(
+    {"id": ["a", "b", "c"], "name": ["Northwind Traders", "Contoso", "Northwnd Traders"]}
+)
+report = Finder(id_field="id", fields=["name"]).find(customers)
+print(pl.DataFrame(report.matches).select("left_id", "right_id", "score").rows())
+```
+
+```text
+[('a', 'c', 0.9411764740943909)]
+```
+
+- **Same results as dicts.** A table gives the report its rows would give as dicts, faster and with less memory: the dicts are never made. One difference helps: a missing value that pandas shows as NaN is a missing value in a table, but an error in a dict.
+- **Files.** Open them with the library you use, such as `duckdb.sql("from 'customers.parquet'")` or `pl.read_csv("customers.csv")`.
+- **Columns.** The schema's columns must be in the table; the others are ignored. A null is a missing value. Convert dates, times and decimals to text or numbers first, such as `select born::varchar as born, price::double as price` in DuckDB, whose `1.5` and sums of integers are decimals. A dot in a path means a nested field: rename a column such as `address.city`.
+- **Row numbers.** Without `id_field`, IDs are positions in the table, not the labels of a pandas index: read them with `df.iloc`.
+- **One record.** `search` and `check_or_add` take a dict: `row.to_dict()` in pandas, `df.row(0, named=True)` in Polars. `remove` takes IDs: `finder.remove(df["id"])`.
+- **Series.** Without a schema, a column of texts is a list of records: `Finder().find(customers["name"])`.
+- **pandas** needs PyArrow for this, and says so when it is missing.
+
+Univo depends on none of these libraries: it reads any object that exports the [Arrow C stream](https://arrow.apache.org/docs/format/CDataInterface/PyCapsuleInterface.html).
+
 ## Pairs or groups
 
 `find` returns pairs. `group` returns groups of records to review together:
@@ -182,7 +212,7 @@ finder = Finder(schema=Schema(fields={"description": Text(mode="semantic")}))
 
 ## Large datasets
 
-- **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. One million names take minutes in a single partition and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
+- **Partition.** Search cost grows with the records of a partition: `partition_by` splits it. A search by meaning reads every record of its partition: one million names took minutes in a single partition with 1.0.2, and about 5 s in 100 partitions of 10,000, in either mode ([measurements](development/performance.md#large-partitions)).
 - **Raise the threshold.** Fewer candidates reach 0.8 than 0.6.
 - **Raise the limits.** An index holds 100,000 records by default: pass `max_records`. Going over a limit raises `ResourceLimitError`, never a silent partial result.
 - **Semantic batches.** `find` and `group` with a semantic field first check a work budget: about n² vector comparisons for n records in one partition. The default `max_semantic_comparisons=1_000_000` covers about 1,000 records per partition; raise it for larger batches.
@@ -221,7 +251,7 @@ Three records are far too few to learn from: use this on a real table.
 | `total_matches` | All matches found, including those beyond `limit`. |
 | `output_truncated` | More matches than `limit`. |
 | `candidate_truncated` | A work limit (`max_entries`) was reached: matches may be missing. |
-| `search_profile` | `"exhaustive"`, `"bounded"` (the default search, complete unless truncated) or `"approximate"`. |
+| `search_profile` | `"exhaustive"`, `"bounded"` (the default search, complete unless truncated, except at a [very low `min_probability`](reference/scoring.md#learned-weights)) or `"approximate"`. |
 
 Each `Match` explains itself: `field_scores`, `reasons`, `conflicts`, and `coverage`, the share of the schema that gave evidence. **A high score with a low coverage rests on few fields**, for example a shared first name when everything else is missing.
 

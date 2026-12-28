@@ -1,6 +1,7 @@
 """Installed-wheel contracts for Finder; all records and models are synthetic."""
 
 import copy
+import datetime
 import pathlib
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -485,3 +486,37 @@ def test_the_first_invalid_record_of_a_large_batch_is_reported() -> None:
         assert finder.stats()["records"] == 0
         records[8999]["id"] = 8999
         assert len(finder.add(records)) == 9000
+
+
+def test_inputs_that_iterate_over_something_else_are_refused() -> None:
+    class Frame:
+        columns = ("name", "names")
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(self.columns)
+
+    finder = Finder(id_field="id", fields=["name"])
+    for records in ({"name": ["a"], "names": ["b"]}, "abc", Frame()):
+        for method in (finder.find, finder.group, finder.add, finder.upsert):
+            with pytest.raises(InvalidParameterError, match="records"):
+                method(records)
+    assert finder.stats()["records"] == 0
+
+
+def test_a_schema_that_is_not_a_schema_is_refused() -> None:
+    with pytest.raises(InvalidParameterError, match=r"univo\.Schema"):
+        Finder(schema={"name": Text()})  # type: ignore[arg-type]
+
+
+def test_an_unsupported_value_is_named_by_its_type() -> None:
+    with pytest.raises(InvalidRecordError, match=r"`datetime\.date`"):
+        Finder(fields=["born"]).add([{"born": datetime.date(2020, 1, 1)}])
+
+
+def test_an_interruption_is_not_hidden_by_an_invalid_record() -> None:
+    def rows() -> Iterator[dict[str, object]]:
+        yield {"name": 3}
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        Finder(fields=["name"]).add(rows())
